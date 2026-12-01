@@ -54,7 +54,7 @@ const FV = (function(){
   }
   let _ovMissing=false;   // دالة forms_overview غير موجودة بقاعدة البيانات → الطريقة القديمة
   async function loadDataOld(u){
-    const forms = await rpc('forms_recent',{p_groups:u.cfg.groups,p_limit:60}) || [];
+    const forms = await rpc('forms_recent',{p_groups:u.cfg.groups,p_limit:u.limit||60}) || [];
     const ids = forms.map(f=>f.id), by = {};
     if(ids.length){ (await rpc('form_members',{p_forms:ids}) || []).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }); }
     ids.forEach(id=>{ by[id]=shape(u,by[id]||[]); });
@@ -64,7 +64,7 @@ const FV = (function(){
     if(!_ovMissing){
       try{
         // الطبقة الأولى: الاستمارات + أعدادها (جاهز/غير جاهز/أُنجز/خرج) محسوبة بالسيرفر، بدون أسماء
-        const forms = await rpc('forms_overview',{p_unit:u.cfg.unit,p_groups:u.cfg.groups,p_limit:60,p_types:u.cfg.types?u.cfg.types():[]});
+        const forms = await rpc('forms_overview',{p_unit:u.cfg.unit,p_groups:u.cfg.groups,p_limit:u.limit||60,p_types:u.cfg.types?u.cfg.types():[]});
         u.forms = forms||[]; u.by = {};
         if(u.forms.length && u.forms.some(f=>f.c===undefined)){   // محلي (بدون نت): نحسب الأعداد من أسماء الاستمارات
           const ids=u.forms.map(f=>f.id), by={};
@@ -145,7 +145,8 @@ const FV = (function(){
       const lp=u._lp; u._lp=null;
       try{ legacy = await (lp || u.cfg.legacy()); }catch(e){}
     }
-    host.innerHTML = top + `<div id="fv-res-${u.cfg.unit}"></div><div id="fv-list-${u.cfg.unit}">${body}${legacy}</div>`;
+    const more = (u.forms.length >= (u.limit||60)) ? `<button class="btn" style="width:100%;justify-content:center;margin:10px 0" onclick="FV.more('${u.cfg.unit}')"><i class="ti ti-chevron-down"></i> عرض المزيد</button>` : '';
+    host.innerHTML = top + `<div id="fv-res-${u.cfg.unit}"></div><div id="fv-list-${u.cfg.unit}">${body}${legacy}${more}</div>`;
     if(u.q && u.q.trim().length>=2) FV.search(u.cfg.unit,u.q,true);
   }
 
@@ -194,6 +195,7 @@ const FV = (function(){
       if(!(u.by[id])){ try{ load(true); await loadMembers(u,id); } finally{ load(false); } }
       u.reload=false; await render(unit); window.scrollTo&&window.scrollTo(0,0); },
     async back(unit){ const u=units[unit]; if(!u) return; u.view='list'; u.reload=true; await render(unit); },
+    async more(unit){ const u=units[unit]; if(!u) return; u.limit=(u.limit||60)+60; u.view='list'; u.reload=true; await render(unit); },
     async tab(unit,t){ const u=units[unit]; if(!u) return; u.tab=t; u.view='list'; u.reload=false; await render(unit); },
     search(unit,q,immediate){
       const u=units[unit]; if(!u) return; u.q=q||'';
