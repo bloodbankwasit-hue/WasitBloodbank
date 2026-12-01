@@ -15,6 +15,7 @@ const RECEIPT_CSS = `@font-face{font-family:'Simplified Arabic';font-style:norma
 .bag{position:absolute;left:0;top:45.5mm;width:36mm;height:27mm;border:1mm solid #222;text-align:center;background:white;font-size:22pt;z-index:1}.bag div{height:13mm;display:grid;place-content:center}.bag div+div{border-top:.8mm solid #222;font-size:21pt;direction:ltr}
 .data{width:100%;border-collapse:separate;border-spacing:0 2.5mm;margin-top:-1.2mm;table-layout:fixed;font-size:17pt}.data td{height:9.5mm;border:.2mm solid #e2e2e2;padding:0 2mm;text-align:center;vertical-align:middle}.data .label{background:#d5d5d5;font-size:17pt;white-space:nowrap;border-color:#d5d5d5}.ltr{direction:ltr;unicode-bidi:isolate}.data .empty{border:0}.data .section{height:9mm;font-size:18pt;background:#fff}.exam{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16pt}.exam th{font-size:17pt;height:8.5mm;background:#d5d5d5;border:.2mm solid #e2e2e2}.exam td{height:13.6mm;text-align:center;border:.2mm solid #e2e2e2;font-size:17pt}.toolbar{text-align:center;margin:5mm;font-weight:400}.toolbar button{padding:10px 30px;font-size:16px}
 .authority,.heading,.data .label,.data .section,.exam th{font-family:'PT Bold Heading',Tahoma,Arial,sans-serif;font-synthesis:none}.data .label,.data .section,.exam th{line-height:1.05}.data td:not(.label):not(.section),.exam td,.bag div{font-family:'Simplified Arabic',Tahoma,Arial,sans-serif;line-height:1.1}.heading span{font-family:Tahoma,Arial,sans-serif}
+.infect{position:absolute;left:0;top:31mm;width:64mm;height:12.5mm;border:1mm solid #B91C1C;color:#B91C1C;text-align:center;font-size:15pt;line-height:10.5mm;white-space:nowrap;padding:0;border-radius:2mm;font-weight:700;z-index:2}
 @media print{body{background:white}.sheet{margin:0}.toolbar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media print{html,body{width:210mm;height:148mm;overflow:hidden}.sheet{break-inside:avoid;page-break-after:avoid;zoom:.7;margin:.5mm auto 0}}`;
 const RECEIPT_MAIN = `<main class="sheet"><div class="frame"><header class="header">
@@ -60,7 +61,7 @@ function buildReceiptHtml(data){
 
 const RECEIPT_SCRIPT = [
 "// textContent prevents HTML injection.",
-"function setReceiptData(data){data=data||{};document.querySelectorAll('[data-field]').forEach(function(el){var v=data[el.dataset.field];if(el.dataset.field==='identityLabel'&&!v)return;if(typeof v==='string')v=v.replace(/\u0629(?=\\s|$)/g,'\u0647');el.textContent=(v===undefined||v===null)?'':v});renderBarcode(String(data.barcodeValue===undefined||data.barcodeValue===null?'':data.barcodeValue));fitReceiptCells();}",
+"function setReceiptData(data){data=data||{};if(data.infection){var _i=document.createElement('div');_i.className='infect';_i.textContent='\\u{1F9A0} '+data.infection;var _h=document.querySelector('.header');if(_h)_h.appendChild(_i);}document.querySelectorAll('[data-field]').forEach(function(el){var v=data[el.dataset.field];if(el.dataset.field==='identityLabel'&&!v)return;if(typeof v==='string')v=v.replace(/\u0629(?=\\s|$)/g,'\u0647');el.textContent=(v===undefined||v===null)?'':v});renderBarcode(String(data.barcodeValue===undefined||data.barcodeValue===null?'':data.barcodeValue));fitReceiptCells();}",
 "function fitReceiptCells(){document.querySelectorAll('td[data-field],.bag div,.data .label,.data .section,.exam th').forEach(function(el){el.style.whiteSpace='nowrap';var cs=getComputedStyle(el);var avail=el.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-2;var fs=parseFloat(cs.fontSize);var r=document.createRange();r.selectNodeContents(el);var n=0;while(r.getBoundingClientRect().width>avail&&fs>11&&n<60){fs-=0.5;el.style.fontSize=fs+'px';n++;}});}",
 "function setReceiptLogo(src){document.getElementById('receiptLogo').src=src;}",
 "// The app's own barcode: CODE128 via JsBarcode (same library, format and value the app already used).",
@@ -161,6 +162,12 @@ async function renderReceiptCanvas(data,ppm){
       ctx.imageSmoothingEnabled=false;
       ctx.drawImage(bc,Math.round(slot.x*ppm),Math.round(slot.y*ppm),Math.round(slot.w*ppm),Math.round(slot.h*ppm));
     }catch(e){ console.log('barcode draw failed',e); }
+  }
+  if(data.infection){
+    var ix=22.4, iy=48.4, iw=64, ih=12.5;
+    ctx.save(); ctx.strokeStyle='#B91C1C'; ctx.lineWidth=1.2*ppm; ctx.strokeRect(ix*ppm,iy*ppm,iw*ppm,ih*ppm);
+    _rcDrawText(ctx,'\u{1F9A0} '+data.infection,ix+iw/2,iy+ih/2,{size:5.3,weight:700,family:"'PT Bold Heading',Tahoma,Arial,sans-serif"},iw-4,ppm,false,'#B91C1C');
+    ctx.restore();
   }
   return cv;
 }

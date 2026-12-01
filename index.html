@@ -2882,7 +2882,8 @@ async function enrichDonationForPrint(d){
           donation_time:pick(full.donation_time,d.donation_time), patient_name:pick(full.patient_name,d.patient_name),
           hospital_name:pick(full.hospital_name,d.hospital_name), blood_pressure:pick(full.blood_pressure,d.blood_pressure),
           pulse:pick(full.pulse,d.pulse), temperature:pick(full.temperature,d.temperature),
-          weight:pick(full.weight,d.weight), hemoglobin:pick(full.hemoglobin,d.hemoglobin)};
+          weight:pick(full.weight,d.weight), hemoglobin:pick(full.hemoglobin,d.hemoglobin),
+          serology_result:pick(full.serology_result,d.serology_result), serology_type:pick(full.serology_type,d.serology_type)};
       }
     }catch(e){ console.log('receipt enrich failed:',e); }
   }
@@ -2956,7 +2957,8 @@ async function exportDonorFormPDF(){
     donationTime: (function(x){ var m=/^(\d{1,2}):(\d{2})/.exec(String(x||'')); if(!m) return ''; var h=+m[1]; return ((h%12)||12)+':'+m[2]+' '+(h>=12?'PM':'AM'); })(d.donation_time),
     patientName: S(d.patient_name), hospitalName: S(d.hospital_name),
     bloodPressure: S(d.blood_pressure), pulse: S(d.pulse), temperature: S(d.temperature),
-    weight: S(d.weight), hemoglobin: S(d.hemoglobin)
+    weight: S(d.weight), hemoglobin: S(d.hemoglobin),
+    infection: d.serology_result==='Positive' ? ('مصاب — '+(S(d.serology_type)||'موجب')) : ''   // يظهر ختم الإصابة على الكارت
   };
   // iPhone/iPad: the system print path stamps a URL/date/page-number footer on every sheet and can split
   // the form over two pages (not removable by CSS) — so draw the same template on a canvas and share it as
