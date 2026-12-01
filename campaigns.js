@@ -565,7 +565,7 @@ async function refreshCampaignSlots(){
   load(true);
   const{data}=await db.from('campaign_slots').select('*').eq('campaign_id',_currentCampaignId).order('bottle_number',{ascending:true});
   load(false);
-  const list=data||[];
+  const list=data||[]; window._campSlotMap={}; list.forEach(x=>{ window._campSlotMap[x.id]=x; });
   const cnt={reserved:0,drawn:0,damaged:0,returned:0};
   list.forEach(s=>cnt[s.status]=(cnt[s.status]||0)+1);
   G('campTrackSummary').innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:15.5px">
@@ -606,13 +606,37 @@ async function refreshCampaignSlots(){
   }).join('')+doneHtml;
   updateCampBulkBar();
 }
+// نافذة تفاصيل قنينة حملة (عند الضغط على رقمها بعد السحب)
+async function campShowBottle(slotId){
+  const sl=(window._campSlotMap||{})[slotId]; if(!sl) return;
+  let m=document.getElementById('campBottleModal');
+  if(!m){ m=document.createElement('div'); m.id='campBottleModal'; m.className='overlay'; m.style.zIndex=8300;
+    m.onclick=e=>{ if(e.target===m) m.classList.remove('on'); }; document.body.appendChild(m); }
+  const row=(k,v)=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eee"><span style="color:#6B7280">'+k+'</span><b>'+(v==null||v===''?'—':esc(String(v)))+'</b></div>';
+  const draw=h=>{ m.innerHTML='<div class="modal" style="max-width:420px"><div class="modal-hd" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px"><b>قنينة رقم '+esc(String(sl.bottle_number))+'</b><button class="btn" onclick="G(\'campBottleModal\').classList.remove(\'on\')">✕</button></div><div style="padding:6px 16px 16px">'+h+'</div></div>'; m.classList.add('on'); };
+  draw('<div class="empty"><p>جاري التحميل…</p></div>');
+  let camp=null, don=null;
+  try{ const r=await db.from('campaigns').select('name,campaign_date,location').eq('id',_currentCampaignId).single(); camp=r.data; }catch(e){}
+  try{
+    let q=db.from('blood_donations').select('bottle_type,blood_type,component_type,status,draw_date,expiry_date,serology_result,serology_type,bottle_note');
+    q = sl.donation_id ? q.eq('id',sl.donation_id) : q.eq('bottle_number',sl.bottle_number).eq('campaign_name',camp&&camp.name||'');
+    const r=await q.limit(1); don=(r.data||[])[0]||null;
+  }catch(e){}
+  const st=don?((typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[don.status])||don.status):'';
+  const vir=!don?'':(don.serology_result==='Positive'?'🦠 موجب'+(don.serology_type?' — '+don.serology_type:''):(don.serology_result==='Negative'?'سالب':'لم تُفحص بعد'));
+  const dm=typeof bbDmy==='function'?bbDmy:(x=>x);
+  draw(row('الحملة',camp&&camp.name)+row('تاريخ الحملة',camp&&camp.campaign_date?dm(camp.campaign_date):'')+row('موقع الحملة',camp&&camp.location)
+    +row('رقم القنينة',sl.bottle_number)+row('نوع القنينة',(don&&don.bottle_type)||sl.bottle_type)+row('الفصيلة',don&&don.blood_type)
+    +row('تاريخ السحب',don&&don.draw_date?dm(don.draw_date):'')+row('تاريخ النفاد',don&&don.expiry_date?dm(don.expiry_date):'')
+    +row('مكانها الآن',st)+row('نتيجة الفيروسات',vir)+(don&&don.bottle_note?row('ملاحظة',don.bottle_note):''));
+}
 // Already-resolved numbers of a campaign (drawn / damaged). A damaged one can be put back as a normal drawn bottle.
 function campDoneHtml(list){
   const dm=list.filter(s=>s.status==='damaged'), dr=list.filter(s=>s.status==='drawn');
   let h='';
   if(dr.length){
     const types=[...new Set(dr.map(s=>s.bottle_type))];
-    h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#166534">✅ مسحوبة ('+dr.length+')</div>'+types.map(tp=>'<div style="margin:6px 0 2px;font-weight:700">'+esc(tp)+'</div>'+dr.filter(s=>s.bottle_type===tp).map(s=>'<span class="camp-chip">'+s.bottle_number+'</span>').join('')).join('');
+    h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#166534">✅ مسحوبة ('+dr.length+')</div>'+types.map(tp=>'<div style="margin:6px 0 2px;font-weight:700">'+esc(tp)+'</div>'+dr.filter(s=>s.bottle_type===tp).map(s=>'<span class="camp-chip" style="cursor:pointer" title="تفاصيل القنينة" onclick="campShowBottle(\''+s.id+'\')">'+s.bottle_number+'</span>').join('')).join('');
   }
   if(dm.length){
     h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#991B1B">🗑️ تالفة ('+dm.length+')</div>'+dm.map(s=>'<div class="flow-card"><div class="fc-av">'+BAG+'</div><div style="flex:1"><div class="fc-name">قنينة رقم '+s.bottle_number+'</div><div class="fc-sub">'+esc(s.bottle_type)+'</div></div><div class="fc-act"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="resolveCampSlots([\''+s.id+'\'],\'drawn\')">سليمة — سجّلها مسحوبة</button></div></div>').join('');
