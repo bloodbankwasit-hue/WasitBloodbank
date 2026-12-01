@@ -3007,7 +3007,8 @@ function idPrintLabel(t){ t=(t||'').trim(); return t ? 'رقم '+(RC_ID_TYPES[t]
 async function enrichDonationForPrint(d){
   if(d.id && IS_ONLINE){
     try{
-      const{data:full}=await db.from('blood_donations').select('*,donors(*)').eq('id',d.id).single();
+      // لا ننتظر الشبكة أكثر من 1.5 ثانية: إن تأخّر الرد نطبع بالبيانات الموجودة فوراً (كان يسبب تأخيراً قبل الطباعة)
+      const{data:full}=await Promise.race([db.from('blood_donations').select('*,donors(*)').eq('id',d.id).single(), new Promise(r=>setTimeout(()=>r({data:null}),1500))]);
       if(full){
         const dn=full.donors||{}, pick=(a,b)=> (a!=null&&a!=='') ? a : b;
         d={...d,
