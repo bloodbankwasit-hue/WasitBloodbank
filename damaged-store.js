@@ -169,6 +169,11 @@ async function dstLoadArchive(){
       <div class="fc-act" style="display:flex;gap:4px"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="dstShowReport('${r.id}')"><i class="ti ti-list"></i> القناني</button>
       <button class="btn" style="font-size:14px;padding:6px 10px" onclick="dstPrintReport('${r.id}')"><i class="ti ti-printer"></i></button></div></div>`).join('')
       : '<div class="empty"><i class="ti ti-archive"></i><p>لا توجد محاضر إتلاف بعد</p></div>';
+    // إتلاف الرصيد الخارجي (يُسجَّل من «الرصيد الخارجي» بلا قناني فردية)
+    try{
+      const ex=await _dstFetchAll(()=>db.from('opening_dispatch').select('id,component_type,blood_type,qty,note,dispatch_date').eq('kind','destroy').order('dispatch_date',{ascending:false}));
+      if(ex.length) box.innerHTML+=`<h4 style="margin:14px 0 6px">📦 إتلاف من الرصيد الخارجي (${ex.length} عملية — ${fnum(ex.reduce((n,x)=>n+(+x.qty||0),0))} وحدة)</h4>`+ex.map(r=>`<div class="flow-card"><div class="fc-av" style="font-size:24px">🗑️</div><div style="flex:1"><div class="fc-name">${esc(r.component_type||'—')} ${esc(r.blood_type||'')} × ${fnum(r.qty)}</div><div class="fc-sub">${fd(r.dispatch_date)}${r.note?' | 📝 '+esc(r.note):''}</div></div></div>`).join('');
+    }catch(e){}
   }catch(e){ box.innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+'</p></div>'; }
 }
 async function dstShowReport(id){
@@ -216,9 +221,11 @@ async function dstStatsRun(){
       .eq('status','damaged').eq('is_deleted',false).gte('damaged_date',_dstYmd(from)).lte('damaged_date',_dstYmd(to)).order('id'));
     if(my!==_dstToken) return;
     const a=dstAggregate(rows);
+    let dx=0; try{ const ex=await _dstFetchAll(()=>db.from('opening_dispatch').select('qty').eq('kind','destroy').gte('dispatch_date',_dstYmd(from)).lte('dispatch_date',_dstYmd(to))); dx=ex.reduce((n,x)=>n+(+x.qty||0),0); }catch(e){}
+    if(my!==_dstToken) return;
     const sec=(t,list)=>`<div class="rs"><div class="rs-t">${t}</div>${list.map(([k,v])=>`<div class="rr"><span>${esc(k)}</span><span class="rv">${fnum(v)}</span></div>`).join('')}</div>`;
-    G('dstResult').innerHTML=!a.total?'<div class="empty"><i class="ti ti-search-off"></i><p>لا توجد قناني تالفة ضمن هذه الفترة</p></div>':`<div class="rpt"><div class="rpt-body">
-      ${sec('الملخص',[['إجمالي التالف',a.total],['بانتظار الإتلاف',a.waiting],['تم إتلافه',a.destroyed]])}
+    G('dstResult').innerHTML=(!a.total&&!dx)?'<div class="empty"><i class="ti ti-search-off"></i><p>لا توجد قناني تالفة ضمن هذه الفترة</p></div>':`<div class="rpt"><div class="rpt-body">
+      ${sec('الملخص',[['إجمالي التالف',a.total],['بانتظار الإتلاف',a.waiting],['تم إتلافه',a.destroyed]].concat(dx?[['أُتلف من الرصيد الخارجي',dx]]:[]))}
       ${sec('حسب سبب التلف',a.byReason)}${sec('حسب المكوّن',a.byComp)}${sec('حسب نوع القنينة',a.byType)}${sec('حسب الفصيلة',a.byBlood)}</div></div>`;
   }catch(e){ if(my===_dstToken) G('dstResult').innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+'</p></div>'; }
 }
