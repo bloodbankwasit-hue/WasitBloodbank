@@ -163,6 +163,11 @@ async function colEditMember(donationId){
   finally{ _colEditBusy=false; }
 }
 
+// فلتر الأرشيف: افتراضياً اليوم فقط؛ يمكن اختيار من/إلى لعرض أيام أو أشهر سابقة
+const _colLocalDay = v => { if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v).slice(0,10); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); };
+let _colArcFrom='', _colArcTo='';
+function colArcSet(){ _colArcFrom=G('colArcFrom').value; _colArcTo=G('colArcTo').value; colRender(); }
+function colArcToday(){ _colArcFrom=_colArcTo=''; colRender(); }
 function colTab(t){ _colTab = t; colRender(); }
 async function openCollectionModal(t){ _colTab = t||'B'; G('collectionModal').classList.add('on'); await colRender(); }
 
@@ -208,18 +213,25 @@ async function colRender(){
       h += `<button class="btn" onclick="colPrintBlank()" style="width:100%;justify-content:center;margin-top:4px">📄 طباعة استمارة فارغة (معاينة)</button>`;
       box.innerHTML = h;
     } else {
-      let forms=[]; try{ forms = await colForms(['T','R','B','A'],80); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
+      const _td=_colLocalDay(new Date()), _f=_colArcFrom||_colArcTo||_td, _t=_colArcTo||_colArcFrom||_td;
+      const _from=_f<=_t?_f:_t, _to=_f<=_t?_t:_f, _isToday=(_from===_td && _to===_td);
+      let forms=[]; try{ forms = await colForms(['T','R','B','A'],_isToday?80:1000); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
       forms = colOverlay(forms,{},['T','R','B']).forms;
-      const waiting = forms.filter(f=>f.waiting_print_at && !f.printed_at), printed = forms.filter(f=>f.printed_at);
+      const waiting = forms.filter(f=>f.waiting_print_at && !f.printed_at), printed = forms.filter(f=>{ if(!f.printed_at) return false; const d=_colLocalDay(f.last_name_at||f.printed_at); return d>=_from && d<=_to; });
       // الأرشيف: كل استمارة تُفتح كالمفتوحة — الأسماء + تعديل اسم + معاينة + طباعة/إعادة طباعة (v144)
       const shown=waiting.concat(printed.slice(0,40)), srv=shown.filter(f=>!colOffFind(f.id)).map(f=>f.id);
       let by={}; try{ by = await colMembers(srv); }catch(e){}
       const blk = async f=>{ let ms; const lf=colOffFind(f.id); if(lf){ try{ ms=await colOffMembers(lf); }catch(e){ ms=[]; } } else ms=by[f.id]||[]; return _colFormBlock(f,ms,'arc'); };
-      let h = '';
+      let h = `<div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:10px;direction:rtl">
+        <label style="font-size:12.5px;color:#374151">من<br><input type="date" id="colArcFrom" value="${_from}" max="${_td}" style="padding:6px"></label>
+        <label style="font-size:12.5px;color:#374151">إلى<br><input type="date" id="colArcTo" value="${_to}" max="${_td}" style="padding:6px"></label>
+        <button class="btn btn-p" onclick="colArcSet()" style="padding:8px 14px">عرض</button>
+        <button class="btn" onclick="colArcToday()" style="padding:8px 14px">اليوم</button></div>
+        <div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">${_isToday?'يُعرض أرشيف اليوم فقط — اختر تاريخاً لعرض الأيام السابقة':'الفترة: '+_colDate(_from)+' — '+_colDate(_to)}</div>`;
       if(waiting.length) h += `<div style="font-weight:700;color:#B45309;margin-bottom:6px">⏳ بانتظار الطباعة (${waiting.length})</div>`+(await Promise.all(waiting.map(blk))).join('');
       if(printed.length){
         h += `<div style="font-weight:700;margin:6px 0">المطبوعة</div>`+(await Promise.all(printed.slice(0,40).map(blk))).join('');
-        if(printed.length>40) h += `<div style="text-align:center;color:#6B7280;font-size:13px;padding:6px">يظهر آخر 40 استمارة مطبوعة</div>`;
+        if(printed.length>40) h += `<div style="text-align:center;color:#6B7280;font-size:13px;padding:6px">يظهر آخر 40 استمارة مطبوعة — ضيّق الفترة لرؤية الباقي</div>`;
       } else if(!waiting.length) h += '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارات بالأرشيف بعد</div>';
       box.innerHTML = h;
     }

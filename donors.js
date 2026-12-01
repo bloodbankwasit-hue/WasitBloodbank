@@ -265,6 +265,7 @@ function edSetMode(editable){
   md.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea').forEach(el=>{ if(el.type!=='hidden') el.disabled=!editable; });
   // نتيجة الفحوصات (سالب/موجب) تُحدَّد من قسم الفيروسات فقط — تُعرض هنا للاطلاع ولا تُعدَّل من نافذة التعديل
   ['ed-ser','ed-sert'].forEach(i=>{ const e=G(i); if(e){ e.disabled=true; e.title='تُحدَّد من قسم الفيروسات فقط'; } });
+  { const e=G('ed-bt'); if(e){ e.disabled=true; e.title='الفصيلة تُحدَّد من وحدة التصنيف فقط'; } }
   const bt=G('ed-btyp');
   if(editable && md.dataset.status!=='pending_draw'){ bt.disabled=true; bt.title='لا يمكن تغيير نوع القنينة بعد السحب'; } else bt.title='';
   G('edTitleTx').textContent = editable ? 'تعديل بيانات المتبرع' : 'معاينة بيانات المتبرع';
@@ -338,7 +339,7 @@ async function saveDonorEdit(printAfter){
       patient_name:G('ed-pat').value.trim()||null, hospital_name:G('ed-hosp').value.trim()||null,
       donation_date:dd, donation_time:G('ed-dtime').value||null,
       draw_date:G('ed-draw').value||null, expiry_date:G('ed-exp').value||null,
-      blood_type:G('ed-bt').value||null, blood_pressure:G('ed-bp').value.trim()||null,
+      blood_pressure:G('ed-bp').value.trim()||null,
       weight:parseFloat(G('ed-wt').value)||null, pulse:parseInt(G('ed-pulse').value)||null,
       hemoglobin:parseFloat(G('ed-hgb').value)||null,
       temperature:parseFloat(G('ed-temp')?.value)||null,
