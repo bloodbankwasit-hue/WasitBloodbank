@@ -48,21 +48,28 @@ async function wipePreview(){
   }catch(e){ toast(/Could not find the function|schema cache|does not exist/i.test(e.message||'')?'شغّل ملف admin_purge.sql في Supabase أولاً':'خطأ: '+(e.message||e),'error',7000); }
   finally{ load(false); }
 }
+function _wipeResult(ok,title,body){
+  const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML='<div style="background:#fff;border-radius:14px;padding:20px;max-width:440px;width:100%;direction:rtl;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)"><div style="font-size:20px;font-weight:800;color:'+(ok?'#166534':'#B91C1C')+'">'+(ok?'✅ ':'⛔ ')+esc(title)+'</div><div style="margin:12px 0;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word">'+body+'</div><button class="btn btn-p" style="width:100%;justify-content:center" onclick="this.closest(\'div[style*=fixed]\').remove()">حسناً</button></div>';
+  document.body.appendChild(ov);
+}
 async function wipeRun(){
   if(UPROF?.role!=='admin') return;
   if((document.getElementById('wp-word').value||'').trim()!=='حذف'){ toast('اكتب كلمة حذف للتأكيد','error'); return; }
   const a=_wipeArgs();
+  // نسخة احتياطية إلزامية قبل الحذف (بدون شاشة تحميل فوقها): إن فشلت لا يُحذف شيء
+  try{ if(typeof exportFullBackup!=='function') await loadSectionScript('backup'); if(!(await exportFullBackup())) throw new Error('أُلغيت أو فشلت'); }
+  catch(e){ load(false); _wipeResult(false,'لم يُحذف شيء','فشلت النسخة الاحتياطية قبل الحذف:\n'+esc(e.message||String(e))); return; }
   load(true);
   try{
-    // نسخة احتياطية إلزامية قبل الحذف: إن فشلت لا يُحذف شيء
-    try{ if(typeof exportFullBackup!=='function') await loadSectionScript('backup'); if(!(await exportFullBackup())) throw new Error('أُلغيت أو فشلت'); }catch(e){ throw new Error('فشلت النسخة الاحتياطية قبل الحذف — لم يُحذف شيء ('+(e.message||e)+')'); }
     const r=await db.rpc('admin_purge',Object.assign({},a,{p_dry:false}));
     if(r.error) throw r.error;
     const d=r.data||{};
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'admin_purge',record_id:null,new_values:{scope:WIPE_SCOPES[a.p_scope].t,from:a.p_from,to:a.p_to,info:d.info,seq:d.seq}}); }catch(e){}
     document.getElementById('wipeModal')?.remove();
-    toast('✅ تم الحذف النهائي من «'+WIPE_SCOPES[a.p_scope].t+'»: '+(d.info||''),'success',9000);
+    load(false);
+    _wipeResult(true,'تم الحذف النهائي','«'+esc(WIPE_SCOPES[a.p_scope].t)+'»\n'+esc(d.info||'')+_wipeSeqHtml(d.seq));
     try{ if(window.bbm&&bbm.resetBN){ ['تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)','ريفيوس','تريما','الحملات'].forEach(t=>{ try{ bbm.resetBN(t); }catch(_){} }); } }catch(_){}
-  }catch(e){ toast('⛔ '+(e.message||e),'error',9000); }
+  }catch(e){ load(false); _wipeResult(false,'فشل الحذف',esc(e.message||String(e))+'\nلم يتغيّر شيء إن ظهر هذا الخطأ من قاعدة البيانات.'); }
   finally{ load(false); }
 }

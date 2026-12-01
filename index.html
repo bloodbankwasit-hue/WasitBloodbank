@@ -1510,7 +1510,7 @@ tbody tr:hover td{background:#fafafa}
           <div class="setc" style="border-color:#FECDD3" onclick="dangerZone()">
             <div class="setc-ico" style="background:#FFF1F2"><i class="ti ti-alert-triangle" style="color:#BE123C"></i></div>
             <div class="setc-t" style="color:#BE123C">منطقة الخطر</div>
-            <div class="setc-d">الحذف الدائم من قاعدة البيانات — غير متاح من داخل التطبيق، يتطلب التواصل مع مسؤول قاعدة البيانات مباشرة</div>
+            <div class="setc-d">حذف نهائي لبيانات أي قسم حسب التاريخ (قناني، استمارات، تجهيز…) مع نسخة احتياطية — للمدير فقط</div>
           </div>
         </div>
       </div>
@@ -2479,7 +2479,7 @@ function toast(msg, type='info', dur=3200){
   t.innerHTML=`<i class="ti ${ic[type]||'ti-info-circle'}"></i><span>${msg}</span>`;
   b.appendChild(t); setTimeout(()=>t.remove(),dur);
 }
-function load(v){ G('loader').classList.toggle('on',v); }
+function load(v){ G('loader').classList.toggle('on',v); clearTimeout(window._ldT); if(v) window._ldT=setTimeout(()=>{ try{ G('loader').classList.remove('on'); }catch(_){} },90000); }
 // Donor voluntarily leaves/declines BEFORE any blood is actually drawn (not a medical
 // rejection — there's no reason to flag them, they're free to come back any time). Shared here
 // (not inside draw.js or donors.js, which load independently) since it's triggered from two
