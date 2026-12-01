@@ -36,15 +36,17 @@ async function undoSeparation(id,num){
 }
 // الفصل الآن يعرض الاستمارات (راجع forms-view.js) بدل شبكة أنواع القناني؛ الإحصائيات تبقى بزرها
 const SEP_FV = {
-  unit:'sep', host:'sepBoardList', groups:['R','B'], types:()=>Object.keys(COMPONENT_RULES), chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
+  unit:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
   // الفصل للدم الكامل فقط (ناتج الفصل لا يدخل هنا)
-  filter:m=> (m.component_type||'دم كامل')==='دم كامل' && !!COMPONENT_RULES[m.bottle_type] || m.status==='pending_draw' || m.exit_reason==='medical_reject',
+  // تظهر كل أسماء الاستمارة؛ غير القابلة للفصل (مثل الأحادي) يُكتب أمامها «غير قابلة للفصل»
+  filter:m=> (m.component_type||'دم كامل')==='دم كامل' || m.status==='pending_draw' || m.exit_reason==='medical_reject',
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
     if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ مرفوض طبياً'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.status==='damaged') return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='rejected_positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
+    if(!COMPONENT_RULES[m.bottle_type]) return {k:'done',t:'⚪ غير قابلة للفصل'};
     if(m.not_separated && m.status!=='separated') return {k:'done',ns:true,t:'🩸 لم تُفصل — دم طبيعي (تُحفظ كدم كامل)'};
     if(m.status==='pending_lab') return {k:'ready',t:'⏳ لم تُفحص لحد الآن'};
     if(m.status==='pending_release'||m.status==='in_stock') return {k:'ready',t:'✅ سليمة — جاهزة للفصل'};
