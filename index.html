@@ -2821,154 +2821,11 @@ async function shareOrDownloadFile(blob, filename, mimeType){
 // ================================================================
 // PDF GENERATION — jsPDF (same approach as electricity app)
 // ================================================================
-function buildDonorFormCanvas(d){
-  return new Promise(resolve=>{
-    const W=595, H=842; // A4 in points
-    const canvas = document.createElement('canvas');
-    canvas.width=W*2; canvas.height=H*2;
-    const ctx = canvas.getContext('2d');
-    const sc=2;
-    ctx.scale(sc,sc);
-    ctx.fillStyle='#fff';
-    ctx.fillRect(0,0,W,H);
-
-    // Border
-    ctx.strokeStyle='#000'; ctx.lineWidth=1.5;
-    ctx.strokeRect(10,10,W-20,H-20);
-
-    // Header
-    ctx.fillStyle='#000';
-    ctx.font='bold 14px Arial';
-    ctx.textAlign='center';
-    ctx.fillText('شعبة مصرف الدم الرئيسي — واسط',W/2,35);
-    ctx.font='11px Arial';
-    ctx.fillStyle='#444';
-    ctx.fillText('وزارة الصحة / دائرة صحة واسط / قسم الأمور الفنية',W/2,52);
-    ctx.font='bold 11px Arial';
-    ctx.fillText('Blood Donor Questionnaire',W/2,68);
-
-    // Divider
-    ctx.strokeStyle='#000'; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(15,78); ctx.lineTo(W-15,78); ctx.stroke();
-
-    // Barcode area (right side)
-    ctx.strokeStyle='#000'; ctx.lineWidth=1;
-    ctx.strokeRect(W-120,15,100,70);
-    // Draw simple barcode lines
-    const bn = String(d.bottle_number||'0').padStart(8,'0');
-    let bx = W-115;
-    for(let i=0;i<bn.length;i++){
-      const digit=parseInt(bn[i]);
-      const bw=2+(digit%3);
-      ctx.fillStyle='#000';
-      ctx.fillRect(bx,22,bw,45);
-      bx+=bw+(1+digit%2);
-    }
-    ctx.font='bold 10px monospace';
-    ctx.textAlign='center';
-    ctx.fillStyle='#000';
-    ctx.fillText(bn,W-70,72);
-
-    // Info rows
-    const rows=[
-      ['الاسم الكامل', d.donor_name||'—', 'رقم القنينة', d.bottle_number||'—'],
-      ['التاريخ', d.donation_date||'—', 'الوقت', d.donation_time||'—'],
-      ['سنة الميلاد', d.birth_year||'—', 'العمر', d.birth_year?new Date().getFullYear()-d.birth_year+'':'—'],
-      ['الجنس', d.gender||'—', 'نوع التبرع', d.donation_type||'—'],
-      ['رقم الهاتف', d.mobile||'—', (d.id_type?('رقم '+(RC_ID_TYPES[d.id_type]||d.id_type)):'رقم البطاقة'), d.national_id||'—'],
-      ['نوع القنينة', d.bottle_type||'—', 'العنوان', d.address||'—'],
-    ];
-
-    let ry=90;
-    const colW=W/2-15;
-    rows.forEach(row=>{
-      // Left cell
-      ctx.strokeStyle='#ccc'; ctx.lineWidth=0.7;
-      ctx.strokeRect(15,ry,colW,22);
-      ctx.strokeRect(15+colW,ry,colW,22);
-      ctx.font='bold 9px Arial'; ctx.textAlign='right'; ctx.fillStyle='#555';
-      ctx.fillText(row[0]+':', 15+colW-5, ry+14);
-      ctx.font='10px Arial'; ctx.textAlign='left'; ctx.fillStyle='#000';
-      ctx.fillText(row[1], 22, ry+14);
-      ctx.font='bold 9px Arial'; ctx.textAlign='right'; ctx.fillStyle='#555';
-      ctx.fillText(row[2]+':', W-20, ry+14);
-      ctx.font='10px Arial'; ctx.textAlign='left'; ctx.fillStyle='#000';
-      ctx.fillText(row[3], 15+colW+5, ry+14);
-      ry+=22;
-    });
-
-    // Questionnaire section
-    ry+=8;
-    ctx.fillStyle='#f0f0f0';
-    ctx.fillRect(15,ry,W-30,18);
-    ctx.font='bold 10px Arial'; ctx.textAlign='center'; ctx.fillStyle='#000';
-    ctx.fillText('استبيان ما قبل التبرع — Pre-Donation Questionnaire',W/2,ry+12);
-    ry+=22;
-
-    const qs=[
-      'هل أنت بصحة جيدة اليوم؟','هل نمت جيداً الليلة الماضية؟',
-      'هل تناولت وجبة قبل التبرع؟','هل تعاني من مرض مزمن؟',
-      'هل تناولت أدوية خلال الأسبوع الماضي؟','هل سبق لك التبرع بالدم؟',
-      'هل تبرعت خلال الثلاثة أشهر الماضية؟','هل لديك أي أعراض حالية؟',
-    ];
-    qs.forEach((q,i)=>{
-      const qy=ry+(i*22);
-      ctx.strokeStyle='#ddd'; ctx.lineWidth=0.5;
-      ctx.strokeRect(15,qy,W-30,20);
-      ctx.font='10px Arial'; ctx.textAlign='right'; ctx.fillStyle='#000';
-      ctx.fillText(q, W-25, qy+13);
-      // Yes/No boxes
-      ctx.strokeStyle='#000'; ctx.lineWidth=1;
-      ctx.strokeRect(50,qy+4,12,12);
-      ctx.font='9px Arial'; ctx.textAlign='right'; ctx.fillStyle='#000';
-      ctx.fillText('نعم',80,qy+13);
-      ctx.strokeRect(90,qy+4,12,12);
-      ctx.fillText('لا',115,qy+13);
-    });
-
-    // Signatures
-    const sigY=H-70;
-    ctx.strokeStyle='#000'; ctx.lineWidth=0.8;
-    ctx.beginPath(); ctx.moveTo(15,sigY); ctx.lineTo(W-15,sigY); ctx.stroke();
-    ctx.font='9px Arial'; ctx.fillStyle='#333';
-    const sigs=['توقيع المتبرع','توقيع الموظف','الختم الرسمي'];
-    sigs.forEach((s,i)=>{
-      const sx=15+i*(W/3);
-      ctx.textAlign='right';
-      ctx.fillText(s,sx+(W/3)-10,sigY+15);
-      ctx.strokeRect(sx+10,sigY+20,W/3-20,30);
-    });
-
-    resolve({
-      dataUrl: canvas.toDataURL('image/jpeg',0.92),
-      w:W, h:H
-    });
-  });
-}
-
 // [متبرع جديد (جزء من الاستقبال): js/reception.js]
 
 // ================================================================
 // EXPORT PDF — Canvas + jsPDF (same as electricity app)
 // ================================================================
-async function shareOrDownloadFile(blob, filename, mimeType){
-  try{
-    const file = new File([blob], filename, {type: mimeType});
-    if(navigator.canShare && navigator.canShare({files:[file]})){
-      await navigator.share({files:[file], title:filename});
-      return;
-    }
-  }catch(err){
-    if(err && err.name==='AbortError') return;
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href=url; a.download=filename;
-  document.body.appendChild(a); a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 // Rebuilt to match the actual paper form exactly (field-for-field), with a real scannable
 // barcode (Code128, encodes the donor number) and the Amiri typeface — printed the same
 // reliable way as the rest of the app's other printouts (a real window + window.print()),
@@ -4028,7 +3885,6 @@ async function loadProf(){
   if(G('ahAv'))   G('ahAv').textContent   = _av;
   if(G('ahRole')) G('ahRole').textContent = _rl[data.role]||data.role;
   if(G('ahDept')) G('ahDept').textContent = _dept;
-  configureRoleUI(data.role);
 }
 
 // Map: permission key → nav element id
@@ -4060,7 +3916,7 @@ const PERM_SCREEN = {
 
 // Per-account option "hide bottle stock on the home screen" (set in إدارة الحسابات). It is a flag
 // stored in the account's permissions list. Admins and all-access accounts never have it.
-function stockHidden(){ return false; } // obsolete: the home screen now follows each account's sections (see home-stats.js)
+ // obsolete: the home screen now follows each account's sections (see home-stats.js)
 
 function hasPermission(key){
   if(!UPROF) return false;
@@ -4376,7 +4232,6 @@ async function expLoad(){
     if(r.data && r.data.value){ expApply(r.data.value); try{ localStorage.setItem('bb_expiry_cfg',JSON.stringify(EXP_CFG)); }catch(e){} }
   }catch(e){}
 }
-function expDaysTxt(d){ return d===365?'سنة':d+' يوم'; }
 function openExpiryCfg(){
   if(!(UPROF?.role==='admin' || hasPermission('settings'))){ toast('⛔ هذا الإعداد للمدير أو من لديه صلاحية الإعدادات','error'); return; }
   let ov=G('expCfgModal'); if(ov) ov.remove();
@@ -5230,7 +5085,6 @@ const ABO_ONLY_CT=['بلازما','بروتين بارد','صفائح دموية
 function bbNoSign(ct){ return ABO_ONLY_CT.includes(ct); }
 function bbBt(bt,ct){ return (bbNoSign(ct) && bt) ? String(bt).replace(/[+\-−]/g,'') : bt; }
 // الاسم المعروض لـ«بروتين بارد» هو Cryo (القيمة المخزنة بالقاعدة لا تتغير)
-function bbComp(c){ return c==='بروتين بارد' ? 'Cryo' : c; }
 (function(){
   const RX=/بروتين بارد/g;
   function fix(n){
@@ -5349,13 +5203,6 @@ function bottleExpiryColor(drawDate, expiryDate){
   const t=b.reverse ? ((pct-b.lo)/(b.hi-b.lo)) : 1-((pct-b.lo)/(b.hi-b.lo));
   return mix(b.dark,b.pale,t);
 }
-function contrastText(hex){
-  const h=hex.replace('#','');
-  const r=parseInt(h.slice(0,2),16), g=parseInt(h.slice(2,4),16), bl=parseInt(h.slice(4,6),16);
-  const lum=(0.299*r+0.587*g+0.114*bl)/255;
-  return lum>0.6 ? '#1a1a1a' : '#fff';
-}
-
 // Colour of the bag CONTENTS by component type: plasma is yellow, every other component is a
 // deep crimson with its own shade. (The halo around the bag carries the expiry colour instead —
 // a white separator ring between the two keeps them readable even when they look alike.)
@@ -5689,13 +5536,6 @@ async function finalizeDamagedSelected(){
     await loadSupply();
   }catch(e){ toast('خطأ: '+e.message,'error'); }
   finally{ load(false); }
-}
-
-function openDispatch(id,bn,bt,btyp){
-  G('disp-id').value=id;
-  G('disp-info').innerHTML='<strong>قنينة رقم: '+bn+'</strong> | فصيلة: '+bt+' | '+btyp;
-  G('disp-hosp').value='';
-  G('dispModal').classList.add('on');
 }
 
 async function saveDispatch(){
@@ -6183,13 +6023,6 @@ function showSeqEndModal(btype, finished){
 }
 
 // Update dept badge in header
-function updateHeaderDept(){
-  const role = UPROF?.role;
-  const deptMap = {admin:'الإدارة',reception:'الاستقبال',tech:'السحب',lab:'المختبر',supply:'التجهيز',viewer:'عرض'};
-  const dept = deptMap[role] || '—';
-  if(G('ahDept')) G('ahDept').textContent = dept;
-}
-
 // ================================================================
 // BACK BUTTON
 // ================================================================
@@ -6385,32 +6218,12 @@ function goBack(){
 // ================================================================
 // MOBILE SIDEBAR
 // ================================================================
-function toggleSb(){
-  const sb=document.querySelector('.sb');
-  const ov=G('sbOverlay');
-  if(!sb) return;
-  const isOpen=sb.classList.contains('open');
-  if(isOpen){
-    sb.classList.remove('open');
-    sb.style.display='none';
-    if(ov) ov.classList.remove('on');
-  } else {
-    sb.classList.add('open');
-    sb.style.cssText='display:flex;flex-direction:column;position:fixed;right:0;top:0;bottom:0;z-index:5000;height:100vh;width:220px';
-    if(ov) ov.classList.add('on');
-  }
-}
 function closeSb(){
   const sb=document.querySelector('.sb');
   if(sb){sb.classList.remove('open');sb.style.display='none';}
   const ov=G('sbOverlay');
   if(ov) ov.classList.remove('on');
 }
-function bnActive(el){
-  document.querySelectorAll('.bn-item').forEach(b=>b.classList.remove('on'));
-  el.classList.add('on');
-}
-
 // ================================================================
 // START
 // ================================================================

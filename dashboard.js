@@ -4,8 +4,6 @@
 // ================================================================
 function _dashToday(){ return new Date().toISOString().split('T')[0]; }
 function _dashMonthStart(){ return _dashToday().substring(0,7)+'-01'; }
-function _dashYearStart(){ return _dashToday().substring(0,4)+'-01-01'; }
-
 async function loadDash(){
   const today=_dashToday(), ms=_dashMonthStart();
   try{

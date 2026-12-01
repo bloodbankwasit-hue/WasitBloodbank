@@ -10,14 +10,6 @@ const LABEL_SIZE = {width:59, height:40};
 const LABEL_LIMITS = {minW:25, maxW:100, minH:25, maxH:150, maxCopies:100};
 
 // Size is remembered per device (the real label stock / printer driver decides it, not the template's 50x50).
-function labelCfgLoad(){
-  try{
-    const c=JSON.parse(localStorage.getItem('bb_label_cfg')||'null');
-    if(c && c.width>=LABEL_LIMITS.minW && c.width<=LABEL_LIMITS.maxW && c.height>=LABEL_LIMITS.minH && c.height<=LABEL_LIMITS.maxH) return {width:Number(c.width),height:Number(c.height)};
-  }catch(e){}
-  return {width:50,height:50};
-}
-function labelCfgSave(size){ try{ localStorage.setItem('bb_label_cfg',JSON.stringify({width:size.width,height:size.height})); }catch(e){} }
 function labelValidate(copies,size){
   if(!Number.isInteger(copies)||copies<1||copies>LABEL_LIMITS.maxCopies) throw new Error('عدد الملصقات يجب أن يكون من 1 إلى '+LABEL_LIMITS.maxCopies);
   const w=Number(size.width),h=Number(size.height);
@@ -73,8 +65,8 @@ const LABEL_SCRIPT = [
 ].join("\n");
 
 // ───── Canvas/PDF renderer (للآيفون) — نفس مقاييس القالب ─────
-function _lbPt(v){ return v*25.4/72; }   // pt → mm
-function _lbPx(v){ return v*25.4/96; }   // css px → mm
+   // pt → mm
+   // css px → mm
 function _lbWrap(ctx,text,maxW){
   // words wrap on spaces; a word wider than the line breaks by characters (overflow-wrap:anywhere)
   var lines=[], cur='';

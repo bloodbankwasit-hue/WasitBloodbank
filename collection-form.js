@@ -4,7 +4,6 @@
 const COLLECTION_SIZE = 10;
 const COL_GROUPS = { T:{ name:'تريما' }, R:{ name:'ريفيوس' }, B:{ name:'بقية الأنواع' }, A:{ name:'تريما وريفيوس (قديمة)' } };
 const COL_LISTS = ['T','R','B'];
-function colGroupOf(bottleType){ return bbFormGroup(bottleType); }
 let _colTab = 'B', _colBusy = false, _colPopupTimer = null;
 
 const _colDate = v => (typeof bbDmy==='function' ? bbDmy(v) : '');   // DD/MM/YYYY

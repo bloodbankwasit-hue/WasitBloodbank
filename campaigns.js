@@ -412,12 +412,6 @@ function campAnalyzeRanges(rows){
   return out;
 }
 // Every number once per bottle type (so an overlap the user chose to keep is not stored twice).
-function campExpandRanges(rows){
-  const by={};
-  rows.forEach(r=>{ const s=by[r.type]||(by[r.type]=new Set()); for(let k=r.from;k<=r.to;k++) s.add(k); });
-  return Object.entries(by).map(([type,s])=>({type, numbers:[...s].sort((x,y)=>x-y)}));
-}
-
 const CAMP_DMG_REASON='تلف أثناء الحملة';
 let _campPlan=null;
 function campPreviewReset(){
