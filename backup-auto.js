@@ -5,11 +5,13 @@
 // Files are never deleted. Notices go to the bell of the account that ran the backup.
 // ================================================================
 const BBA_TABLES = [
-  'donors','blood_donations','rejected_donors','campaigns','campaign_slots',
+  'donors','collection_forms','blood_donations','rejected_donors','campaigns','campaign_slots',
   'bottle_sequences','bottle_number_pool','user_profiles','audit_log'
 ];
+const BBA_OPT = ['destruction_reports','dispatch_book_records','lab_reagents','lab_reagent_log','store_items','store_lots','store_moves','opening_stock','opening_dispatch','app_settings'];
+const BBA_ORDER = {app_settings:'key'};
 const BBA_RARE = ['A-','B-','O-','AB-','A+','AB+'];
-const BBA_DAYS = 3;
+const BBA_DAYS = 1;
 let _bbaRunning = false, _bbaStarted = false;
 
 // ---------- minimal .xlsx writer (stored zip, no dependencies) ----------
@@ -59,7 +61,7 @@ async function _bbaFetchPages(table, build, onPage){
   const size=1000; let from=0;
   while(true){
     let q=build(db.from(table));
-    q=q.order('id',{ascending:true}).range(from,from+size-1);
+    q=q.order(BBA_ORDER[table]||'id',{ascending:true}).range(from,from+size-1);
     const{data,error}=await q;
     if(error) throw new Error(table+': '+error.message);
     const rows=data||[];
@@ -95,7 +97,7 @@ async function _bbaJson(day){
   try{
     await sink.write('{"exported_at":'+JSON.stringify(new Date().toISOString())+',"app":"WasitBloodbank","version":1,"tables":{');
     let ti=0;
-    const _optT=[]; for(const t of ['destruction_reports','dispatch_book_records','lab_reagents','lab_reagent_log','store_items','store_lots','store_moves']){ try{ const r=await db.from(t).select('id').limit(1); if(!r.error) _optT.push(t); }catch(e){} }
+    const _optT=[]; for(const t of BBA_OPT){ try{ const r=await db.from(t).select('*').limit(1); if(!r.error) _optT.push(t); }catch(e){} }
     for(const t of [...BBA_TABLES,..._optT]){
       await sink.write((ti++?',':'')+JSON.stringify(t)+':[');
       let first=true;
@@ -116,8 +118,9 @@ async function _bbaXlsx(name, sheet, headers, rows){
 }
 async function _bbaDonorsXlsx(day){
   const rows=await _bbaFetchAll('donors',q=>q.select('*').eq('is_deleted',false));
-  const H=['رقم المتبرع','الاسم','سنة التولد','الجنس','اسم الأم','نوع الهوية','رقم الهوية','الموبايل','العنوان','المهنة','الفصيلة','تاريخ التسجيل'];
-  const out=rows.map(r=>[r.donor_number,r.full_name,r.birth_year,r.gender,r.mother_name,r.id_type||(r.national_id?'البطاقة الوطنية':''),r.national_id,r.mobile,r.address,r.occupation,r.blood_type,_bbaDate(r.created_at)]);
+  let last={}; try{ const v=await _bbaFetchAll('donors_with_last_donation',q=>q.select('*')); v.forEach(x=>{ if(x.id) last[x.id]=x.last_donation_date; }); }catch(e){}
+  const H=['رقم المتبرع','الاسم','سنة التولد','الجنس','اسم الأم','نوع الهوية','رقم الهوية','الموبايل','العنوان','المهنة','الفصيلة','تاريخ آخر تبرع','تاريخ التسجيل','ملاحظات'];
+  const out=rows.map(r=>[r.donor_number,r.full_name,r.birth_year,r.gender,r.mother_name,r.id_type||(r.national_id?'البطاقة الوطنية':''),r.national_id,r.mobile,r.address,r.occupation,r.blood_type,_bbaDate(last[r.id]),_bbaDate(r.created_at),r.notes]);
   return {r:await _bbaXlsx('كل المتبرعين '+day,'المتبرعين',H,out),n:out.length};
 }
 async function _bbaRejXlsx(day){
@@ -128,8 +131,8 @@ async function _bbaRejXlsx(day){
 }
 async function _bbaRareXlsx(day){
   const rows=await _bbaFetchAll('donors_with_last_donation',q=>q.select('*').in('blood_type',BBA_RARE));
-  const H=['رقم المتبرع','الاسم','الفصيلة','الموبايل','العنوان','تاريخ آخر تبرع'];
-  const out=rows.map(r=>[r.donor_number,r.full_name,r.blood_type,r.mobile,r.address,_bbaDate(r.last_donation_date)]);
+  const H=['رقم المتبرع','الاسم','الفصيلة','سنة التولد','الجنس','اسم الأم','رقم الهوية','الموبايل','العنوان','المهنة','تاريخ آخر تبرع'];
+  const out=rows.map(r=>[r.donor_number,r.full_name,r.blood_type,r.birth_year,r.gender,r.mother_name,r.national_id,r.mobile,r.address,r.occupation,_bbaDate(r.last_donation_date)]);
   return {r:await _bbaXlsx('الفصائل النادرة '+day,'الفصائل النادرة',H,out),n:out.length};
 }
 
@@ -198,6 +201,7 @@ async function openBackupAutoModal(){
   const uid=SES?.user?.id; let last=0; try{ last=await _bbaLastStamp(uid); }catch(e){}
   const lastTxt=last?bbDmyTime(last):'لم يتم بعد';
   const on=st&&st.folder&&st.exists;
+  if(!on && !window._bbaAsked){ window._bbaAsked=true; setTimeout(()=>{ try{ bbaChooseFolder(); }catch(e){} },300); }
   body.innerHTML=
     '<div style="font-size:13px;line-height:1.9">'+
     '<div style="padding:10px;border-radius:8px;background:'+(on?'#ECFDF5':'#FEF3C7')+';margin-bottom:10px">'+
@@ -210,7 +214,7 @@ async function openBackupAutoModal(){
       '<button class="btn btn-primary" onclick="bbaChooseFolder()">'+(on?'تغيير المجلد':'تفعيل واختيار المجلد')+'</button>'+
       (on?'<button class="btn" onclick="bbaManual()">تنزيل نسخة الآن</button><button class="btn" onclick="bbaDisable()">إيقاف على هذه الحاسبة</button>':'')+
     '</div>'+
-    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل 3 أيام يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + كل المتبرعين + المرفوضين + الفصائل النادرة (Excel). لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
+    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل يوم (عند تشغيل التطبيق) يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + كل المتبرعين + المرفوضين + الفصائل النادرة (Excel). لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
 }
 async function bbaChooseFolder(){
   const r=await window.nativeBackup.choose();

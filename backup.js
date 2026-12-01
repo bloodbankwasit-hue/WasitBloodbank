@@ -5,21 +5,21 @@
 // recovery without risking existing data).
 // ================================================================
 const BACKUP_TABLES = [
-  'donors','blood_donations','rejected_donors','campaigns','campaign_slots',
+  'donors','collection_forms','blood_donations','rejected_donors','campaigns','campaign_slots',
   'bottle_sequences','bottle_number_pool','user_profiles','audit_log'
 ];
 // جداول أُضيفت لاحقاً: تُضمَّن بالنسخة فقط إن كانت موجودة بقاعدة البيانات (لا تكسر النسخة لو لم يُشغَّل SQLها بعد)
-const BACKUP_OPTIONAL = ['destruction_reports','dispatch_book_records','lab_reagents','lab_reagent_log','store_items','store_lots','store_moves'];
+const BACKUP_OPTIONAL = ['destruction_reports','dispatch_book_records','lab_reagents','lab_reagent_log','store_items','store_lots','store_moves','opening_stock','opening_dispatch','app_settings'];
 async function bbBackupTables(){
   const ok=[];
-  for(const t of BACKUP_OPTIONAL){ try{ const r=await db.from(t).select('id').limit(1); if(!r.error) ok.push(t); }catch(e){} }
+  for(const t of BACKUP_OPTIONAL){ try{ const r=await db.from(t).select('*').limit(1); if(!r.error) ok.push(t); }catch(e){} }
   return [...BACKUP_TABLES,...ok];
 }
 // Tables are restored in this order so foreign-key references (e.g. a donation
 // pointing at a donor) always land after the row they point to.
 const BACKUP_RESTORE_ORDER = [
-  'user_profiles','donors','bottle_sequences','campaigns','destruction_reports',
-  'blood_donations','campaign_slots','dispatch_book_records','rejected_donors','bottle_number_pool',
+  'user_profiles','app_settings','donors','bottle_sequences','campaigns','destruction_reports','collection_forms',
+  'blood_donations','opening_stock','opening_dispatch','campaign_slots','dispatch_book_records','rejected_donors','bottle_number_pool',
   'lab_reagents','lab_reagent_log','store_items','store_lots','store_moves','audit_log'
 ];
 
@@ -36,7 +36,7 @@ async function exportFullBackup(){
         // Postgres/PostgREST doesn't guarantee the same row order across separate page
         // requests, which can silently duplicate some rows across two pages and skip others
         // entirely. Ordering by the primary key makes each page's slice deterministic.
-        const{data,error}=await db.from(t).select('*').order('id',{ascending:true}).range(from, from+pageSize-1);
+        const{data,error}=await db.from(t).select('*').order(t==='app_settings'?'key':'id',{ascending:true}).range(from, from+pageSize-1);
         if(error) throw new Error(t+': '+error.message);
         all=all.concat(data||[]);
         hasMore=(data||[]).length===pageSize;
@@ -95,12 +95,13 @@ async function importFullBackup(){
       let tableOk=true;
       for(let i=0;i<rows.length;i+=500){
         const batch=rows.slice(i,i+500);
-        const{error}=await db.from(t).upsert(batch,{onConflict:'id'});
+        const{error}=await db.from(t).upsert(batch,{onConflict:t==='app_settings'?'key':'id'});
         if(error){ skippedTables.push(t+' ('+error.message+')'); tableOk=false; break; }
       }
       if(tableOk) totalRestored+=rows.length;
     }
 
+    try{ await db.rpc('bb_fix_counters'); }catch(e){}
     await db.from('audit_log').insert({
       user_id:SES?.user?.id, user_name:UPROF?.full_name, action:'UPDATE',
       table_name:'FULL_RESTORE', record_id:null,
