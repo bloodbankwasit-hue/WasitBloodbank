@@ -1,5 +1,5 @@
 // مصرف الدم الرئيسي — واسط | Service Worker v4
-const CACHE = 'bloodbank-wasit-v173';
+const CACHE = 'bloodbank-wasit-v174';
 
 const CRITICAL = [
   './',

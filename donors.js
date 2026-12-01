@@ -263,6 +263,8 @@ function edSetMode(editable){
   const md=G('editDonorModal'); if(!md) return;
   md.classList.toggle('view',!editable);
   md.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea').forEach(el=>{ if(el.type!=='hidden') el.disabled=!editable; });
+  // نتيجة الفحوصات (سالب/موجب) تُحدَّد من قسم الفيروسات فقط — تُعرض هنا للاطلاع ولا تُعدَّل من نافذة التعديل
+  ['ed-ser','ed-sert'].forEach(i=>{ const e=G(i); if(e){ e.disabled=true; e.title='تُحدَّد من قسم الفيروسات فقط'; } });
   const bt=G('ed-btyp');
   if(editable && md.dataset.status!=='pending_draw'){ bt.disabled=true; bt.title='لا يمكن تغيير نوع القنينة بعد السحب'; } else bt.title='';
   G('edTitleTx').textContent = editable ? 'تعديل بيانات المتبرع' : 'معاينة بيانات المتبرع';
@@ -308,11 +310,16 @@ async function saveDonorEdit(printAfter){
     // Bottle type changed before the draw: one atomic RPC returns the old number to the pool and takes a new one
     // from the new type (pool first, then its sequence) — nothing is lost if it fails.
     const md=G('editDonorModal'), newType=G('ed-btyp').value;
-    if(md.dataset.status==='pending_draw' && newType && newType!==md.dataset.origType){
+    let sameSeqType=false;
+    if(md.dataset.status==='pending_draw' && newType && newType!==md.dataset.origType && typeof seqKey==='function' && seqKey(newType)===seqKey(md.dataset.origType)){
+      // النوعان ضمن تسلسل واحد (أحادي/ثنائي/رباعي/رباعي SAG/مفلتر): الرقم نفسه يبقى، يتغيّر النوع فقط ولا حاجة لدالة السيرفر
+      sameSeqType=true;
+    } else if(md.dataset.status==='pending_draw' && newType && newType!==md.dataset.origType){
       if(!IS_ONLINE) throw new Error('تغيير نوع القنينة يحتاج اتصالاً بالإنترنت (يأخذ رقماً جديداً من السيرفر)');
       const{data:cr,error:ce}=await db.rpc('change_bottle_type',{p_donation:donId,p_new_type:newType});
       if(ce) throw new Error(ce.message||'تعذر تغيير نوع القنينة');
       G('ed-bnum').value=cr.bottle_number; delete G('ed-bnum').dataset.keep; md.dataset.origType=newType;
+      sameSeqType=false;
       toast('🔁 تغيّر النوع إلى «'+newType+'» — رقم القنينة الجديد: '+cr.bottle_number+' (الرقم القديم '+cr.old_number+' رجع للمخزن). أعد طباعة الملصق إن كان مطبوعاً.','info',9000);
     }
     if(donorId){
@@ -326,7 +333,6 @@ async function saveDonorEdit(printAfter){
       if(de) throw de;
     }
 
-    const ser=G('ed-ser').value||null;   // untested stays untested (null)
     const{error:doe}=await db.from('blood_donations').update({
       donation_type:G('ed-dtyp').value,
       patient_name:G('ed-pat').value.trim()||null, hospital_name:G('ed-hosp').value.trim()||null,
@@ -336,7 +342,7 @@ async function saveDonorEdit(printAfter){
       weight:parseFloat(G('ed-wt').value)||null, pulse:parseInt(G('ed-pulse').value)||null,
       hemoglobin:parseFloat(G('ed-hgb').value)||null,
       temperature:parseFloat(G('ed-temp')?.value)||null,
-      serology_result:ser, serology_type:ser==='Positive'?G('ed-sert').value:null
+      ...(sameSeqType?{bottle_type:newType}:{})
     }).eq('id',donId);
     if(doe) throw doe;
 

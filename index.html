@@ -1177,7 +1177,7 @@ tbody tr:hover td{background:#fafafa}
             <div class="fgrp"><label>الوزن (كغ)</label><input type="text" inputmode="numeric" id="f-wt" placeholder="70" step="0.5" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
             <div class="fgrp"><label>النبض (ن/دقيقة)</label><input type="text" inputmode="numeric" id="f-pulse" placeholder="72" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
             <div class="fgrp"><label>الهيموكلوبين (g/dL)</label><input type="text" inputmode="numeric" id="f-hgb" placeholder="15.3" step="0.1" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
-            <div class="fgrp"><label>نتيجة الفحوصات *</label><select id="f-ser" onchange="toggleSer()"><option value="Negative">Negative — سالب</option><option value="Positive">Positive — موجب</option></select></div>
+            <div class="fgrp" style="display:none"><label>نتيجة الفحوصات *</label><select id="f-ser" onchange="toggleSer()"><option value="Negative">Negative — سالب</option><option value="Positive">Positive — موجب</option></select></div>
             <div class="fgrp" id="serTypGrp" style="display:none"><label>نوع الإصابة</label><select id="f-sert"><option value="HIV">HIV</option><option value="HCV">HCV</option><option value="HBsAg">HBsAg</option><option value="سفلس VDRL">سفلس (VDRL)</option></select></div>
           </div>
         </div>
@@ -4296,7 +4296,7 @@ async function saveDonor(printAfter=false){
     }).select().single();
     if(de) throw de;
 
-    const ser=G('f-ser').value;
+    const ser=null;   // نتيجة الفحوصات تُحدَّد من قسم الفيروسات فقط — التسجيل لا يحدّدها
     const {data:don,error:doe}=await db.from('blood_donations').insert({
       donor_id:dn.id, bottle_type:G('f-btyp').value, donation_type:G('f-dtyp').value,
       patient_name:G('f-pat').value.trim()||null, hospital_name:G('f-hosp').value.trim()||null,
@@ -4305,7 +4305,7 @@ async function saveDonor(printAfter=false){
       blood_type:G('f-bt').value||null, blood_pressure:G('f-bp').value.trim()||null,
       weight:parseFloat(G('f-wt').value)||null, pulse:parseInt(G('f-pulse').value)||null,
       hemoglobin:parseFloat(G('f-hgb').value)||null,
-      serology_result:ser, serology_type:ser==='Positive'?G('f-sert').value:null,
+      serology_result:null, serology_type:null,
       created_by:SES?.user?.id
     }).select().single();
     if(doe) throw doe;
@@ -6407,7 +6407,7 @@ if('serviceWorker' in navigator){
           <div class="fgrp"><label>النبض (ن/دقيقة)</label><input type="text" inputmode="numeric" id="ed-pulse" placeholder="72" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')"></div>
           <div class="fgrp"><label>الهيموكلوبين (g/dL)</label><input type="text" inputmode="decimal" id="ed-hgb" placeholder="15.3" oninput="this.value=normDec(this.value)"></div>
           <div class="fgrp"><label>درجة الحرارة (°م)</label><input type="text" inputmode="decimal" id="ed-temp" placeholder="36.8" oninput="this.value=normDec(this.value)"></div>
-          <div class="fgrp"><label>نتيجة الفحوصات *</label><select id="ed-ser" onchange="toggleEdSer()"><option value="">لم يُفحص بعد</option><option value="Negative">Negative — سالب</option><option value="Positive">Positive — موجب</option></select></div>
+          <div class="fgrp"><label>نتيجة الفحوصات (من قسم الفيروسات)</label><select id="ed-ser" onchange="toggleEdSer()"><option value="">لم يُفحص بعد</option><option value="Negative">Negative — سالب</option><option value="Positive">Positive — موجب</option></select></div>
           <div class="fgrp" id="edSerTypGrp" style="display:none"><label>نوع الإصابة</label><select id="ed-sert"><option value="HIV">HIV</option><option value="HCV">HCV</option><option value="HBsAg">HBsAg</option><option value="سفلس VDRL">سفلس (VDRL)</option></select></div>
         </div>
       </div>
