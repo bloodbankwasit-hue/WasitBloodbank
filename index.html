@@ -764,7 +764,7 @@ tbody tr:hover td{background:#fafafa}
   .modal .fgrp input:focus,.modal .fgrp select:focus{
     border-color:#BE123C;background:#fff;box-shadow:0 0 0 4px rgba(190,18,60,.08);
   }
-  .modal .btn-p:hover{filter:brightness(1.06)}
+  .modal .btn-p:hover{background:#9F1239;filter:brightness(1.06)}
   .modal .btn:hover{background:#F8FAFC}
 }
 
@@ -2987,7 +2987,7 @@ async function exportBottleStickerPDF(rec){
   if(!r){ toast('لا توجد بيانات','error'); return; }
   try{ await loadOneScript('label-template.js'); }catch(e){ toast('تعذر تحميل قالب الملصق','error'); return; }
   _labelRec=r;
-  G('lb-copies').value=6;
+  G('lb-copies').value=labelCopiesFor(r.bottle_type);
   if(G('lb-note')) G('lb-note').style.display=window.nativePrint?'none':'';
   G('labelModal').classList.add('on');
 }
@@ -2999,6 +2999,8 @@ async function confirmLabelPrint(){
   await printLabelsNow(_labelRec,copies,1);
 }
 // full = how many of the labels (from the first) carry the expiry date; the rest show name, bottle number/type and draw date only.
+// عدد ملصقات القنينة: «أحادي» 3 فقط، وبقية الأنواع 6 (الأول بتاريخ النفاد والباقي بدونه)
+function labelCopiesFor(t){ return String(t||'').trim()==='أحادي' ? 3 : 6; }
 async function printLabelsNow(rec,copies,full){
   let d=rec; if(!d){ toast('لا توجد بيانات','error'); return false; }
   try{ await loadOneScript('label-template.js'); }catch(e){ toast('تعذر تحميل قالب الملصق','error'); return false; }
@@ -3020,12 +3022,12 @@ async function printLabelsNow(rec,copies,full){
   return true;
 }
 // The four print choices (reception popup + the donors-list print icon):
-// 1 card once · 2 sticker x6 (first with expiry, 5 without) · 3 card once + sticker x6 · 4 one sticker without expiry
+// 1 card once · 2 sticker x6 (x3 for «أحادي»; first with expiry, rest without) · 3 card once + stickers · 4 one sticker without expiry
 async function printChoice(n){
   const rec=_lastDonation; if(!rec){ toast('لا توجد بيانات','error'); return; }
   if(n===1){ await exportDonorFormPDF(); }
-  else if(n===2){ await printLabelsNow(rec,6,1); }
-  else if(n===3){ await exportDonorFormPDF(); await new Promise(r=>setTimeout(r,2500)); await printLabelsNow(rec,6,1); }
+  else if(n===2){ await printLabelsNow(rec,labelCopiesFor(rec.bottle_type),1); }
+  else if(n===3){ await exportDonorFormPDF(); await new Promise(r=>setTimeout(r,2500)); await printLabelsNow(rec,labelCopiesFor(rec.bottle_type),1); }
   else if(n===4){ await printLabelsNow(rec,1,0); }
 }
 function printBCLabel(){
