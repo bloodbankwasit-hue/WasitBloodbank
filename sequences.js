@@ -47,14 +47,19 @@ function openAddSeqModal(){
 // عند تعديل/إضافة تسلسل: الأرقام المعادة القديمة (مخزن الأرقام المعادة) لهذا النوع تُهمَل حتى يأخذ المتبرع التالي من التسلسل الجديد مباشرة.
 // تُسجَّل الأرقام المهمَلة بسجل التتبع. (لا خطر تكرار: الأرقام المهمَلة لن تُصرف مجدداً.)
 async function seqDropPool(type){
+  let n=0;
   try{
     const{data}=await db.from('bottle_number_pool').select('id,bottle_number').eq('bottle_type',type);
-    if(!data||!data.length) return 0;
-    const{error}=await db.from('bottle_number_pool').delete().eq('bottle_type',type);
-    if(error) return 0;
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'bottle_number_pool',record_id:null,old_values:{bottle_type:type,count:data.length,numbers:data.map(x=>x.bottle_number).slice(0,300)}}); }catch(e){}
-    return data.length;
-  }catch(e){ return 0; }
+    if(data&&data.length){
+      const{error}=await db.from('bottle_number_pool').delete().eq('bottle_type',type);
+      if(!error){
+        n=data.length;
+        try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'bottle_number_pool',record_id:null,old_values:{bottle_type:type,count:data.length,numbers:data.map(x=>x.bottle_number).slice(0,300)}}); }catch(e){}
+      }
+    }
+  }catch(e){}
+  try{ if(window.bbm&&bbm.resetBN) await bbm.resetBN(type); }catch(e){}   // يحدّث لقطة التسلسل المحلية ويمسح «الرقم التالي» القديم
+  return n;
 }
 
 async function saveNewSeq(){

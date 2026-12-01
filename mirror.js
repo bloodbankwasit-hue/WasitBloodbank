@@ -373,6 +373,11 @@
     }
     await metaSet('bn_state',st);
   }
+  // بعد تعديل/إضافة تسلسل: تحديث لقطة التسلسلات ونسيان «الرقم التالي» المحلي القديم حتى يبدأ الاقتراح من التسلسل الجديد
+  async function resetBN(type){
+    try{ const loc=(await metaGet('bn_local'))||{used:[],next:{}}; loc.next=loc.next||{}; if(type) delete loc.next[type]; else loc.next={}; await metaSet('bn_local',loc); }catch(e){}
+    try{ await syncBN(); }catch(e){}
+  }
   async function usedNumbers(){
     const rows=await loadAll('blood_donations'); const set=new Set();
     for(const r of rows) if(r.bottle_number!=null) set.add(Number(r.bottle_number));
@@ -435,7 +440,7 @@
     setInterval(render,30000); render();
   }
   async function reset(){ for(const k in TB) delete TB[k]; const d=await open(); for(const s of ['donors','donations','meta']){ const tx=d.transaction(s,'readwrite'); tx.objectStore(s).clear(); } D=null; LAST=null; return sync(); }
-  window.bbm={start,sync,applyWrite,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,addLocal,removeLocal,syncBN,
+  window.bbm={start,sync,applyWrite,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
     ready:async()=>!!(await metaGet('lastSync'))};
   window.bbmStart=start; window.bbmSync=sync;
 })();
