@@ -170,9 +170,17 @@ async function openCollectionModal(t){ _colTab = t||'B'; G('collectionModal').cl
 // الاستمارات المفتوحة بيد المستخدم تبقى مفتوحة بعد أي تحديث للقائمة (مثلاً بعد تعديل اسم).
 const _colOpen = new Set();
 function colToggle(id, isOpen){ if(isOpen) _colOpen.add(id); else _colOpen.delete(id); }
+// طباعة سجل واحد من داخل الاستمارة: نفس نافذة خيارات الطباعة الأربعة (كارت/ملصق/كلاهما/ملصق بدون نفاذ)
+const _colMem = new Map();
+function colPrintMember(id){
+  const m=_colMem.get(String(id)); if(!m){ toast('تعذّر تحديد السجل','error'); return; }
+  if(typeof printDonorFromList!=='function'||typeof storeDonorForPrint!=='function'){ toast('تعذّر فتح الطباعة','error'); return; }
+  printDonorFromList(storeDonorForPrint(Object.assign({},m,{id:m.id,donor_name:m.full_name,bottle_number:m.bottle_number,bottle_type:m.bottle_type})));
+}
 function _colFormBlock(f, members, mode){
+  members.forEach(m=>{ if(m&&m.id) _colMem.set(String(m.id),m); });
   const act = members.filter(m=>m.exit_reason!=='medical_reject');
-  const names = members.map((m,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #F3F4F6;font-size:14px"><b style="width:22px">${i+1}</b><span style="flex:1;${m.exit_reason==='medical_reject'?'color:#B91C1C;text-decoration:line-through':''}">${esc(bbTa(m.full_name||''))}</span><span style="color:#6B7280">${esc(m.bottle_type||'')} ${esc(m.bottle_number||'')}</span>${(m.id && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="تعديل الاسم / التفاصيل" onclick="colEditMember('${esc(m.id)}')" style="color:#BE123C;flex-shrink:0"><i class="ti ti-edit"></i></button>`:''}</div>`).join('');
+  const names = members.map((m,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #F3F4F6;font-size:14px"><b style="width:22px">${i+1}</b><span style="flex:1;${m.exit_reason==='medical_reject'?'color:#B91C1C;text-decoration:line-through':''}">${esc(bbTa(m.full_name||''))}</span><span style="color:#6B7280">${esc(m.bottle_type||'')} ${esc(m.bottle_number||'')}</span>${(m.id && !String(m.id).startsWith('local-') && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="طباعة (كارت / ملصق)" onclick="colPrintMember('${esc(m.id)}')" style="color:#0F766E;flex-shrink:0"><i class="ti ti-printer"></i></button>`:''}${(m.id && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="تعديل الاسم / التفاصيل" onclick="colEditMember('${esc(m.id)}')" style="color:#BE123C;flex-shrink:0"><i class="ti ti-edit"></i></button>`:''}</div>`).join('');
   const dt = _colDate(f.last_name_at);
   const full = f.status==='closed';
   const pill = f.printed_at ? '<span style="background:#DBEAFE;color:#1E40AF;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مطبوعة</span>' : (f.waiting_print_at ? '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">بانتظار الطباعة</span>' : f.status==='open' ? '<span style="background:#DCFCE7;color:#166534;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مفتوحة</span>' : '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مكتملة</span>');
