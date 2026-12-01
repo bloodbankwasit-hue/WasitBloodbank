@@ -22,12 +22,13 @@ function dangerZone(){
   m.style.cssText='position:fixed;inset:0;z-index:99980;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px';
   m.innerHTML='<div style="background:#fff;border-radius:14px;padding:20px;max-width:520px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);direction:rtl">'
    +'<div style="font-size:18px;font-weight:800;color:#BE123C;margin-bottom:4px">⚠️ حذف / تصفير بيانات</div>'
-   +'<div style="font-size:13.5px;color:#6B7280;margin-bottom:12px">حذف نهائي لا رجعة فيه. تُحمَّل نسخة احتياطية تلقائياً قبل التنفيذ. اترك التاريخ فارغاً لحذف القسم كاملاً.</div>'
+   +'<div style="font-size:13.5px;color:#6B7280;margin-bottom:12px">حذف نهائي لا رجعة فيه. النسخة الاحتياطية اختيارية (فعّلها من المربع أدناه). اترك التاريخ فارغاً لحذف القسم كاملاً.</div>'
    +'<label style="font-weight:700;font-size:14px">القسم</label><select id="wp-scope" style="width:100%;padding:9px;margin:4px 0 6px" onchange="wipeScopeChange()">'+Object.entries(WIPE_SCOPES).map(([k,v])=>'<option value="'+k+'">'+v.t+'</option>').join('')+'</select>'
    +'<div id="wp-desc" style="font-size:13px;color:#374151;margin-bottom:10px"></div>'
    +'<div id="wp-dates" style="display:flex;gap:8px;margin-bottom:10px"><div style="flex:1"><label style="font-size:13px">من تاريخ</label><input type="date" id="wp-from" style="width:100%;padding:8px" onchange="wipeClearPrev()"></div><div style="flex:1"><label style="font-size:13px">إلى تاريخ</label><input type="date" id="wp-to" style="width:100%;padding:8px" onchange="wipeClearPrev()"></div></div>'
    +'<div id="wp-prev" style="padding:10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:10px;font-weight:700;min-height:20px">اضغط «معاينة العدد» أولاً</div>'
    +'<div id="wp-conf" style="display:none;margin-bottom:10px"><label style="font-size:13px">اكتب كلمة <b>حذف</b> للتأكيد</label><input type="text" id="wp-word" style="width:100%;padding:9px;margin-top:4px" autocomplete="off"></div>'
+   +'<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px;font-weight:600"><input type="checkbox" id="wp-bak" style="width:20px;height:20px"> تحميل نسخة احتياطية قبل الحذف (اختياري)</label>'
    +'<div style="display:flex;gap:8px"><button class="btn" onclick="wipePreview()" style="flex:1;justify-content:center">معاينة العدد</button><button class="btn btn-p" id="wp-go" onclick="wipeRun()" style="flex:1;justify-content:center;background:#BE123C" disabled>حذف</button><button class="btn" onclick="document.getElementById(\'wipeModal\').remove()" style="flex:1;justify-content:center">إلغاء</button></div></div>';
   document.body.appendChild(m); wipeScopeChange();
 }
@@ -58,13 +59,21 @@ async function wipeRun(){
   if((document.getElementById('wp-word').value||'').trim()!=='حذف'){ toast('اكتب كلمة حذف للتأكيد','error'); return; }
   const a=_wipeArgs();
   // نسخة احتياطية إلزامية قبل الحذف (بدون شاشة تحميل فوقها): إن فشلت لا يُحذف شيء
-  try{ if(typeof exportFullBackup!=='function') await loadSectionScript('backup'); if(!(await exportFullBackup())) throw new Error('أُلغيت أو فشلت'); }
+  try{ if(document.getElementById('wp-bak')?.checked){ if(typeof exportFullBackup!=='function') await loadSectionScript('backup'); if(!(await exportFullBackup())) throw new Error('أُلغيت أو فشلت'); } }
   catch(e){ load(false); _wipeResult(false,'لم يُحذف شيء','فشلت النسخة الاحتياطية قبل الحذف:\n'+esc(e.message||String(e))); return; }
   load(true);
   try{
-    const r=await db.rpc('admin_purge',Object.assign({},a,{p_dry:false}));
-    if(r.error) throw r.error;
-    const d=r.data||{};
+    // بعد نافذة المشاركة قد يفقد آيفون اتصاله لحظة فيعطي «Load failed»: نعيد المحاولة ونتحقق قبل الإعادة حتى لا يتكرر شيء
+    let r=null, lastErr=null, d=null;
+    for(let i=0;i<4&&!d;i++){
+      try{
+        if(i>0){ await new Promise(s=>setTimeout(s,2500*i)); const chk=await db.rpc('admin_purge',Object.assign({},a,{p_dry:true})); if(chk.error) throw chk.error; if(!(chk.data&&chk.data.n>0)){ d={n:0,info:'لم يبقَ شيء للحذف (يبدو أن العملية السابقة اكتملت قبل انقطاع الاتصال)',seq:chk.data?.seq||[]}; break; } }
+        r=await db.rpc('admin_purge',Object.assign({},a,{p_dry:false}));
+        if(r.error) throw r.error;
+        d=r.data||{};
+      }catch(e){ lastErr=e; if(!/load failed|failed to fetch|network|fetch/i.test(String(e&&e.message||e))) throw e; }
+    }
+    if(!d) throw lastErr||new Error('فشل الاتصال');
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'admin_purge',record_id:null,new_values:{scope:WIPE_SCOPES[a.p_scope].t,from:a.p_from,to:a.p_to,info:d.info,seq:d.seq}}); }catch(e){}
     document.getElementById('wipeModal')?.remove();
     load(false);
