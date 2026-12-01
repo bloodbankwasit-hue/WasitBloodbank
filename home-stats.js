@@ -119,14 +119,22 @@ const HS_BLOCKS=[
  {perm:'supply', icon:'📦', title:'التجهيز', load: async (r)=>{
    const rows=await _hsFetchAll(()=>_hsBD().select('id,component_type,hospital_name,collection_form_id,parent_donation_id').gte('dispatch_date',r.from).lte('dispatch_date',r.to));
    const stock=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','in_stock').eq('is_deleted',false));
-   return {tiles:[['وحدات مصروفة',rows.length,undefined,rows],['رصيد الخزين الآن',stock,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','in_stock').eq('is_deleted',false))]],
-     groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type||'دم كامل')],['حسب الجهة',hsCount(rows,x=>x.hospital_name).slice(0,8)]], src:rows};
+   let ext=[]; try{ ext=await _hsFetchAll(()=>db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name').gte('dispatch_date',r.from).lte('dispatch_date',r.to)); }catch(e){}
+   const eN=k=>ext.filter(x=>x.kind===k).reduce((n,x)=>n+(+x.qty||0),0), extOut=eN('hospital')+eN('hand');
+   const expand=(k,f)=>ext.filter(x=>x.kind===k).flatMap(x=>Array.from({length:+x.qty||0},()=>f(x)));
+   const tiles=[['وحدات مصروفة',rows.length,undefined,rows],['رصيد الخزين الآن',stock,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','in_stock').eq('is_deleted',false))]];
+   if(ext.length) tiles.splice(1,0,['مصروف من الرصيد الخارجي',extOut],['أُتلف من الرصيد الخارجي',eN('destroy'),'bad']);
+   const comp=hsCount(rows,x=>x.component_type||'دم كامل'), hosp=hsCount(rows,x=>x.hospital_name).slice(0,8);
+   const eh=ext.filter(x=>x.kind!=='destroy');
+   return {tiles,
+     groups:[['حسب المكوّن',comp],['حسب الجهة',hosp]].concat(ext.length?[['الرصيد الخارجي حسب المكوّن',hsCount(eh.flatMap(x=>Array.from({length:+x.qty||0},()=>x)),x=>x.component_type)],['الرصيد الخارجي حسب الجهة',hsCount(eh.flatMap(x=>Array.from({length:+x.qty||0},()=>x)),x=>x.hospital_name||'باي هاند').slice(0,8)]]:[]), src:rows};
  }},
  {perm:'damaged_store', icon:'🗑️', title:'مخزن القناني التالفة', load: async (r)=>{
    const got=await _hsFetchAll(()=>_hsBD().select('id,damage_reason,collection_form_id,parent_donation_id').gte('damaged_date',r.from).lte('damaged_date',r.to).eq('status','damaged'));
    const reps=await _hsFetchAll(()=>db.from('destruction_reports').select('id,bottle_count').gte('report_date',r.from).lte('report_date',r.to));
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null));
-   return {tiles:[['وصلت تالفة',got.length,'bad',got],['أُتلفت',reps.reduce((s,x)=>s+(x.bottle_count||0),0)],['بانتظار الإتلاف الآن',wait,'warn',_hsLazy(()=>_hsBD().select('id').eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null))]],
+   let dx=0; try{ const e=await _hsFetchAll(()=>db.from('opening_dispatch').select('qty').eq('kind','destroy').gte('dispatch_date',r.from).lte('dispatch_date',r.to)); dx=e.reduce((n,x)=>n+(+x.qty||0),0); }catch(e){}
+   return {tiles:[['وصلت تالفة',got.length,'bad',got],['أُتلفت',reps.reduce((s,x)=>s+(x.bottle_count||0),0)],...(dx?[['أُتلف من الرصيد الخارجي',dx,'bad']]:[]),['بانتظار الإتلاف الآن',wait,'warn',_hsLazy(()=>_hsBD().select('id').eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null))]],
      groups:[['سبب التلف',hsCount(got,x=>x.damage_reason)]], src:got};
  }}
 ];
