@@ -44,6 +44,19 @@ function openAddSeqModal(){
   G('addSeqModal').classList.add('on');
 }
 
+// عند تعديل/إضافة تسلسل: الأرقام المعادة القديمة (مخزن الأرقام المعادة) لهذا النوع تُهمَل حتى يأخذ المتبرع التالي من التسلسل الجديد مباشرة.
+// تُسجَّل الأرقام المهمَلة بسجل التتبع. (لا خطر تكرار: الأرقام المهمَلة لن تُصرف مجدداً.)
+async function seqDropPool(type){
+  try{
+    const{data}=await db.from('bottle_number_pool').select('id,bottle_number').eq('bottle_type',type);
+    if(!data||!data.length) return 0;
+    const{error}=await db.from('bottle_number_pool').delete().eq('bottle_type',type);
+    if(error) return 0;
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'bottle_number_pool',record_id:null,old_values:{bottle_type:type,count:data.length,numbers:data.map(x=>x.bottle_number).slice(0,300)}}); }catch(e){}
+    return data.length;
+  }catch(e){ return 0; }
+}
+
 async function saveNewSeq(){
   const type=G('sq-type').value;
   const from=parseInt(G('sq-from').value);
@@ -56,6 +69,7 @@ async function saveNewSeq(){
     bottle_type:type,start_number:from,end_number:to,current_number:from,
     is_active:true,notes:notes||null
   });
+  if(!error) await seqDropPool(type);
   load(false);
   if(error){toast('خطأ: '+error.message,'error');return;}
   toast('✅ تم إضافة تسلسل '+type,'success');
@@ -103,9 +117,11 @@ async function saveEditSeq(){
   const upd={current_number:current,end_number:to};
   if(oldStart && current<oldStart) upd.start_number=current;
   const{error}=await db.from('bottle_sequences').update(upd).eq('id',id);
+  let _dropped=0;
+  if(!error){ try{ const{data:_sq}=await db.from('bottle_sequences').select('bottle_type').eq('id',id).limit(1); if(_sq&&_sq[0]) _dropped=await seqDropPool(_sq[0].bottle_type); }catch(e){} }
   load(false);
   if(error){toast('خطأ: '+error.message,'error');return;}
-  toast('✅ تم تحديث التسلسل','success');
+  toast('✅ تم تحديث التسلسل — المتبرع التالي يأخذ من التسلسل الجديد'+(_dropped?' (أُهمل '+_dropped+' رقم معاد قديم)':''),'success',5000);
   G('editSeqModal').classList.remove('on');
   await loadSeqGrid();
   refreshExpiryNotifications();
