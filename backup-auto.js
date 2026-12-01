@@ -11,7 +11,7 @@ const BBA_TABLES = [
 const BBA_OPT = ['destruction_reports','dispatch_book_records','lab_reagents','lab_reagent_log','store_items','store_lots','store_moves','opening_stock','opening_dispatch','app_settings'];
 const BBA_ORDER = {app_settings:'key'};
 const BBA_RARE = ['A-','B-','O-','AB-','A+','AB+'];
-const BBA_DAYS = 1;
+const BBA_DAYS = 0.125; // 3 ساعات: كل فتح للحساب ينزّل نسخة تلقائياً، دون تكرار إن أُعيد الدخول خلال 3 ساعات
 let _bbaRunning = false, _bbaStarted = false;
 
 // ---------- minimal .xlsx writer (stored zip, no dependencies) ----------
@@ -188,8 +188,8 @@ async function bbaCheck(){
   }catch(e){}
 }
 function bbAutoStart(){
+  setTimeout(bbaCheck,20000);   // عند كل دخول/فتح حساب
   if(_bbaStarted) return; _bbaStarted=true;
-  setTimeout(bbaCheck,20000);
   setInterval(bbaCheck,30*60*1000);
 }
 
