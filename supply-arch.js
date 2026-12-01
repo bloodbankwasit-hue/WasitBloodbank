@@ -6,7 +6,7 @@ const SA_BT = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
 const SA_CT = ['دم كامل','دم مضغوط','دم مفلتر','صفائح دموية','بلازما','بروتين بارد'];
 const SA_CL = {'دم كامل':'دم','دم مضغوط':'دم مضغوط','دم مفلتر':'دم مفلتر','صفائح دموية':'صفيحات دموية','بلازما':'بلازما','بروتين بارد':'Cryo'};
 const SA_KIND = {hand:'باي هاند', hospital:'مستشفيات'};
-let _saBookRecs=[], _saTab='hospital', _saData=[], _saStats=null, _saBooksRaw=[], _saOpen=new Set(), _saBusy=false, _saHosp=null;
+let _saExt=[], _saBookRecs=[], _saTab='hospital', _saData=[], _saStats=null, _saBooksRaw=[], _saOpen=new Set(), _saBusy=false, _saHosp=null;
 const saEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
 const saD = v => v ? fd(v) : '—';
 const saLbl = c => SA_CL[c]||c;
@@ -83,12 +83,14 @@ async function saLoad(){
       const{data,error}=await db.rpc('dispatch_stats',{p_from:from,p_to:to}); if(error) throw error;
       _saStats=data;
       _saBookRecs=await saLoadBookRecs(from,to);
+      _saExt=await saLoadExt(from,to);
       const ar=await db.rpc('dispatch_archive',{p_kind:'hospital',p_from:from,p_to:to,p_q:null}); _saBooksRaw=ar.error?[]:(ar.data||[]);
       saRenderStats();
     } else {
       const{data,error}=await db.rpc('dispatch_archive',{p_kind:_saTab,p_from:from,p_to:to,p_q:G('sa-q').value.trim()||null}); if(error) throw error;
       _saData=data||[];
       _saBookRecs = _saTab==='hand' ? await saLoadBookRecs(from,to,G('sa-q').value.trim()) : [];
+      _saExt=await saLoadExt(from,to,G('sa-q').value.trim());
       saRenderList();
     }
   }catch(e){ body.innerHTML='<div class="empty"><p style="color:#B91C1C">⛔ '+saEsc(e.message||e)+'</p><p style="font-size:13px">إذا كانت هذه أول مرة: يجب تشغيل SQL التجهيز في Supabase.</p></div>'; }
@@ -104,6 +106,27 @@ async function saLoadBookRecs(from,to,q){
     if(t) list=list.filter(x=>String(x.patient).toLowerCase().includes(t)||String(x.hospital).toLowerCase().includes(t));
     return list;
   }catch(e){ return []; }
+}
+// الرصيد الخارجي (قبل النظام): جدول opening_dispatch — تجهيز مستشفى / باي هاند / إتلاف
+const SA_EXT_KIND={hospital:'تجهيز مستشفى',hand:'تجهيز باي هاند',destroy:'إتلاف'};
+async function saLoadExt(from,to,q){
+  try{
+    let r=db.from('opening_dispatch').select('kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
+    if(from) r=r.gte('dispatch_date',from); if(to) r=r.lte('dispatch_date',to);
+    const{data,error}=await r; if(error) return [];
+    let list=data||[]; const t=(q||'').toLowerCase();
+    if(t) list=list.filter(x=>[x.hospital_name,x.patient,x.book_no,x.note].some(v=>String(v||'').toLowerCase().includes(t)));
+    return list;
+  }catch(e){ return []; }
+}
+function saExtKinds(){ return _saTab==='hospital'?['hospital']:_saTab==='hand'?['hand']:['hospital','hand','destroy']; }
+const SA_EXT_HEADS=['#','التاريخ','النوع','المكوّن','الفصيلة','العدد','المستشفى','المريض','رقم الكتاب','ملاحظة'];
+function saExtRows(list){ return list.map((r,i)=>[i+1,saD(r.dispatch_date),SA_EXT_KIND[r.kind]||r.kind,r.component_type||'—',r.blood_type||'—',r.qty,r.hospital_name||'—',r.patient||'—',r.book_no||'—',r.note||'']); }
+function saExtList(){ const k=saExtKinds(); return _saExt.filter(r=>k.includes(r.kind)); }
+function saExtHtml(){
+  const l=saExtList(); if(!l.length) return '';
+  const tot=l.reduce((s,r)=>s+(+r.qty||0),0);
+  return `<h4>📦 من الرصيد الخارجي (${l.length} عملية — ${tot} وحدة)</h4>`+saTable({headers:SA_EXT_HEADS,rows:saExtRows(l)});
 }
 function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.hospital||'—','تجهيز بكتاب']); }
 const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستشفى','النوع'];
@@ -130,9 +153,10 @@ function saBookDetailsTxt(g){
     const bt={}; bs.forEach(x=>{ const k=bbBt(x.bt,x.ct)||'—'; bt[k]=(bt[k]||0)+1; });
     return saLbl(ct)+': '+bs.length+' ('+Object.entries(bt).map(([k,n])=>k+' '+n).join('، ')+') — '+bs.map(x=>x.num).join('، '); }).filter(Boolean).join(' | ');
 }
-function saRenderList(){
+function saRenderList(){ saRenderListMain(); if(_saTab==='hospital') G('sa-body').insertAdjacentHTML('beforeend',saExtHtml()); }
+function saRenderListMain(){
   const body=G('sa-body');
-  if(_saTab==='hand') return saRenderHand();
+  if(_saTab==='hand') return saRenderHandMain();
   const books=saBooks(_saData);
   if(!books.length){ body.innerHTML='<div class="empty"><i class="ti ti-archive"></i><p>لا توجد كتب تجهيز'+(G('sa-q').value||G('sa-from').value||G('sa-to').value?' مطابقة للفلتر':' محفوظة')+'</p></div>'; return; }
   if(!_saHosp || !books.some(b=>b.hospital===_saHosp)){
@@ -206,7 +230,8 @@ async function saEditBookSave(){
 }
 
 // أرشيف الباي هاند: سطر لكل عملية (مريض + تاريخ تجهيز)
-function saRenderHand(){
+function saRenderHand(){ saRenderHandMain(); G('sa-body').insertAdjacentHTML('beforeend',saExtHtml()); }
+function saRenderHandMain(){
   const body=G('sa-body'), list=_saData;
   if(!list.length && _saBookRecs.length){ body.innerHTML=saBookRecsHtml(_saBookRecs); return; }
   if(!list.length){ body.innerHTML='<div class="empty"><i class="ti ti-archive"></i><p>لا توجد عمليات تجهيز'+(G('sa-q').value||G('sa-from').value||G('sa-to').value?' مطابقة للفلتر':' محفوظة')+'</p></div>'; return; }
@@ -310,6 +335,8 @@ function saBuildStats(){
   const tH=sum(R,r=>r.kind==='hospital'), tD=sum(R,r=>r.kind==='hand');
   out.cards=[['إجمالي القناني المجهّزة',tH+tD],['تجهيز مستشفيات (قنينة)',tH],['تجهيز باي هاند (قنينة)',tD]];
   if(_saBookRecs.length) out.cards.push(['تجهيز بكتاب (قيد فقط)',_saBookRecs.length]);
+  const eq=k=>_saExt.filter(r=>r.kind===k).reduce((s,r)=>s+(+r.qty||0),0);
+  if(_saExt.length) out.cards.push(['رصيد خارجي: مستشفيات',eq('hospital')],['رصيد خارجي: باي هاند',eq('hand')],['رصيد خارجي: إتلاف',eq('destroy')]);
   // 1) جدول المستشفيات
   out.sections.push({title:'المجهَّز لكل مستشفى',headers:['المستشفى','مستشفيات (قنينة)','باي هاند (قنينة)','المجموع'],
     rows:hosps.map(h=>{ const a=sum(R,r=>r.hospital===h&&r.kind==='hospital'), d=sum(R,r=>r.hospital===h&&r.kind==='hand'); return [h,a,d,a+d]; })
@@ -331,6 +358,12 @@ function saBuildStats(){
     rows:books.map(g=>[g.hospital,g.book_no,saD(g.book_date),g.count,saBookDetailsTxt(g)]),books:true};
   if(q) out.sections.unshift(bs); else out.sections.push(bs);
   if(_saBookRecs.length) out.sections.push({title:'تجهيز بكتاب — قيد فقط ('+_saBookRecs.length+')',headers:SA_BOOKREC_HEADS,rows:saBookRecsRows(_saBookRecs)});
+  if(_saExt.length){
+    const g={}; _saExt.forEach(r=>{ const k=(SA_EXT_KIND[r.kind]||r.kind)+'|'+(r.component_type||'—')+'|'+(r.blood_type||'—'); g[k]=(g[k]||0)+(+r.qty||0); });
+    const rows=Object.entries(g).sort().map(([k,n])=>[...k.split('|'),n]); rows.push(['المجموع','','',rows.reduce((s,r)=>s+r[3],0)]);
+    out.sections.push({title:'من الرصيد الخارجي — ملخص',headers:['النوع','المكوّن','الفصيلة','العدد'],rows});
+    out.sections.push({title:'من الرصيد الخارجي — التفاصيل ('+_saExt.length+')',headers:SA_EXT_HEADS,rows:saExtRows(_saExt)});
+  }
   // 4) شهري
   const months=[...new Set(R.map(r=>r.month))].sort().reverse();
   out.sections.push({title:'التجهيز حسب الشهر',headers:['الشهر','مستشفيات (قنينة)','باي هاند (قنينة)','المجموع'],
@@ -340,7 +373,7 @@ function saBuildStats(){
 function saTable(s){ if(s.books&&!s.rows.length) return '<div class="empty"><p>لا توجد كتب مطابقة</p></div>'; return `<div class="sa-sc"><table class="sa-t"><thead><tr>${s.headers.map(h=>`<th>${saX(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map((r,i)=>`<tr${i===s.rows.length-1&&/^المجموع/.test(r[0])?' style="font-weight:800;background:#FFF1F2"':''}>${r.map((c,j)=>`<td${j===0?' style="font-weight:700"':''}>${saX(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
 function saRenderStats(){
   const st=saBuildStats();
-  if(!_saStats || (!_saStats.rows.length && !_saBookRecs.length)){ G('sa-body').innerHTML='<div class="empty"><i class="ti ti-chart-bar"></i><p>لا توجد عمليات تجهيز ضمن هذه الفترة</p></div>'; return; }
+  if(!_saStats || (!_saStats.rows.length && !_saBookRecs.length && !_saExt.length)){ G('sa-body').innerHTML='<div class="empty"><i class="ti ti-chart-bar"></i><p>لا توجد عمليات تجهيز ضمن هذه الفترة</p></div>'; return; }
   const main=st.sections.filter(s=>!s.detail), det=st.sections.filter(s=>s.detail);
   G('sa-body').innerHTML=`<div class="sa-cards">${st.cards.map(c=>`<div class="sa-card"><b>${c[1]}</b>${saEsc(c[0])}</div>`).join('')}</div>`
     + main.map(s=>`<h4>${saEsc(s.title)}</h4>${saTable(s)}`).join('')
@@ -354,15 +387,15 @@ function saSections(){
   if(_saTab==='hospital'){
     let books=saBooks(_saData); if(_saHosp) books=books.filter(g=>g.hospital===_saHosp);
     return {title:'أرشيف تجهيز المستشفيات'+(_saHosp?' — '+_saHosp:''), cards:[['عدد الكتب',books.length],['عدد القناني',books.reduce((s,g)=>s+g.count,0)]],
-      sections:[{title:'',headers:['#','المستشفى','تاريخ الكتاب','رقم الكتاب','عدد القناني','التفاصيل (المكوّن: العدد (الفصائل) — الأرقام)'],rows:books.map((g,i)=>[i+1,g.hospital,saD(g.book_date),g.book_no,g.count,saBookDetailsTxt(g)])}]};
+      sections:[{title:'',headers:['#','المستشفى','تاريخ الكتاب','رقم الكتاب','عدد القناني','التفاصيل (المكوّن: العدد (الفصائل) — الأرقام)'],rows:books.map((g,i)=>[i+1,g.hospital,saD(g.book_date),g.book_no,g.count,saBookDetailsTxt(g)])}].concat(saExtList().length?[{title:'من الرصيد الخارجي',headers:SA_EXT_HEADS,rows:saExtRows(saExtList())}]:[])};
   }
   return {title:'أرشيف التجهيز (باي هاند)', cards:[['عدد العمليات',_saData.length],['عدد القناني',_saData.reduce((s,b)=>s+b.count,0)]],
     sections:[{title:'',headers:['#','تاريخ التجهيز','اسم المريض','المستشفى','نوع التعويض','عدد القناني','أرقام القناني (الفصيلة · المكوّن)'],
       rows:_saData.map((b,i)=>[i+1,saD(b.date),b.patient||'—',b.hospital||'—',(b.comp||'')+(b.note?': '+b.note:''),b.count,saBottlesTxt(b)])}]
-      .concat(_saBookRecs.length?[{title:'تجهيز بكتاب — قيد فقط',headers:SA_BOOKREC_HEADS,rows:saBookRecsRows(_saBookRecs)}]:[])};
+      .concat(_saBookRecs.length?[{title:'تجهيز بكتاب — قيد فقط',headers:SA_BOOKREC_HEADS,rows:saBookRecsRows(_saBookRecs)}]:[]).concat(saExtList().length?[{title:'من الرصيد الخارجي',headers:SA_EXT_HEADS,rows:saExtRows(saExtList())}]:[])};
 }
 function saExport(fmt){
-  if(_saTab==='stats' ? !(_saStats&&(_saStats.rows.length||_saBookRecs.length)) : !(_saData.length || (_saTab==='hand'&&_saBookRecs.length))){ toast('لا توجد بيانات للتصدير','error'); return; }
+  if(_saTab==='stats' ? !(_saStats&&(_saStats.rows.length||_saBookRecs.length||_saExt.length)) : !(_saData.length || saExtList().length || (_saTab==='hand'&&_saBookRecs.length))){ toast('لا توجد بيانات للتصدير','error'); return; }
   const d=saSections(), now=bbDmyTime(new Date()), period=saPeriod();
   if(fmt==='xls'){
     const tbl=s=>`<table border="1" style="border-collapse:collapse;margin-bottom:14px"><tr><th colspan="${s.headers.length}" style="background:#F3F4F6">${saEsc(s.title)}</th></tr><tr style="background:#BE123C;color:#fff;font-weight:bold">${s.headers.map(h=>`<th>${saEsc(h)}</th>`).join('')}</tr>${s.rows.map(r=>'<tr>'+r.map(c=>`<td>${saEsc(c)}</td>`).join('')+'</tr>').join('')}</table>`;
