@@ -5280,7 +5280,7 @@ function bulkSeparate(){
   const checked=[...document.querySelectorAll('.sup-chk:checked')];
   if(!checked.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   const types=new Set(checked.map(c=>c.dataset.bt));
-  if(types.size>1){ toast('يرجى تحديد قناني من نفس النوع بس للفصل الجماعي','error'); return; }
+  if(types.size>1){ sepRunMixed(checked); return; }
   const bt=[...types][0];
   if(!COMPONENT_RULES[bt]){ toast('هذا النوع غير قابل للفصل','error'); return; }
   openSeparateModalBulk(checked.map(c=>c.value), bt);
@@ -5333,30 +5333,37 @@ async function confirmSeparate(){
   const ids=G('sep-id').value.split(',').filter(Boolean);
   const checked=[...document.querySelectorAll('.sep-comp:checked')];
   if(!checked.length){ toast('يرجى تحديد مكوّن واحد على الأقل','error'); return; }
+  const dmg=new Set([...document.querySelectorAll('.sep-dmg:checked')].map(x=>x.value));
+  await sepRun([{ids, comps:checked.map(c=>({type:c.value,days:parseInt(c.dataset.days)})), dmg}]);
+}
+// فصل عدة قناني من أنواع مختلفة بضغطة واحدة: كل قنينة تأخذ مكوّنات نوعها الطبيعية (بدون تلف)
+async function sepRunMixed(checked){
+  const by={}; checked.forEach(c=>{ (by[c.dataset.bt]=by[c.dataset.bt]||[]).push(c.value); });
+  const groups=Object.keys(by).filter(t=>COMPONENT_RULES[t]).map(t=>({ids:by[t], comps:COMPONENT_RULES[t].map(r=>({type:r.type,days:r.days})), dmg:new Set()}));
+  if(!groups.length){ toast('لا يوجد نوع قابل للفصل ضمن المحدد','error'); return; }
+  const txt=groups.map(g=>g.ids.length+' × '+Object.keys(by).find(t=>by[t]===g.ids)).join('، ');
+  if(!(await bbConfirm('فصل '+checked.length+' قنينة من أنواع مختلفة ('+txt+')؟\nكل قنينة تُفصل إلى مكوّنات نوعها الطبيعية.'))) return;
+  await sepRun(groups);
+}
+async function sepRun(groups){
   load(true);
   const _q0=bbqEnter();
   try{
-    let totalRows=0;
-    for(const id of ids){
+    let totalRows=0, nIds=0;
+    for(const g of groups) for(const id of g.ids){
       const{data:parent,error:pe}=await db.from('blood_donations')
         .select('donor_id,bottle_number,bottle_type,blood_type,donation_type,draw_date,serology_result,serology_type,status')
         .eq('id',id).single();
       if(pe) throw pe;
-      // Separation can happen before OR after lab testing — and, at the latest, even after the
-      // parent already sat in stock (staff confirmed it whole, then separated it later from
-      // التجهيز). In every case each component inherits the parent's CURRENT lab status — except
-      // when the parent was already 'in_stock': a freshly-split component is a NEW unconfirmed
-      // item and must go back through المخزن المؤقت for its own review, never skip straight to
-      // in_stock just because its parent had already been confirmed.
-      const dmgTypes=new Set([...document.querySelectorAll('.sep-dmg:checked')].map(x=>x.value));
+      // كل مكوّن يرث حالة الفحص الحالية للأم؛ وإن كانت الأم بالرصيد فالمكوّن الجديد يمر بالمخزن المؤقت لمراجعته
       const todayYmd=new Date().toISOString().split('T')[0];
-      const rows=checked.map(c=>{
-        const e=new Date(parent.draw_date); e.setDate(e.getDate()+parseInt(c.dataset.days));
-        const isDmg=dmgTypes.has(c.value);
+      const rows=g.comps.map(c=>{
+        const e=new Date(parent.draw_date); e.setDate(e.getDate()+c.days);
+        const isDmg=g.dmg.has(c.type);
         return {
           ...(isDmg?{damage_reason:'تلف أثناء الفصل',damaged_date:todayYmd}:{}),
           donor_id:parent.donor_id, bottle_number:parent.bottle_number, bottle_type:parent.bottle_type,
-          blood_type:parent.blood_type, donation_type:parent.donation_type, component_type:c.value,
+          blood_type:parent.blood_type, donation_type:parent.donation_type, component_type:c.type,
           parent_donation_id:id, draw_date:parent.draw_date, donation_date:parent.draw_date, expiry_date:e.toISOString().split('T')[0],
           serology_result:parent.serology_result, serology_type:parent.serology_type,
           status: isDmg ? 'damaged' : (parent.status==='in_stock' ? 'pending_release' : parent.status), created_by:SES?.user?.id
@@ -5367,9 +5374,9 @@ async function confirmSeparate(){
       const{error:ue}=await db.from('blood_donations').update({status:'separated'}).eq('id',id);
       if(ue) throw ue;
       await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'separated',components:rows.map(r=>r.component_type+(r.status==='damaged'?' (تالف)':'')).join(', ')}});
-      totalRows+=rows.length;
+      totalRows+=rows.length; nIds++;
     }
-    toast('✅ تم فصل '+ids.length+' قنينة إلى '+totalRows+' مكوّن بنجاح','success',4500);
+    toast('✅ تم فصل '+nIds+' قنينة إلى '+totalRows+' مكوّن بنجاح','success',4500);
     G('separateModal').classList.remove('on');
     if(G('s-separation')?.classList.contains('on'))
       await withScrollPreserved(()=> loadSeparationList());

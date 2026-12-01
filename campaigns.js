@@ -14,6 +14,26 @@ function _sepShowLevel(n){
   const g2=G('sepBulkBar'); if(g2 && n!==2) g2.style.display='none'; // bulk bar only relevant inside a type's list
 }
 
+// تراجع عن فصل قنينة (لتصحيح خطأ إدخال): يُسمح فقط ما دامت مكوّناتها لم تدخل الرصيد/الصرف؛ المكوّنات تُحذف حذفاً ناعماً وترجع القنينة الأم لحالتها قبل الفصل
+async function undoSeparation(id,num){
+  try{
+    const{data:kids,error}=await db.from('blood_donations').select('id,component_type,status').eq('parent_donation_id',id).eq('is_deleted',false);
+    if(error) throw error;
+    if(!kids||!kids.length){ toast('لا توجد مكوّنات مسجّلة لهذه القنينة','error'); return; }
+    const blocked=kids.filter(k=>!['pending_lab','pending_release','damaged'].includes(k.status));
+    if(blocked.length){ toast('⛔ لا يمكن التراجع: '+blocked.map(k=>k.component_type).join('، ')+' تجاوزت مرحلة الفصل (بالرصيد/مجهّزة/مفصولة)','error',8000); return; }
+    if(!(await bbConfirm('التراجع عن فصل القنينة '+num+'؟\nتُلغى مكوّناتها ('+kids.map(k=>k.component_type).join('، ')+') وترجع القنينة جاهزة لتعيد فصلها بالبيانات الصحيحة.'))) return;
+    load(true);
+    const{data:par}=await db.from('blood_donations').select('serology_result').eq('id',id).single();
+    const back = kids.some(k=>k.status==='pending_lab') || !(par&&par.serology_result) ? 'pending_lab' : 'pending_release';
+    const u1=await db.from('blood_donations').update({is_deleted:true}).in('id',kids.map(k=>k.id)); if(u1.error) throw u1.error;
+    const u2=await db.from('blood_donations').update({status:back}).eq('id',id); if(u2.error) throw u2.error;
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{undo_separation:true,removed:kids.map(k=>k.component_type).join(', '),status:back}}); }catch(e){}
+    toast('✅ أُلغي فصل القنينة '+num+' — أعد فصلها الآن','success',5000);
+    if(typeof loadSeparationList==='function') await withScrollPreserved(()=>loadSeparationList());
+  }catch(e){ toast('خطأ: '+(e.message||e),'error'); }
+  finally{ load(false); }
+}
 // الفصل الآن يعرض الاستمارات (راجع forms-view.js) بدل شبكة أنواع القناني؛ الإحصائيات تبقى بزرها
 const SEP_FV = {
   unit:'sep', host:'sepBoardList', groups:['R','B'], types:()=>Object.keys(COMPONENT_RULES), chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
@@ -43,6 +63,7 @@ const SEP_FV = {
   actions(m,st){
     if(st.ns) return `<button class="btn" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
       <button class="btn" style="font-size:15px;padding:8px 10px" onclick="undoNotSeparated('${m.id}')"><i class="ti ti-arrow-back-up"></i> تراجع</button>`;
+    if(m.status==='separated') return `<button class="btn" style="font-size:15px;padding:8px 10px;border-color:#B45309;color:#B45309" onclick="undoSeparation('${m.id}','${m.bottle_number||''}')" title="إلغاء الفصل لتصحيح البيانات ثم إعادة الفصل"><i class="ti ti-arrow-back-up"></i> تراجع عن الفصل</button>`;
     if(st.k!=='ready') return '';
     return `<button class="btn btn-p" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
       <button class="btn" style="font-size:15px;padding:8px 10px;border-color:#0F766E;color:#0F766E" onclick="markNotSeparated(['${m.id}'])"><i class="ti ti-droplet"></i> لم تُفصل</button>
@@ -91,7 +112,7 @@ function sepBulkSeparate(){
   const checked=[...document.querySelectorAll('.sep-chk:checked')];
   if(!checked.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   const types=new Set(checked.map(c=>c.dataset.bt));
-  if(types.size>1){ toast('يرجى تحديد قناني من نفس النوع بس للفصل الجماعي','error'); return; }
+  if(types.size>1){ sepRunMixed(checked); return; }
   const bt=[...types][0];
   openSeparateModalBulk(checked.map(c=>c.value), bt);
 }
