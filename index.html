@@ -2479,7 +2479,11 @@ function toast(msg, type='info', dur=3200){
   t.innerHTML=`<i class="ti ${ic[type]||'ti-info-circle'}"></i><span>${msg}</span>`;
   b.appendChild(t); setTimeout(()=>t.remove(),dur);
 }
-function load(v){ G('loader').classList.toggle('on',v); clearTimeout(window._ldT); if(v) window._ldT=setTimeout(()=>{ try{ G('loader').classList.remove('on'); }catch(_){} },90000); }
+function load(v){ G('loader').classList.toggle('on',v); clearTimeout(window._ldT); if(v) window._ldT=setTimeout(()=>{ try{ G('loader').classList.remove('on'); }catch(_){} },25000); }
+// شبكة أمان ضد التجمّد: أي خطأ غير ملتقَط يُطفئ شاشة التحميل ويُسجَّل (لا يُظهر رسائل مزعجة)
+window.__bbErrs=window.__bbErrs||[];
+window.addEventListener('unhandledrejection',e=>{ try{ window.__bbErrs.push({t:Date.now(),m:String((e.reason&&e.reason.message)||e.reason||'').slice(0,200)}); if(window.__bbErrs.length>30) window.__bbErrs.shift(); if(G('loader')&&G('loader').classList.contains('on')) setTimeout(()=>{ try{ G('loader').classList.remove('on'); }catch(_){} },4000); }catch(_){} });
+window.addEventListener('error',e=>{ try{ window.__bbErrs.push({t:Date.now(),m:String(e.message||'').slice(0,200)}); if(window.__bbErrs.length>30) window.__bbErrs.shift(); }catch(_){} });
 // Donor voluntarily leaves/declines BEFORE any blood is actually drawn (not a medical
 // rejection — there's no reason to flag them, they're free to come back any time). Shared here
 // (not inside draw.js or donors.js, which load independently) since it's triggered from two

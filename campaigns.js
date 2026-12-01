@@ -474,13 +474,21 @@ async function campPreviewBuild(){
   load(false);
   _campPlan={name,date,location:G('camp-location').value.trim(),tf,tt,rows};
   const sorted=rows.slice().sort((a,b)=>a.from-b.from);
-  G('campPreviewBody').innerHTML=sorted.map(r=>{
+  const rangeBar='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px;border:1px dashed #FCA5A5;border-radius:10px;background:#FFF7F7"><b style="font-size:14px;color:#991B1B">تحديد مدى تالف:</b><span style="font-size:13px">من</span><input type="number" id="camp-rf" inputmode="numeric" style="width:90px;padding:7px"><span style="font-size:13px">إلى</span><input type="number" id="camp-rt" inputmode="numeric" style="width:90px;padding:7px"><button class="btn" style="border-color:#991B1B;color:#991B1B" onclick="campMarkRange(true)">تحديد تالف</button><button class="btn" onclick="campMarkRange(false)">إلغاء التلف</button></div>';
+  G('campPreviewBody').innerHTML=rangeBar+sorted.map(r=>{
     let chips=''; for(let k=r.from;k<=r.to;k++) chips+='<span class="camp-chip" data-t="'+esc(r.type)+'" data-n="'+k+'" onclick="campChipToggle(this)">'+k+'</span>';
     return '<div style="margin-bottom:12px"><div style="font-size:16px;font-weight:800;margin-bottom:4px">'+esc(r.type)+' <span class="pill pb">'+(r.to-r.from+1)+'</span> <span style="font-size:13.5px;color:#6B7280;font-weight:600">'+r.from+' ← '+r.to+'</span></div>'+chips+'</div>';
   }).join('');
   G('campPreview').style.display='block';
   G('campSaveBtn').style.display='';
   campChipCount();
+}
+function campMarkRange(on){
+  const a=parseInt(G('camp-rf')?.value), b=parseInt(G('camp-rt')?.value);
+  if(!a||!b||a>b){ toast('اكتب مدى صحيحاً: من رقم أصغر أو يساوي إلى','error'); return; }
+  let n=0; document.querySelectorAll('#campPreviewBody .camp-chip').forEach(e=>{ const k=+e.dataset.n; if(k>=a&&k<=b){ e.classList.toggle('dmg',!!on); n++; } });
+  campChipCount();
+  toast(n?((on?'تم تحديد ':'أُلغي تلف ')+n+' قنينة'):'لا توجد قناني ضمن هذا المدى','info',3000);
 }
 function campChipToggle(el){ el.classList.toggle('dmg'); campChipCount(); }
 function campChipCount(){
