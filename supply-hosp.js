@@ -3,10 +3,12 @@
 // كل سطر: رقم القنينة (يدوي) → تُملأ الفصيلة ونوع القنينة تلقائياً، ويُختار تلقائياً المكوّن المحدد بالأعلى إن كان متوفراً.
 // الحفظ بعملية واحدة (RPC dispatch_hospital): إما تُجهَّز كل القناني أو لا شيء.
 // ================================================================
-const SHP_COMPS = [ ['دم كامل','دم'], ['دم مضغوط','دم مضغوط'], ['دم مفلتر','دم مفلتر'], ['بلازما','بلازما'], ['بروتين بارد','Cryo'], ['صفائح دموية','صفيحات دموية'] ];
+const SHP_COMPS = [ ['__blood','دم'], ['بلازما','بلازما'], ['بروتين بارد','Cryo'], ['صفائح دموية','صفيحات دموية'] ];
 const SHP_SANE = 3000;   // لا حد عملي للعدد؛ هذا فقط حارس ضد خطأ كتابة (مثل 100000) يجمّد الصفحة
 let _shpRows = [], _shpSeq = 0, _shpBusy = false;
 const shpEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
+const SHP_BLOOD = ['دم كامل','دم مضغوط','دم مفلتر'];   // «دم» = أي واحد منها؛ نوع كل قنينة يُحدَّد تلقائياً من رقمها
+const shpIsBlood = t => SHP_BLOOD.includes(t||'دم كامل');
 const shpLbl = k => (SHP_COMPS.find(c=>c[0]===k)||[k,k])[1];
 
 function shpEnsureModal(){
@@ -119,12 +121,12 @@ function shpDelRow(id){
 // القنينة المدخلة (r.opts = مكوّناتها الجاهزة) + النوع المختار بالأعلى = المكوّن المعتمد للسطر
 function shpApply(r){
   const comp=G('shp-comp').value, row=G('shpr-'+r.id), msg=G('shpm-'+r.id); if(!row) return;
-  r.pick=''; r.state='';
+  r.pick=''; r.state=''; r.real='';
   if(!r.num){ row.className='shp-row'; msg.textContent=''; return; }
   if(!r.opts.length) return;                                    // الخطأ (غير موجودة / غير جاهزة) يبقى كما كتبه البحث
   msg.style.color=''; msg.textContent='';
   if(!comp){ row.className='shp-row'; return; }
-  const hit=r.opts.find(x=>(x.component_type||'دم كامل')===comp);
+  const hit=r.opts.find(x=> comp==='__blood' ? shpIsBlood(x.component_type) : (x.component_type||'دم كامل')===comp);
   if(!hit){
     r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C';
     const have=r.opts.map(x=>shpLbl(x.component_type||'دم كامل')).join('، ');
@@ -132,7 +134,8 @@ function shpApply(r){
   }
   const dup=_shpRows.find(x=>x.id!==r.id && x.pick===hit.id);
   if(dup){ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' مكررة بسطر آخر'; return; }
-  r.pick=hit.id; r.state='ok'; row.className='shp-row ok';
+  r.pick=hit.id; r.state='ok'; row.className='shp-row ok'; r.real=hit.component_type||'دم كامل';
+  if(comp==='__blood'){ const inf=G('shpi-'+r.id); if(inf) inf.textContent=(bbBt(hit.blood_type,'دم')||'—')+'  —  '+(hit.bottle_type||'—')+'  —  '+r.real; }
 }
 function shpApplyAll(){ _shpRows.forEach(shpApply); shpProgress(); }
 function shpCompChanged(){ shpBuild(); shpApplyAll(); }
@@ -161,7 +164,7 @@ async function shpLookup(id,enter){
       return bad('⛔ القنينة '+num+' غير جاهزة للتجهيز — حالتها: '+st);
     }
     r.opts=ready;
-    info.textContent=(bbBt(ready[0].blood_type,G('shp-comp')?.value)||'—')+'  —  '+(ready[0].bottle_type||'—');   // الفصيلة + نوع القنينة تلقائياً
+    info.textContent=(bbBt(ready[0].blood_type,G('shp-comp')?.value==='__blood'?'دم':G('shp-comp')?.value)||'—')+'  —  '+(ready[0].bottle_type||'—');   // الفصيلة + نوع القنينة تلقائياً
     shpApplyAll();
     if(enter && r.pick) shpNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
@@ -190,7 +193,7 @@ async function shpSubmit(){
   try{
     const{error,_queued}=await db.rpc('dispatch_hospital',{p_ids:ids,p_hospital:h.hosp,p_book:h.book,p_bdate:h.bdate});
     if(error) throw error;
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'dispatched',dispatch_count:ids.length,hospital:h.hosp,book_no:h.book,book_date:h.bdate,component:h.comp}}); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'dispatched',dispatch_count:ids.length,hospital:h.hosp,book_no:h.book,book_date:h.bdate,component:h.comp==='__blood'?[...new Set(_shpRows.map(r=>r.real).filter(Boolean))].join('، '):h.comp}}); }catch(e){}
     if(!_queued) toast('✅ تم تجهيز '+ids.length+' قنينة لـ '+h.hosp+' وسُحبت من الرصيد','success',5000);
     G('supplyHospModal').classList.remove('on');
     if(typeof _supplyRefreshCurrentLevel==='function') await _supplyRefreshCurrentLevel();
