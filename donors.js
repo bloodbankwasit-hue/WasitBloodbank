@@ -409,3 +409,37 @@ async function exportDonors(){
   a.download=`مصرف_الدم_${new Date().toISOString().split('T')[0]}.csv`; a.click();
   toast('تم التصدير بنجاح','success');
 }
+
+
+// ── المنسحبون والمرفوضون طبياً (لم يُسحب منهم دم): صفوف محذوفة ناعماً تخفيها سياسة القراءة، فتُقرأ بدالة donation_exits_list ──
+function openExitsList(){
+  let m=G('exitsModal');
+  if(!m){
+    m=document.createElement('div'); m.className='overlay'; m.id='exitsModal'; m.style.zIndex=9000;
+    m.innerHTML=`<div class="modal" style="width:min(820px,97vw);max-height:92vh"><div class="modal-title"><i class="ti ti-user-off"></i> المنسحبون والمرفوضون طبياً</div>
+      <div class="modal-body" style="min-width:0">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:end">
+          <div class="fgrp" style="margin:0"><label>من</label><input type="date" id="ex-from"></div>
+          <div class="fgrp" style="margin:0"><label>إلى</label><input type="date" id="ex-to"></div>
+          <div class="fgrp" style="margin:0"><label>النوع</label><select id="ex-why"><option value="">الكل</option><option value="withdrawn">انسحب</option><option value="medical_reject">رفض طبي</option></select></div>
+          <button class="btn btn-p" onclick="loadExitsList()"><i class="ti ti-search"></i> عرض</button></div>
+        <div id="ex-body"></div></div>
+      <div class="modal-foot"><button class="btn" onclick="G('exitsModal').classList.remove('on')"><i class="ti ti-x"></i> إغلاق</button></div></div>`;
+    document.body.appendChild(m);
+    const t=new Date(), f=new Date(t.getTime()-30*864e5), y=d=>d.toLocaleDateString('en-CA');
+    G('ex-from').value=y(f); G('ex-to').value=y(t);
+  }
+  m.classList.add('on'); loadExitsList();
+}
+async function loadExitsList(){
+  const body=G('ex-body'); body.innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
+  try{
+    const{data,error}=await db.rpc('donation_exits_list',{p_from:G('ex-from').value||null,p_to:G('ex-to').value||null}); if(error) throw error;
+    const why=G('ex-why').value, L={withdrawn:'انسحب',medical_reject:'رفض طبي'};
+    const rows=(data||[]).filter(r=>!why||r.exit_reason===why);
+    if(!rows.length){ body.innerHTML='<div class="empty"><i class="ti ti-check"></i><p>لا يوجد منسحبون أو مرفوضون طبياً في هذه الفترة</p></div>'; return; }
+    const nw=rows.filter(r=>r.exit_reason==='withdrawn').length;
+    body.innerHTML=`<div style="font-weight:700;margin-bottom:8px">${rows.length} حالة — انسحاب ${nw} · رفض طبي ${rows.length-nw}${rows.length>=3000?' (معروض أحدث 3000)':''}</div>
+      <div class="tw"><table><thead><tr><th>#</th><th>التاريخ</th><th>الاسم</th><th>رقم المتبرع</th><th>النوع</th><th>الحالة</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.donation_date?fd(r.donation_date):'—'}</td><td>${esc(r.full_name||'—')}</td><td>${esc(r.donor_number||'—')}</td><td>${esc(r.bottle_type||r.donation_type||'—')}</td><td>${r.exit_reason==='withdrawn'?'<span style="color:#B45309">انسحب</span>':'<span style="color:#B91C1C">رفض طبي</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  }catch(e){ body.innerHTML='<div class="empty"><p style="color:#B91C1C">⛔ '+esc(e.message||e)+'</p><p style="font-size:13px">إذا كانت أول مرة: شغّل SQL الدالة في Supabase، ويلزم اتصال بالإنترنت.</p></div>'; }
+}
