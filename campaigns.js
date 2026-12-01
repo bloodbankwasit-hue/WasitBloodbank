@@ -14,6 +14,27 @@ function _sepShowLevel(n){
   const g2=G('sepBulkBar'); if(g2 && n!==2) g2.style.display='none'; // bulk bar only relevant inside a type's list
 }
 
+// الضغط على قنينة مفصولة: عرض المكوّنات التي انفصلت إليها (للتحقق من صحة الفصل) مع خيار التراجع أو الإبقاء
+async function sepShowComps(id,num){
+  let m=G('sepCompsModal');
+  if(!m){ m=document.createElement('div'); m.id='sepCompsModal'; m.className='overlay'; m.style.zIndex=8300; m.onclick=e=>{ if(e.target===m) m.classList.remove('on'); }; document.body.appendChild(m); }
+  const show=h=>{ m.innerHTML='<div class="modal" style="max-width:440px"><div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px"><b>مكوّنات القنينة '+esc(String(num))+'</b><button class="btn" onclick="G(\'sepCompsModal\').classList.remove(\'on\')">✕</button></div><div style="padding:4px 16px 16px">'+h+'</div></div>'; m.classList.add('on'); };
+  show('<div class="empty"><p>جاري التحميل…</p></div>');
+  try{
+    const{data:par}=await db.from('blood_donations').select('bottle_type,blood_type,draw_date').eq('id',id).single();
+    const{data:kids,error}=await db.from('blood_donations').select('component_type,status,expiry_date,blood_type').eq('parent_donation_id',id).eq('is_deleted',false);
+    if(error) throw error;
+    const st=k=>(typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[k])||k, dm=typeof bbDmy==='function'?bbDmy:(x=>x);
+    const lbl={'دم كامل':'دم'};
+    let h='<div style="color:#6B7280;margin-bottom:8px">نوع القنينة: <b>'+esc(par?.bottle_type||'—')+'</b> — الفصيلة: <b>'+esc(par?.blood_type||'—')+'</b> — السحب: <b>'+(par?.draw_date?dm(par.draw_date):'—')+'</b></div>';
+    h+=(kids&&kids.length)?kids.map(k=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:6px"><b>'+esc(lbl[k.component_type]||k.component_type)+'</b><span style="color:'+(k.status==='damaged'?'#991B1B':'#166534')+'">'+esc(st(k.status))+(k.expiry_date?' — ينتهي '+dm(k.expiry_date):'')+'</span></div>').join(''):'<div class="empty"><p>لا توجد مكوّنات مسجّلة</p></div>';
+    const canUndo=kids&&kids.length&&kids.every(k=>['pending_lab','pending_release','damaged'].includes(k.status));
+    h+='<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-p" style="flex:1;justify-content:center" onclick="G(\'sepCompsModal\').classList.remove(\'on\')">✔ الفصل صحيح — إبقاء</button>'
+      +(canUndo?'<button class="btn" style="flex:1;justify-content:center;border-color:#B45309;color:#B45309" onclick="G(\'sepCompsModal\').classList.remove(\'on\');undoSeparation(\''+id+'\',\''+esc(String(num))+'\')"><i class="ti ti-arrow-back-up"></i> تراجع عن الفصل</button>':'')+'</div>';
+    if(!canUndo&&kids&&kids.length) h+='<div style="font-size:12.5px;color:#6B7280;margin-top:8px">التراجع غير متاح: بعض المكوّنات تجاوزت مرحلة الفصل (بالرصيد أو مجهّزة).</div>';
+    show(h);
+  }catch(e){ show('<div style="color:#B91C1C">تعذر التحميل: '+esc(e.message||String(e))+'</div>'); }
+}
 // تراجع عن فصل قنينة (لتصحيح خطأ إدخال): يُسمح فقط ما دامت مكوّناتها لم تدخل الرصيد/الصرف؛ المكوّنات تُحذف حذفاً ناعماً وترجع القنينة الأم لحالتها قبل الفصل
 async function undoSeparation(id,num){
   try{
@@ -54,6 +75,7 @@ const SEP_FV = {
     return {k:'done',t:'—'};
   },
   sub:m=>(m.bottle_type||'')+' | '+(m.blood_type||'—'),
+  nameClick:m=> m.status==='separated' ? "sepShowComps('"+m.id+"','"+(m.bottle_number||'')+"')" : '',
   bulkBar:()=>`<div id="sepBulkBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px">
     <span id="sepBulkCount">0 محدد</span>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
