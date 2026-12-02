@@ -14,9 +14,94 @@ function openDonorsExport(){
   });
 }
 
+function _dvLocalDay(d){ d=d||new Date(); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
+// الشاشة تفتح على متبرعي اليوم مباشرة (مثل برنامج المتبرعين القديم): قائمة اليوم + تفاصيل المتبرع المختار.
 function showDonorsPlaceholder(){
-  G('dTbl').innerHTML='<div class="empty"><i class="ti ti-search"></i><p>استخدم البحث أو الفلاتر أعلاه لعرض المتبرعين</p></div>';
-  G('dPag').innerHTML='';
+  dvCss();
+  const t=_dvLocalDay();
+  if(G('dDateFrom')) G('dDateFrom').value=t;
+  if(G('dDateTo'))   G('dDateTo').value=t;
+  if(G('dSrch'))     G('dSrch').value='';
+  loadDonors(1);
+}
+function dvShiftDay(delta){
+  const cur=(G('dDateFrom')?.value)||_dvLocalDay();
+  const d=new Date(cur+'T12:00:00'); d.setDate(d.getDate()+delta);
+  const v=_dvLocalDay(d);
+  G('dDateFrom').value=v; G('dDateTo').value=v;
+  if(G('dSrch')) G('dSrch').value='';
+  loadDonors(1);
+}
+function dvGoToday(){
+  const t=_dvLocalDay();
+  G('dDateFrom').value=t; G('dDateTo').value=t;
+  if(G('dSrch')) G('dSrch').value='';
+  loadDonors(1);
+}
+function dvCss(){
+  if(document.getElementById('dvCss')) return;
+  const st=document.createElement('style'); st.id='dvCss';
+  st.textContent=`
+  .dv-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px;align-items:start}
+  @media(max-width:820px){.dv-wrap{grid-template-columns:1fr}}
+  .dv-list{background:#fff;border:1px solid #EEF2F6;border-radius:14px;overflow:hidden}
+  .dv-lh{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#334155;color:#fff;font-size:15px;font-weight:700}
+  .dv-cnt{background:#DC2626;color:#fff;border-radius:6px;padding:1px 10px;font-size:15px}
+  .dv-rows{max-height:68vh;overflow:auto}
+  .dv-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #F1F5F9;cursor:pointer}
+  .dv-row:hover{background:#F8FAFC}
+  .dv-row.sel{background:#FEF2F2;box-shadow:inset -4px 0 0 #DC2626}
+  .dv-bn{min-width:64px;text-align:center;font-weight:800;color:#BE123C;font-size:17px}
+  .dv-bt{font-size:12px;color:#757575;display:block;font-weight:500}
+  .dv-nm{flex:1;font-size:16px;font-weight:600;color:#1F2937;line-height:1.35}
+  .dv-det{background:#fff;border:1px solid #EEF2F6;border-radius:14px;padding:10px;position:sticky;top:8px}
+  .dv-f{display:grid;grid-template-columns:118px 1fr;gap:6px;margin-bottom:6px;align-items:stretch}
+  .dv-l{background:#1E1B4B;color:#fff;border-radius:6px;padding:8px 10px;font-size:14px;font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center}
+  .dv-v{background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:8px 10px;font-size:15.5px;color:#111827;min-height:20px;word-break:break-word}
+  .dv-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+  .dv-btns button{padding:11px 8px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .dv-empty{padding:34px 12px;text-align:center;color:#9CA3AF;font-size:15px}
+  `;
+  document.head.appendChild(st);
+}
+let _dvSel=null;
+function _dvStatusLabel(st){ try{ return (typeof AUDIT_STATUS_LABELS!=='undefined' && AUDIT_STATUS_LABELS[st]) || st || ''; }catch(e){ return st||''; } }
+async function dvSelect(id){
+  _dvSel=id;
+  document.querySelectorAll('.dv-row').forEach(el=>el.classList.toggle('sel', el.dataset.id===id));
+  const box=G('dvDetail'); if(!box) return;
+  box.innerHTML='<div class="dv-empty">جاري التحميل...</div>';
+  try{
+    const{data:r,error}=await db.from('blood_donations').select('*,donors(*)').eq('id',id).single();
+    if(error) throw error;
+    if(_dvSel!==id) return;
+    const dn=r.donors||{};
+    const age=dn.birth_year ? (new Date().getFullYear()-dn.birth_year) : '';
+    const sexAge=[age?('العمر '+age):'', dn.gender||''].filter(Boolean).join(' — ');
+    const exp=r.expiry_date&&new Date(r.expiry_date)<new Date();
+    const f=(l,v,x)=>`<div class="dv-f"><div class="dv-l">${l}</div><div class="dv-v"${x||''}>${(v===null||v===undefined||v==='')?'&nbsp;':esc(v)}</div></div>`;
+    const name=dn.full_name||(r.campaign_name?('🚐 '+r.campaign_name):'');
+    const ser=r.serology_result?(r.serology_result==='Negative'?'سالبة':'موجبة'):'لم يُفحص';
+    const pid=storeDonorForPrint({id:r.id,donor_name:dn.full_name||'',bottle_number:r.bottle_number||0,bottle_type:r.bottle_type||'',
+      donation_date:r.donation_date||'',donation_type:r.donation_type||'',birth_year:dn.birth_year||0,gender:dn.gender||'',
+      mobile:dn.mobile||'',national_id:dn.national_id||'',address:dn.address||'',expiry_date:r.expiry_date||'',blood_type:r.blood_type||'',
+      mother_name:dn.mother_name||'',id_type:dn.id_type||'',patient_name:r.patient_name||'',hospital_name:r.hospital_name||''});
+    box.innerHTML=
+      f('ID',dn.donor_number)+f('اسم المتبرع',name)+f('العمر والجنس',sexAge)+f('اسم الأم',dn.mother_name)+
+      f('رقم الموبايل',dn.mobile)+f('عنوان السكن',dn.address)+f('نوع القنينة',r.bottle_type)+f('نوع التبرع',r.donation_type)+
+      f('اسم المريض',r.patient_name)+f('تاريخ التبرع',r.donation_date?fd(r.donation_date):'')+
+      f('تاريخ النفاد',r.expiry_date?fd(r.expiry_date)+(exp?' ⚠':''):'', exp?' style="color:#BE123C;font-weight:700"':'')+
+      f('رقم القنينة',r.bottle_number,' style="font-weight:800;color:#BE123C;font-size:18px"')+
+      f('وقت التبرع',r.donation_time?String(r.donation_time).slice(0,8):'')+
+      f('الفصيلة / الفحص',(r.blood_type||'—')+' / '+ser)+f('الحالة',_dvStatusLabel(r.status))+
+      `<div class="dv-btns">
+        <button onclick="printDonorFromList(${pid})" style="background:#DBEAFE;color:#1D4ED8"><i class="ti ti-barcode"></i> طباعة باركود</button>
+        <button onclick="editDonorRow('${r.id}')" style="background:#FFEDD5;color:#C2410C"><i class="ti ti-eye"></i> عرض البيانات</button>
+        ${r.status==='pending_draw'?`<button onclick="withdrawDonation('${r.id}','${sq(dn.full_name)}')" style="background:#F3F4F6;color:#4B5563"><i class="ti ti-door-exit"></i> لم يتم السحب</button>`:''}
+        <button onclick="deleteDonorRow('${r.id}','${sq(dn.full_name)}')" style="background:#FEE2E2;color:#B91C1C"><i class="ti ti-trash"></i> حذف</button>
+      </div>`;
+    if(window.innerWidth<=820) box.scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){ box.innerHTML='<div class="dv-empty">تعذر تحميل التفاصيل: '+esc(e.message||e)+'</div>'; }
 }
 
 function showGlobalSearchPlaceholder(){
@@ -108,7 +193,8 @@ async function runGlobalSearch(){
 }
 
 async function loadDonors(page=1){
-  DPAGE=page;
+  DPAGE=page; dvCss();
+  const PSD=60;
   const s     = G('dSrch')?.value.trim()||'';
   const bgF   = G('dBGFilter')?.value.trim()||'';
   const typeF = G('dTypeFilter')?.value.trim()||'';
@@ -153,55 +239,42 @@ async function loadDonors(page=1){
     }
     if(bgF)   q=q.eq('blood_type',bgF);
     if(typeF) q=q.eq('donation_type',typeF);
-    if(dFrom) q=q.gte('donation_date',dFrom);
-    if(dTo)   q=q.lte('donation_date',dTo);
+    // البحث بكلمة يشمل كل التواريخ ما لم يُحدَّد مدى أيام صريح (من ≠ إلى)؛ بدون كلمة = قائمة اليوم المختار
+    const _useDates = s ? (dFrom!==dTo) : true;
+    if(dFrom && _useDates) q=q.gte('donation_date',dFrom);
+    if(dTo   && _useDates) q=q.lte('donation_date',dTo);
     // One row per DONATION, never per resulting component — a separated bottle's components
     // share this same donor/date and would otherwise show up as repeated "duplicate" rows for
     // the same person. The original whole-blood row (component_type stays 'دم كامل' even after
     // separation — only its status changes) already carries a "تم الفصل" tag when that happened,
     // so nothing about the separation is actually hidden, just not repeated per component here.
     q=q.eq('component_type','دم كامل');
-    q=q.order('created_at',{ascending:false}).range((page-1)*PS,page*PS-1);
+    q=q.order('created_at',{ascending:false}).range((page-1)*PSD,page*PSD-1);
     const {data,count,error}=await q; if(error) throw error;
-    const now=new Date();
     if(data&&data.length){
-      G('dTbl').innerHTML=`<div class="tw"><table><thead><tr>
-        <th>رقم المتبرع</th><th>الاسم الكامل</th><th>العمر</th><th>الفصيلة</th>
-        <th>نوع القنينة</th><th>المحتوى</th><th>رقم القنينة</th><th>نوع التبرع</th>
-        <th>تاريخ التبرع</th><th>تاريخ النفاد</th><th>الفحوصات</th><th></th>
-      </tr></thead><tbody>${data.map(r=>{
-        const age=r.donors?.birth_year ? new Date().getFullYear()-r.donors.birth_year : '—';
-        const exp=r.expiry_date&&new Date(r.expiry_date)<now;
-        const isSep=r.status==='separated';
-        return`<tr>
-          <td>${N(r.donors?.donor_number)}</td>
-          <td>${r.donors?.full_name?esc(r.donors.full_name):(r.campaign_name?'🚐 '+esc(r.campaign_name):'—')}</td>
-          <td>${age}</td>
-          <td>${N(r.blood_type)}</td>
-          <td>${r.bottle_type}</td>
-          <td>${isSep?'<span class="pill py">تم الفصل</span>':`<span class="pill ${r.component_type==='دم كامل'?'pg':'pb'}">${r.component_type||'دم كامل'}</span>`}</td>
-          <td style="font-weight:700;color:#BE123C">${r.bottle_number}</td>
-          <td><span class="pill ${r.donation_type==='طوعي'?'pg':'py'}">${r.donation_type}</span></td>
-          <td>${fd(r.donation_date)}</td>
-          <td style="color:${exp?'#BE123C':'inherit'}">${fd(r.expiry_date)}${exp?' ⚠':''}</td>
-          <td><span class="pill ${r.serology_result?(r.serology_result==='Negative'?'pg':'pr'):'py'}">${r.serology_result?(r.serology_result==='Negative'?'سالبة ✅':'موجبة ⚠️'):'لم يُفحص'}</span></td>
-          <td style="white-space:nowrap">
-            ${r.status==='pending_draw' ? `<button class="ibtn" onclick="withdrawDonation('${r.id}','${sq(r.donors?.full_name)}')" title="لم يتم السحب" style="color:#757575"><i class="ti ti-door-exit"></i></button>` : ''}
-            <button class="ibtn" onclick="printDonorFromList(storeDonorForPrint({id:'${r.id}',donor_name:'${sq(r.donors?.full_name)}',bottle_number:${r.bottle_number||0},bottle_type:'${r.bottle_type||''}',donation_date:'${r.donation_date||''}',donation_type:'${r.donation_type||''}',birth_year:${r.donors?.birth_year||0},gender:'${r.donors?.gender||''}',mobile:'${sq(r.donors?.mobile)}',national_id:'${sq(r.donors?.national_id)}',address:'${sq(r.donors?.address)}',expiry_date:'${r.expiry_date||''}',blood_type:'${r.blood_type||''}' }))" title="طباعة" style="color:#BE123C"><i class="ti ti-printer"></i></button>
-            <button class="ibtn" onclick="editDonorRow('${r.id}')" title="معاينة" style="color:#2563EB"><i class="ti ti-eye"></i></button>
-            <button class="ibtn" onclick="deleteDonorRow('${r.id}','${sq(r.donors?.full_name)}')" title="حذف هذا التبرع" style="color:#DC2626"><i class="ti ti-trash"></i></button>
-          </td>
-        </tr>`;}).join('')}</tbody></table></div>`;
-      const tp=Math.ceil(count/PS);
-      const start=Math.max(1,Math.min(page-2,tp-4));
-      G('dPag').innerHTML=`<span>إجمالي: ${fnum(count)} سجل — الصفحة ${page} من ${tp}</span>
+      const lbl = s ? 'نتائج البحث (كل التواريخ)' : ('متبرعو يوم '+(dFrom&&dFrom===dTo?fd(dFrom):'المدى المحدد'));
+      G('dTbl').innerHTML=`<div class="dv-wrap">
+        <div class="dv-list"><div class="dv-lh"><span>${lbl}</span><span class="dv-cnt">${fnum(count)}</span></div>
+        <div class="dv-rows">${data.map(r=>{
+          const nm=r.donors?.full_name?esc(r.donors.full_name):(r.campaign_name?'🚐 '+esc(r.campaign_name):'—');
+          const sub=(s && r.donation_date)?(' · '+fd(r.donation_date)):'';
+          return`<div class="dv-row${_dvSel===r.id?' sel':''}" data-id="${r.id}" onclick="dvSelect('${r.id}')">
+            <div class="dv-bn">${r.bottle_number!=null?r.bottle_number:'—'}<span class="dv-bt">${esc(r.bottle_type||'')}</span></div>
+            <div class="dv-nm">${nm}<span class="dv-bt">${esc(_dvStatusLabel(r.status))}${sub}</span></div>
+          </div>`;}).join('')}</div></div>
+        <div class="dv-det" id="dvDetail"><div class="dv-empty"><i class="ti ti-user-search" style="font-size:30px;display:block;margin-bottom:6px"></i>اختر متبرعاً من القائمة لعرض تفاصيله</div></div>
+      </div>`;
+      const tp=Math.ceil(count/PSD);
+      G('dPag').innerHTML=tp>1?`<span>إجمالي: ${fnum(count)} سجل — الصفحة ${page} من ${tp}</span>
         <div class="pag-btns">
           <button class="pbtn" onclick="loadDonors(${page-1})" ${page<=1?'disabled':''}>→</button>
-          ${Array.from({length:Math.min(5,tp)},(_,i)=>{const p=start+i;return`<button class="pbtn ${p===page?'on':''}" onclick="loadDonors(${p})">${p}</button>`;}).join('')}
+          <button class="pbtn on">${page}</button>
           <button class="pbtn" onclick="loadDonors(${page+1})" ${page>=tp?'disabled':''}>←</button>
-        </div>`;
+        </div>`:'';
+      if(data.length===1) dvSelect(data[0].id);
+      else if(_dvSel && data.some(x=>x.id===_dvSel)) dvSelect(_dvSel);
     } else {
-      G('dTbl').innerHTML='<div class="empty"><i class="ti ti-users"></i><p>لا توجد نتائج</p></div>';
+      G('dTbl').innerHTML='<div class="empty"><i class="ti ti-users"></i><p>'+(s?'لا توجد نتائج':'لا توجد تبرعات في هذا اليوم')+'</p></div>';
       G('dPag').innerHTML='';
     }
   }catch(e){toast('خطأ: '+e.message,'error');}

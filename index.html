@@ -1278,6 +1278,11 @@ tbody tr:hover td{background:#fafafa}
             </button>
           </div>
         </div>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:10px">
+          <button class="btn" onclick="dvShiftDay(-1)" title="اليوم السابق" style="padding:9px 14px"><i class="ti ti-chevron-right"></i></button>
+          <button class="btn btn-p" onclick="dvGoToday()" style="padding:9px 18px"><i class="ti ti-calendar"></i> اليوم</button>
+          <button class="btn" onclick="dvShiftDay(1)" title="اليوم التالي" style="padding:9px 14px"><i class="ti ti-chevron-left"></i></button>
+        </div>
         <div id="dTbl"><div class="empty"><i class="ti ti-users"></i><p>جاري التحميل...</p></div></div>
         <div class="pag" id="dPag"></div>
       </div>
