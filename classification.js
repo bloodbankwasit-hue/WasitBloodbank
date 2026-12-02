@@ -54,7 +54,7 @@ const CLS_FV = {
   async legacy(){
     const{data}=await db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,donors(full_name)')
-      .eq('status','pending_lab').is('blood_type',null).eq('is_deleted',false).is('collection_form_id',null)
+      .eq('status','pending_lab').is('blood_type',null).eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null)
       .order('created_at',{ascending:true});
     const seen=new Set(), rows=(data||[]).filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
