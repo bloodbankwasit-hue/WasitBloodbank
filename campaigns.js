@@ -65,7 +65,7 @@ const SEP_FV = {
   filter:m=> (m.component_type||'دم كامل')==='دم كامل' || m.status==='pending_draw' || m.exit_reason==='medical_reject',
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
-    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ مرفوض طبياً'+(note?': '+note:'')};
+    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ تالفة أثناء السحب (مرفوض طبياً)'+(note?' — '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.status==='damaged') return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='rejected_positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};

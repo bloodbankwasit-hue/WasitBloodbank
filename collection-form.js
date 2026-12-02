@@ -84,15 +84,15 @@ async function colPrintRows(items, formNo, dateStr){
   return true;
 }
 
-// اطبع استمارة (تُغلق وتُسجَّل مطبوعة). المرفوض طبياً لا يُطبع لأنه لم يُسحب منه دم.
+// اطبع استمارة (تُغلق وتُسجَّل مطبوعة). المرفوض طبياً يبقى بالاستمارة ويُحسب ضمن العشرة.
 async function colPrintForm(formId, formNo, dateStr, alreadyPrinted){
   if(_colBusy) return; _colBusy = true;
   try{
     const lf = colOffFind(formId);
     load(true);
     let items;
-    if(lf) items = (await colOffMembers(lf)).filter(m=>m.exit_reason!=='medical_reject');
-    else { const by = await colMembers([formId]); items = (by[formId]||[]).filter(m=>m.exit_reason!=='medical_reject'); }
+    if(lf) items = (await colOffMembers(lf));
+    else { const by = await colMembers([formId]); items = (by[formId]||[]); }
     load(false);
     if(!items.length){ toast('لا توجد أسماء بهذه الاستمارة','info'); return; }
     const ok = await colPrintRows(items, lf?lf.form_no:formNo, dateStr);
@@ -115,8 +115,8 @@ async function colPreviewForm(formId, formNo, dateStr, printed){
     load(true);
     const _lf = colOffFind(formId);
     let items;
-    if(_lf){ items=(await colOffMembers(_lf)).filter(m=>m.exit_reason!=='medical_reject'); formNo=_lf.form_no; }
-    else { const by = await colMembers([formId]); items = (by[formId]||[]).filter(m=>m.exit_reason!=='medical_reject'); }
+    if(_lf){ items=(await colOffMembers(_lf)); formNo=_lf.form_no; }
+    else { const by = await colMembers([formId]); items = (by[formId]||[]); }
     await loadOneScript('collection-template.js');
     load(false);
     if(!items.length){ toast('لا توجد أسماء بهذه الاستمارة','info'); return; }
@@ -188,8 +188,8 @@ function colPrintMember(id){
 }
 function _colFormBlock(f, members, mode){
   members.forEach(m=>{ if(m&&m.id) _colMem.set(String(m.id),m); });
-  const act = members.filter(m=>m.exit_reason!=='medical_reject');
-  const names = members.map((m,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #F3F4F6;font-size:14px"><b style="width:22px">${i+1}</b><span style="flex:1;${m.exit_reason==='medical_reject'?'color:#B91C1C;text-decoration:line-through':''}">${esc(bbTa(m.full_name||''))}</span><span style="color:#6B7280">${esc(m.bottle_type||'')} ${esc(m.bottle_number||'')}</span>${(m.id && !String(m.id).startsWith('local-') && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="طباعة (كارت / ملصق)" onclick="colPrintMember('${esc(m.id)}')" style="color:#0F766E;flex-shrink:0"><i class="ti ti-printer"></i></button>`:''}${(m.id && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="تعديل الاسم / التفاصيل" onclick="colEditMember('${esc(m.id)}')" style="color:#BE123C;flex-shrink:0"><i class="ti ti-edit"></i></button>`:''}</div>`).join('');
+  const act = members;
+  const names = members.map((m,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #F3F4F6;font-size:14px"><b style="width:22px">${i+1}</b><span style="flex:1;${m.exit_reason==='medical_reject'?'color:#B91C1C':''}">${esc(bbTa(m.full_name||''))}</span><span style="color:#6B7280">${esc(m.bottle_type||'')} ${esc(m.bottle_number||'')}</span>${m.exit_reason==='medical_reject'?'<span style="color:#B91C1C;font-size:12px;font-weight:700">⛔ تالفة أثناء السحب (مرفوض طبياً)</span>':''}${(m.id && !String(m.id).startsWith('local-') && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="طباعة (كارت / ملصق)" onclick="colPrintMember('${esc(m.id)}')" style="color:#0F766E;flex-shrink:0"><i class="ti ti-printer"></i></button>`:''}${(m.id && !m.is_deleted && m.exit_reason!=='medical_reject')?`<button class="ibtn" title="تعديل الاسم / التفاصيل" onclick="colEditMember('${esc(m.id)}')" style="color:#BE123C;flex-shrink:0"><i class="ti ti-edit"></i></button>`:''}</div>`).join('');
   const dt = _colDate(f.last_name_at);
   const full = f.status==='closed';
   const pill = f.printed_at ? '<span style="background:#DBEAFE;color:#1E40AF;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مطبوعة</span>' : (f.waiting_print_at ? '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">بانتظار الطباعة</span>' : f.status==='open' ? '<span style="background:#DCFCE7;color:#166534;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مفتوحة</span>' : '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مكتملة</span>');

@@ -12,7 +12,7 @@ const DRAW_FV = {
   unit:'draw', host:'drawList', groups:['R','B'], chk:'dr-chk', onSel:'updateDrawBulkBar', bigBottle:false,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
-    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ مرفوض طبياً'+(note?': '+note:'')};
+    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ تالفة أثناء السحب (مرفوض طبياً)'+(note?' — '+note:'')};
     if(m.status==='damaged') return {k:'excl',t:'⛔ تالف أثناء السحب'+(note?': '+note:'')};
     if(m.status==='pending_draw' && !m.is_deleted) return {k:'ready',t:'🕒 قيد العمل'};
     return {k:'done',t:'✓ تم العمل — تم السحب'+(m.draw_date?' — '+fd(m.draw_date):'')};

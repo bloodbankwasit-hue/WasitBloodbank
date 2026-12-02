@@ -24,7 +24,7 @@ const VIR_FV = {
   stateOf(m){
     const done=!!m.serology_result;
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
-    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ مرفوض طبياً'+(note?': '+note:'')};
+    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ تالفة أثناء السحب (مرفوض طبياً)'+(note?' — '+note:'')};
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.serology_result==='Positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
