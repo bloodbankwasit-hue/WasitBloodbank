@@ -152,11 +152,42 @@ async function osSave(){
   finally{ _osBusy=false; load(false); }
 }
 
+let _osLogData=[], _osLogF='all';
 async function osLoadLog(){
   const box=G('os-log'); box.innerHTML='<div style="color:#6B7280">جاري التحميل...</div>';
-  const{data,error}=await db.from('opening_dispatch').select('kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date').order('created_at',{ascending:false}).limit(40);
+  const{data,error}=await db.from('opening_dispatch').select('kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date,created_at').order('created_at',{ascending:false}).limit(300);
   if(error){ box.innerHTML='<div style="color:#B91C1C">تعذر تحميل السجل</div>'; return; }
-  box.innerHTML=(data||[]).length ? data.map(r=>`<div class="os-log">${bbDmy(r.dispatch_date)} — <b>${osEsc(OS_KIND[r.kind]||'تجهيز')}</b>: ${osEsc(r.component_type)} ${osEsc(r.blood_type)} × ${r.qty}${r.hospital_name?' ← '+osEsc(r.hospital_name):''}${r.patient?' (المريض: '+osEsc(r.patient)+')':''}${r.book_no?' كتاب '+osEsc(r.book_no):''}${r.note?' — '+osEsc(r.note):''}</div>`).join('') : '<div style="color:#6B7280">لا يوجد صرف بعد</div>';
+  _osLogData=data||[]; _osLogF='all'; osLogRender();
+}
+function osLogSetF(f){ _osLogF=f; osLogRender(); }
+function osLogRender(){
+  const box=G('os-log'); if(!box) return;
+  const col={hospital:['#0369A1','#E0F2FE','🏥'],hand:['#166534','#DCFCE7','✋'],destroy:['#B91C1C','#FEE2E2','🗑️']};
+  // دمج أسطر العملية الواحدة (نفس اليوم/النوع/المستشفى/المريض/الكتاب/الملاحظة) في بطاقة واحدة
+  const ops=[], idx={};
+  _osLogData.forEach(r=>{
+    const [kindNote,nums]=String(r.note||'').split(' | أرقام القناني: ');
+    const key=[r.dispatch_date,r.kind,r.hospital_name,r.patient,r.book_no,kindNote].join('§');
+    let o=idx[key]; if(!o){ o=idx[key]={kind:r.kind,date:r.dispatch_date,hosp:r.hospital_name,pat:r.patient,book:r.book_no,type:kindNote||'',items:[],nums:[],tot:0}; ops.push(o); }
+    o.items.push({c:r.component_type,b:r.blood_type,q:r.qty||0}); o.tot+=(r.qty||0); if(nums) o.nums.push(nums);
+  });
+  const sum={all:0,hospital:0,hand:0,destroy:0}; ops.forEach(o=>{ sum.all+=o.tot; if(sum[o.kind]!=null) sum[o.kind]+=o.tot; });
+  const cnt={all:ops.length,hospital:0,hand:0,destroy:0}; ops.forEach(o=>{ if(cnt[o.kind]!=null) cnt[o.kind]++; });
+  const tile=(k,lbl,clr,bg)=>`<button type="button" onclick="osLogSetF('${k}')" style="flex:1;min-width:110px;text-align:center;border:2px solid ${_osLogF===k?clr:'transparent'};background:${bg};border-radius:12px;padding:9px 6px;cursor:pointer;font-family:inherit"><div style="font-size:26px;font-weight:800;color:${clr};line-height:1.1">${sum[k]}</div><div style="font-size:13.5px;font-weight:700;color:${clr}">${lbl}</div><div style="font-size:12px;color:#6B7280">${cnt[k]} عملية</div></button>`;
+  const list=ops.filter(o=>_osLogF==='all'||o.kind===_osLogF);
+  let html=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tile('all','الكل (قنينة)','#374151','#F3F4F6')}${tile('hospital','تجهيز مستشفى','#0369A1','#E0F2FE')}${tile('hand','باي هاند','#166534','#DCFCE7')}${tile('destroy','إتلاف','#B91C1C','#FEE2E2')}</div>`;
+  if(!list.length){ box.innerHTML=html+'<div style="color:#6B7280;padding:10px;text-align:center">لا توجد عمليات</div>'; return; }
+  let lastD=null;
+  list.forEach(o=>{
+    if(o.date!==lastD){ lastD=o.date; html+=`<div style="margin:12px 0 6px;font-weight:800;color:#374151;font-size:14.5px;border-bottom:2px solid #E5E7EB;padding-bottom:3px">📅 ${bbDmy(o.date)}</div>`; }
+    const [clr,bg,ic]=col[o.kind]||['#374151','#F3F4F6','•'];
+    const chips=o.items.map(i=>`<span style="display:inline-block;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:2px 9px;margin:2px 0 2px 4px;font-size:13.5px;font-weight:700">${osEsc(OS_LBL[i.c]||i.c)} <span style="color:#BE123C">${osEsc(i.b)}</span> × ${i.q}</span>`).join('');
+    const meta=[o.hosp?'🏥 '+osEsc(o.hosp):'',o.pat?'👤 '+osEsc(o.pat):'',o.book?'📄 كتاب '+osEsc(o.book):''].filter(Boolean).join(' &nbsp;•&nbsp; ');
+    const typ=o.type?`<span style="background:#FEF3C7;color:#92400E;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;margin-right:6px">${osEsc(o.type)}</span>`:'';
+    const nums=o.nums.length?`<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12.5px;color:#6B7280">أرقام القناني</summary><div style="font-size:12.5px;color:#374151;line-height:1.7;margin-top:3px">${o.nums.map(osEsc).join('<br>')}</div></details>`:'';
+    html+=`<div style="border:1px solid #E5E7EB;border-right:5px solid ${clr};border-radius:10px;padding:8px 12px;margin-bottom:7px;background:#fff"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="background:${bg};color:${clr};border-radius:20px;padding:2px 11px;font-weight:800;font-size:13.5px">${ic} ${osEsc(OS_KIND[o.kind]||'تجهيز')}</span>${typ}<span style="margin-right:auto;font-weight:800;color:${clr};font-size:15px">${o.tot} قنينة</span></div>${meta?`<div style="font-size:13.5px;color:#4B5563;margin-top:5px">${meta}</div>`:''}<div style="margin-top:4px">${chips}</div>${nums}</div>`;
+  });
+  box.innerHTML=html+(_osLogData.length>=300?'<div style="font-size:12px;color:#9CA3AF;text-align:center">يُعرض آخر 300 سجل</div>':'');
 }
 
 // ───────────── نافذة العملية (تجهيز مستشفى / باي هاند / إتلاف) ─────────────
