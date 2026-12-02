@@ -2,7 +2,7 @@
 // FORMS VIEW — عرض الاستمارات المشترك لوحدات العمل (السحب، ثم التصنيف والفيروسات والفصل)
 // الاستمارة = مجموعة حتى 10 أسماء (نفس استمارة السحب A4). كل وحدة تعرض الاستمارة وأسماءها بألوان:
 //   أخضر = جاهز لعملي  |  إطار أحمر = غير جاهز بعد  |  رمادي ✓ = أنجزته هذه الوحدة  |  أحمر مظلل = خرج (تالف/مرفوض...) مع السبب
-// عند انتهاء كل أسماء الاستمارة من عمل الوحدة تنتقل لأرشيفها، ويمكن التعديل من الأرشيف خلال نفس يوم العمل فقط.
+// عند انتهاء كل أسماء الاستمارة من عمل الوحدة تنتقل لأرشيفها، والتعديل (قلم بجانب الاسم) متاح دائماً حتى بعد زمن طويل.
 // كل وحدة تمرّر إعدادات cfg: { unit, host, groups, chk, onSel, bigBottle, stateOf(m), workDate(m), sub(m), actions(m,st,ctx),
 //                              bulkBar(), legacy() }
 // ================================================================
@@ -109,13 +109,15 @@ const FV = (function(){
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
     const chk = (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
     const name = esc2(m.full_name||'—');
+    // قلم التعديل بجانب اسم المتبرع في كل الأقسام (متاح دائماً)
+    const pen = `<button class="ibtn fv-pen" onclick="event.stopPropagation();openEditDonation('${m.id}',{edit:true})" title="تعديل بيانات المتبرع" style="color:#2563EB;margin-inline-start:6px;vertical-align:middle"><i class="ti ti-pencil"></i></button>`;
     const lines = cfg.bigBottle
-      ? `<div class="fc-name fc-bn">${esc2(m.bottle_number||'—')}</div><div class="fc-sub fc-dn fv-nm">${name} — ${esc2(m.bottle_type||'')}</div>`
-      : `<div class="fc-name">${name}</div><div class="fc-sub">${esc2(cfg.sub(m))}</div>`;
+      ? `<div class="fc-name fc-bn">${esc2(m.bottle_number||'—')}</div><div class="fc-sub fc-dn fv-nm">${name} — ${esc2(m.bottle_type||'')}${pen}</div>`
+      : `<div class="fc-name">${name}${pen}</div><div class="fc-sub">${esc2(cfg.sub(m))}</div>`;
     const tag = st.t ? `<div class="fv-st ${k}">${esc2(st.t)}</div>` : '';
     const act = cfg.actions ? cfg.actions(m,st,ctx) : '';
     const nc = cfg.nameClick ? ` onclick="${cfg.nameClick(m)}" style="flex:1;min-width:0;cursor:pointer"` : ` style="flex:1;min-width:0"`;
-    return `<div class="flow-card fv-m fv-${k}">${chk}<div class="fc-av">${typeof BAG!=='undefined'?BAG:''}</div><div${nc}>${lines}${tag}</div><div class="fc-act">${act}</div></div>`;
+    return `<div class="flow-card fv-m fv-${k}">${chk}<div class="fc-av" onclick="event.stopPropagation();FV.info('${m.id}')" title="بيانات المتبرع" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:''}</div><div${nc}>${lines}${tag}</div><div class="fc-act">${act}</div></div>`;
   }
 
   async function render(unit){
@@ -158,7 +160,7 @@ const FV = (function(){
     const arch = !isActive(u,f) ;
     const anyReady = ms.some(m=>u.cfg.stateOf(m).k==='ready');
     const head = `<div class="fv-back" onclick="FV.back('${u.cfg.unit}')"><i class="ti ti-arrow-right"></i> رجوع للاستمارات</div>
-      <div class="fv-head"><b>استمارة #${f.form_no} — ${GN[f.form_group]||''}</b> — ${dfmt(f.last_name_at)} — ${ms.length} أسماء${f.status==='open'?' (مفتوحة: تُضاف لها أسماء جديدة)':''}${arch?' — <b>الأرشيف</b>: التعديل متاح خلال يوم العمل فقط':''}</div>`;
+      <div class="fv-head"><b>استمارة #${f.form_no} — ${GN[f.form_group]||''}</b> — ${dfmt(f.last_name_at)} — ${ms.length} أسماء${f.status==='open'?' (مفتوحة: تُضاف لها أسماء جديدة)':''}${arch?' — <b>الأرشيف</b>':''}</div>`;
     const bar = (!arch && u.cfg.bulkBar) ? u.cfg.bulkBar() : '';
     const sel = (!arch && u.cfg.chk) ? selAllRow(u.cfg.chk,u.cfg.onSel,anyReady) : '';
     host.innerHTML = head + bar + sel + (ms.length ? ms.map(m=>memberCard(u,m,arch)).join('') : '<div class="empty"><p>لا توجد أسماء بهذه الاستمارة</p></div>');
@@ -183,8 +185,33 @@ const FV = (function(){
     }).join('');
   }
 
+  // نافذة صغيرة مربعة ببيانات المتبرع عند الضغط على القنينة: الاسم، تاريخ التبرع، السكن، نوع القنينة
+  async function info(id){
+    let box=document.getElementById('fvInfo');
+    if(!box){
+      box=document.createElement('div'); box.id='fvInfo';
+      box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px';
+      box.onclick=e=>{ if(e.target===box) box.remove(); };
+      document.body.appendChild(box);
+    }
+    box.innerHTML='<div style="background:#fff;border-radius:16px;width:min(340px,92vw);padding:16px;text-align:center">جاري التحميل...</div>';
+    try{
+      const{data:r,error}=await db.from('blood_donations').select('bottle_number,bottle_type,donation_date,campaign_name,donors(full_name,address)').eq('id',id).single();
+      if(error) throw error;
+      const dn=r.donors||{};
+      const row=(l,v)=>`<div style="display:grid;grid-template-columns:92px 1fr;gap:6px;margin-bottom:6px;text-align:right"><div style="background:#1E1B4B;color:#fff;border-radius:6px;padding:6px 8px;font-size:13px;font-weight:700;text-align:center">${l}</div><div style="background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:6px 8px;font-size:15px;font-weight:600;word-break:break-word">${v?esc2(v):'—'}</div></div>`;
+      box.innerHTML=`<div style="background:#fff;border-radius:16px;width:min(340px,92vw);padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:17px;color:#BE123C">قنينة ${esc2(r.bottle_number||'—')}</b><button class="ibtn" onclick="document.getElementById('fvInfo').remove()" style="font-size:20px"><i class="ti ti-x"></i></button></div>
+        ${row('الاسم',dn.full_name||(r.campaign_name?'🚐 '+r.campaign_name:''))}
+        ${row('تاريخ التبرع',r.donation_date?(typeof fd==='function'?fd(r.donation_date):r.donation_date):'')}
+        ${row('السكن',dn.address)}
+        ${row('نوع القنينة',r.bottle_type)}
+      </div>`;
+    }catch(e){ box.innerHTML='<div style="background:#fff;border-radius:16px;width:min(340px,92vw);padding:16px;text-align:center">تعذر التحميل: '+esc2(e.message||String(e))+'</div>'; }
+  }
+
   let _qt=null;
-  return { folders,
+  return { folders, info,
     view(unit){ const u=units[unit]; return u?u.view:null; },
     async show(cfg){
       const prev=units[cfg.unit];
