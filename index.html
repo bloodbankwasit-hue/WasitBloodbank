@@ -2438,12 +2438,22 @@ function enableEnterAsTab(containerSelector){
     const m=ov.querySelector(':scope > .modal'); if(!m) return;
     ov.dataset.bbBack='1';
     const b=document.createElement('button'); b.type='button'; b.className='bb-back-btn'; b.innerHTML='‹ رجوع'; b.title='رجوع للمكان السابق';
-    b.onclick=function(e){ e.stopPropagation(); ov.classList.remove('on'); };
+    b.onclick=function(e){ e.stopPropagation(); try{ if(window.bbOverlayStepBack && window.bbOverlayStepBack(ov)) return; }catch(x){} ov.classList.remove('on'); };
     const t=m.querySelector(':scope > .modal-title');
     if(t) t.insertBefore(b,t.firstChild);
     else { const bar=document.createElement('div'); bar.className='bb-back-bar'; bar.appendChild(b); m.insertBefore(bar,m.firstChild); }
   }
   function scan(root){ if(!root||root.nodeType!==1) return; if(root.classList.contains('overlay')) addBack(root); root.querySelectorAll&&root.querySelectorAll('.overlay').forEach(addBack); }
+  // نوافذ بخطوات داخلية: «رجوع» يرجع خطوة واحدة بدل إغلاق النافذة كلها (يعيد true إذا رجع خطوة)
+  window.bbOverlayStepBack=function(ov){
+    const vis=id=>{ const e=document.getElementById(id); return !!(e && e.style.display && e.style.display!=='none'); };
+    if(ov.id==='drawModal'){
+      if(vis('dm-dmg-actions') && typeof toggleDmDamaged==='function'){ toggleDmDamaged(false); return true; }
+      if(vis('dm-med-section') && typeof toggleDmMedSection==='function'){ toggleDmMedSection(false); return true; }
+    }
+    if(ov.id==='supplyArchModal' && typeof _saHosp!=='undefined' && _saHosp && typeof saPickHosp==='function'){ saPickHosp(-1); return true; }
+    return false;
+  };
   window.bbBackScan=function(){ scan(document.body); };
   const start=()=>{ scan(document.body);
     new MutationObserver(ms=>ms.forEach(m=>{ if(m.type==='attributes'){ if(m.target.classList.contains('on')) addBack(m.target); } else m.addedNodes.forEach(scan); }))
@@ -6236,7 +6246,7 @@ function goBack(){
     if(_supplyLevel===2){ withScrollPreserved(loadSupplyComponentGrid); return; }
   }
   if(G('s-separation')?.classList.contains('on') && typeof _sepLevel!=='undefined'){
-    if(_sepLevel===2){ withScrollPreserved(loadSeparationBoard); return; }
+    if(_sepLevel>=2){ withScrollPreserved(loadSeparationBoard); return; }
   }
   if(G('s-pending_release')?.classList.contains('on') && typeof _prLevel!=='undefined'){
     if(_prLevel===2){ withScrollPreserved(loadPendingRelease); return; }
