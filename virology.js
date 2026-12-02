@@ -28,8 +28,8 @@ const VIR_FV = {
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.serology_result==='Positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
-    if(done) return {k:'done',t:'✓ فُحصت: '+(m.serology_result==='Negative'?'سالبة':'موجبة')};
-    if(m.status==='pending_lab') return {k:'ready',t:''};
+    if(done) return {k:'done',t:'✓ تم العمل — فُحصت: '+(m.serology_result==='Negative'?'سالبة':'موجبة')};
+    if(m.status==='pending_lab') return {k:'ready',t:'🕒 قيد العمل'};
     return {k:'done',t:'—'};
   },
   workDate:m=>m.serology_date,

@@ -72,8 +72,8 @@ const SEP_FV = {
     if(!COMPONENT_RULES[m.bottle_type]) return {k:'done',t:'⚪ غير قابلة للفصل'};
     if(m.not_separated && m.status!=='separated') return {k:'done',ns:true,t:'🩸 لم تُفصل — دم طبيعي (تُحفظ كدم كامل)'};
     if(m.status==='pending_lab') return {k:'ready',t:'⏳ لم تُفحص لحد الآن'};
-    if(m.status==='pending_release'||m.status==='in_stock') return {k:'ready',t:'✅ سليمة — جاهزة للفصل'};
-    if(m.status==='separated') return {k:'done',t:'✓ تم الفصل'};
+    if(m.status==='pending_release'||m.status==='in_stock') return {k:'ready',t:'🕒 قيد العمل — سليمة وجاهزة للفصل'};
+    if(m.status==='separated') return {k:'done',t:'✓ تم العمل — فُصلت'};
     return {k:'done',t:'—'};
   },
   sub:m=>(m.bottle_type||'')+' | '+(m.blood_type||'—'),

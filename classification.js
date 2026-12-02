@@ -32,8 +32,8 @@ const CLS_FV = {
     if(!done && m.status!=='pending_draw' && (m.status==='rejected_positive' || m.serology_result==='Positive' || /infect|positive|sero/i.test(m.exit_reason||''))) return {k:'ready',t:'🦠 مصابة — سجّل فصيلتها فقط'};
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
-    if(done) return {k:'done',t:'✓ صُنّفت: '+m.blood_type+(m.status==='rejected_positive'?' — 🦠 مصابة':'')};
-    if(m.status==='pending_lab') return {k:'ready',t:''};
+    if(done) return {k:'done',t:'✓ تم العمل — صُنّفت: '+m.blood_type+(m.status==='rejected_positive'?' — 🦠 مصابة':'')};
+    if(m.status==='pending_lab') return {k:'ready',t:'🕒 قيد العمل'};
     return {k:'done',t:'—'};
   },
   workDate:m=>m.blood_type_date,

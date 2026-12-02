@@ -60,26 +60,27 @@ const FV = (function(){
     ids.forEach(id=>{ by[id]=shape(u,by[id]||[]); });
     u.forms = forms; u.by = by;
   }
+  // الاستمارة تبقى كاملة (كل أسمائها) في كل قسم: تُدمج قائمة السيرفر (forms_overview) مع الأحدث (forms_recent)، وتُجلب أسماء
+  // كل استمارة، وتُحسب حالة كل اسم (جاهز / غير جاهز / تم العمل / خرج) محلياً. الاستمارة تنتقل لأرشيف القسم فقط حين لا يبقى فيها اسم يحتاج عمله.
   async function loadData(u){
-    if(!_ovMissing){
-      try{
-        // الطبقة الأولى: الاستمارات + أعدادها (جاهز/غير جاهز/أُنجز/خرج) محسوبة بالسيرفر، بدون أسماء
-        const forms = await rpc('forms_overview',{p_unit:u.cfg.unit,p_groups:u.cfg.groups,p_limit:u.limit||60,p_types:u.cfg.types?u.cfg.types():[]});
-        u.forms = forms||[]; u.by = {};
-        if(u.forms.length && (u.cfg.clientCounts || u.forms.some(f=>f.c===undefined))){   // محلي (بدون نت): نحسب الأعداد من أسماء الاستمارات
-          const ids=u.forms.map(f=>f.id), by={};
-          ((await rpc('form_members',{p_forms:ids}))||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); });
-          ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
-          return;
-        }
-        if(u.view==='detail' && u.formId) await loadMembers(u,u.formId);
-        return;
-      }catch(e){
-        if(!/forms_overview|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))) throw e;
-        _ovMissing=true;
-      }
+    const lim=u.limit||60;
+    const [ov,rc]=await Promise.all([
+      _ovMissing ? Promise.resolve([]) : rpc('forms_overview',{p_unit:u.cfg.unit,p_groups:u.cfg.groups,p_limit:lim,p_types:u.cfg.types?u.cfg.types():[]}).catch(e=>{
+        if(/forms_overview|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))){ _ovMissing=true; return []; }
+        return [];   // خطأ مؤقت بدالة السيرفر: نكتفي بالأحدث
+      }),
+      rpc('forms_recent',{p_groups:u.cfg.groups,p_limit:lim}).catch(()=>[])
+    ]);
+    const map={}; (rc||[]).forEach(f=>{ map[f.id]=f; }); (ov||[]).forEach(f=>{ map[f.id]=Object.assign({},map[f.id]||{},f); });
+    const forms=Object.values(map).sort((x,y)=> String(y.last_name_at||'').localeCompare(String(x.last_name_at||'')) || (y.form_no-x.form_no));
+    u.forms=forms; u.by={};
+    const ids=forms.map(f=>f.id), by={};
+    if(ids.length){
+      const chunks=[]; for(let i=0;i<ids.length;i+=40) chunks.push(ids.slice(i,i+40));
+      const parts=await Promise.all(chunks.map(c=>rpc('form_members',{p_forms:c})));
+      parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
     }
-    await loadDataOld(u);
+    ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
   }
   function counts(u,f){
     const ms=u.by[f.id];
@@ -93,9 +94,9 @@ const FV = (function(){
     const c=counts(u,f);
     const b=[];
     if(f.status==='open') b.push('<span class="fv-b o">مفتوحة</span>');
-    if(c.ready) b.push(`<span class="fv-b g">${c.ready} جاهز</span>`);
-    if(c.notready) b.push(`<span class="fv-b r">${c.notready} غير جاهز</span>`);
-    if(c.done) b.push(`<span class="fv-b d">${c.done} أُنجز</span>`);
+    if(c.ready) b.push(`<span class="fv-b g">${c.ready} قيد العمل</span>`);
+    if(c.notready) b.push(`<span class="fv-b r">${c.notready} بانتظار السحب</span>`);
+    if(c.done) b.push(`<span class="fv-b d">${c.done} تم العمل</span>`);
     if(c.excl) b.push(`<span class="fv-b x">${c.excl} خرج</span>`);
     return `<div class="fv-card" onclick="FV.open('${u.cfg.unit}','${f.id}')">
       <div class="fv-no">#${f.form_no}</div>
