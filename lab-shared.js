@@ -22,7 +22,7 @@ async function applyLabUpdate(id, fieldUpdates){
 
   // قنينة تجاوزت مرحلة الفحص (مصابة / بالمخزن المؤقت / بالرصيد / تالفة): تعديل أو تسجيل الفصيلة فقط —
   // لا تتغير حالتها ولا يُعاد إدخال المتبرع بالمرفوضين (حصل ذلك سابقاً عند اكتمال الفحص).
-  if(cur && ['rejected_positive','pending_release','in_stock','damaged'].includes(cur.status) && 'blood_type' in fieldUpdates && !('serology_result' in fieldUpdates)){
+  if(cur && (['rejected_positive','pending_release','in_stock','damaged'].includes(cur.status) || (cur.status==='separated' && cur.blood_type)) && 'blood_type' in fieldUpdates && !('serology_result' in fieldUpdates)){
     const only={blood_type:fieldUpdates.blood_type, blood_type_date:fieldUpdates.blood_type_date};
     let{error:e1}=await db.from('blood_donations').update(only).eq('id',id);
     if(e1 && /blood_type_date/i.test(e1.message||'')){ delete only.blood_type_date; ({error:e1}=await db.from('blood_donations').update(only).eq('id',id)); }
@@ -30,7 +30,7 @@ async function applyLabUpdate(id, fieldUpdates){
     // مكوّنات/نواتج نفس السحبة (نفس المتبرع والرقم) ما زالت بنفس الفصيلة القديمة وبحالة مماثلة
     if(cur.donor_id && cur.bottle_number){
       let q=db.from('blood_donations').update({blood_type:fieldUpdates.blood_type}).eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number)
-        .in('status',['rejected_positive','pending_release','in_stock','damaged']).eq('is_deleted',false).neq('id',id);
+        .in('status',['rejected_positive','pending_release','in_stock','damaged','pending_lab']).eq('is_deleted',false).neq('id',id);
       q = cur.blood_type ? q.eq('blood_type',cur.blood_type) : q.is('blood_type',null);
       const{error:e2}=await q;
       if(e2) throw new Error('حُفظت الفصيلة لكن تعذّر تطبيقها على المكوّنات المرتبطة: '+e2.message);
@@ -49,11 +49,14 @@ async function applyLabUpdate(id, fieldUpdates){
   const payload = {...fieldUpdates};
   if(complete) payload.status = newStatus;
 
-  let{error}=await db.from('blood_donations').update(payload).eq('id',id);
+  // قنينة فُصلت سابقاً (الوحدات مستقلة): تُسجَّل النتيجة عليها دون تغيير حالتها «مفصولة»؛ الحالة الجديدة تذهب لمكوّناتها فقط
+  const isSepParent = cur?.status==='separated';
+  const selfPayload = {...payload}; if(isSepParent) delete selfPayload.status;
+  let{error}=await db.from('blood_donations').update(selfPayload).eq('id',id);
   if(error && /serology_date|blood_type_date/i.test(error.message||'')){
     // The date columns haven't been added to the database yet — save the result without them.
-    delete payload.serology_date; delete payload.blood_type_date;
-    ({error}=await db.from('blood_donations').update(payload).eq('id',id));
+    delete payload.serology_date; delete payload.blood_type_date; delete selfPayload.serology_date; delete selfPayload.blood_type_date;
+    ({error}=await db.from('blood_donations').update(selfPayload).eq('id',id));
   }
   if(error) throw error;
 
@@ -69,6 +72,13 @@ async function applyLabUpdate(id, fieldUpdates){
     const{error:sibErr}=await db.from('blood_donations').update(payload)
       .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
     if(sibErr) throw new Error('حُفظت نتيجة القنينة لكن تعذّر تطبيقها على المكوّنات المرتبطة بنفس الرقم: '+sibErr.message);
+    // فحص موجب لقنينة مفصولة: مكوّناتها التي دخلت المخزن المؤقت/الرصيد تُعلَّم مصابة أيضاً (سلامة الدم)
+    if(isSepParent && 'serology_result' in fieldUpdates && effSer==='Positive'){
+      const pp={...payload, status:'rejected_positive'};
+      const{error:posErr}=await db.from('blood_donations').update(pp)
+        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['pending_release','in_stock']).eq('is_deleted',false).neq('id',id);
+      if(posErr) throw new Error('حُفظت النتيجة الموجبة لكن تعذّر تعليم المكوّنات المرتبطة بالإصابة: '+posErr.message);
+    }
   }
 
   if(complete && effSer==='Positive' && cur?.donors?.full_name){

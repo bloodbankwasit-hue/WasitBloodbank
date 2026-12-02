@@ -17,7 +17,7 @@ function openClassificationExport(){
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج
 // حالات تسمح بتعديل الفصيلة (بعدها تكون المكوّنات أو التجهيز قد اعتمدت عليها)
-const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positive'];
+const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positive','separated'];
 let _cmEditOld=null;
 const CLS_FV = {
   unit:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
@@ -33,8 +33,8 @@ const CLS_FV = {
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(done) return {k:'done',t:'✓ تم العمل — صُنّفت: '+m.blood_type+(m.status==='rejected_positive'?' — 🦠 مصابة':'')};
-    if(m.status==='pending_lab') return {k:'ready',t:'🕒 قيد العمل'};
-    return {k:'done',t:'—'};
+    // كل وحدة تعمل باستقلال: أي قنينة بلا فصيلة (حتى لو فُصلت أو سبقها فحص) يظهر لها زر «تصنيف»
+    return {k:'ready',t:'🕒 قيد العمل'};
   },
   workDate:m=>m.blood_type_date,
   sub:m=>m.bottle_type||'',

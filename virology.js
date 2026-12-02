@@ -29,8 +29,8 @@ const VIR_FV = {
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.serology_result==='Positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
     if(done) return {k:'done',t:'✓ تم العمل — فُحصت: '+(m.serology_result==='Negative'?'سالبة':'موجبة')};
-    if(m.status==='pending_lab') return {k:'ready',t:'🕒 قيد العمل'};
-    return {k:'done',t:'—'};
+    // كل وحدة تعمل باستقلال: أي قنينة بلا نتيجة فحص (حتى لو فُصلت أو صُنّفت) يظهر لها زر «فحص»
+    return {k:'ready',t:'🕒 قيد العمل'};
   },
   workDate:m=>m.serology_date,
   sub:m=>m.bottle_type||'',
