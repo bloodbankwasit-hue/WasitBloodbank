@@ -82,7 +82,7 @@ async function dvSelect(id){
     const f=(l,v,x)=>`<div class="dv-f"><div class="dv-l">${l}</div><div class="dv-v"${x||''}>${(v===null||v===undefined||v==='')?'&nbsp;':esc(v)}</div></div>`;
     const name=dn.full_name||(r.campaign_name?('🚐 '+r.campaign_name):'');
     const ser=r.serology_result?(r.serology_result==='Negative'?'سالبة':'موجبة'):'لم يُفحص';
-    const pid=storeDonorForPrint({id:r.id,donor_name:dn.full_name||'',bottle_number:r.bottle_number||0,bottle_type:r.bottle_type||'',
+    const pid=storeDonorForPrint({id:r.id,donor_name:dn.full_name||'',donor_number:dn.donor_number||'',draw_date:r.draw_date||'',bottle_number:r.bottle_number||0,bottle_type:r.bottle_type||'',
       donation_date:r.donation_date||'',donation_type:r.donation_type||'',birth_year:dn.birth_year||0,gender:dn.gender||'',
       mobile:dn.mobile||'',national_id:dn.national_id||'',address:dn.address||'',expiry_date:r.expiry_date||'',blood_type:r.blood_type||'',
       mother_name:dn.mother_name||'',id_type:dn.id_type||'',patient_name:r.patient_name||'',hospital_name:r.hospital_name||''});
