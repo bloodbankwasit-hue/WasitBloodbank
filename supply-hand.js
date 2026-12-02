@@ -13,7 +13,11 @@ function shEnsureModal(){
   const hosp = [...(G('rc-hosp')?.options||[])].filter(o=>o.value && o.value!=='أخرى').map(o=>o.value);
   const m = document.createElement('div');
   m.className='overlay'; m.id='supplyHandModal';
-  m.innerHTML = `<div class="modal" style="width:min(900px,97vw);max-height:94vh">
+  m.innerHTML = `<style>
+    #supplyHandModal input,#supplyHandModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
+    #supplyHandModal label{font-size:16px}
+    #supplyHandModal .shr-info{font-size:22px}
+  </style><div class="modal" style="width:min(1400px,98vw);max-height:94vh">
     <div class="modal-title"><i class="ti ti-hand-grab"></i> تجهيز by hand</div>
     <div class="modal-body">
       <div class="fgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -21,7 +25,7 @@ function shEnsureModal(){
         <div class="fgrp"><label>المستشفى *</label>
           <select id="sh-hosp" onchange="G('sh-hosp-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${hosp.map(h=>`<option value="${shEsc(h)}">${shEsc(h)}</option>`).join('')}<option value="أخرى">أخرى</option></select>
           <input type="text" id="sh-hosp-o" placeholder="اكتب اسم المستشفى" style="display:none;margin-top:5px"></div>
-        <div class="fgrp"><label>نوع التعويض *</label>
+        <div class="fgrp"><label>نوع التعويض (للكل — ويمكن تغييره لكل قنينة) *</label>
           <select id="sh-comp" onchange="shCompChange()"><option value="">— اختر —</option><option value="عوض">عوض</option><option value="بثمن">بثمن</option><option value="مجاني (الإدارة)">مجاني (الإدارة)</option><option value="تجهيز بكتاب">تجهيز بكتاب (قيد فقط — بدون سحب من الرصيد)</option><option value="أخرى">أخرى</option></select>
           <input type="text" id="sh-comp-o" placeholder="اكتب نوع التعويض" style="display:none;margin-top:5px"></div>
       </div>
@@ -48,9 +52,11 @@ function shOpen(){
 
 const SH_BOOK='تجهيز بكتاب';
 // «تجهيز بكتاب»: قيد فقط (يُسجَّل ويظهر بالإحصائيات) — لا قناني ولا سحب من الرصيد
+function shRowComp(id){ const v=G('shc-'+id)?.value, o=G('shco-'+id); if(o) o.style.display = v==='أخرى' ? 'block' : 'none'; }
 function shCompChange(){
   const v=G('sh-comp').value, book=v===SH_BOOK;
-  G('sh-comp-o').style.display = v==='أخرى' ? 'block' : 'none';
+  G('sh-comp-o').style.display = 'none';
+  if(v && !book) _shRows.forEach(r=>{ const e=G('shc-'+r.id); if(e){ e.value=v; shRowComp(r.id); } });
   G('sh-rows').style.display = book ? 'none' : '';
   G('sh-add').style.display = book ? 'none' : '';
   if(book) G('sh-sum').style.display='none'; else shSummary();
@@ -61,12 +67,14 @@ function shAddRow(noFocus){
   const id=++_shSeq; _shRows.push({id, num:'', opts:[], pick:'', msg:''});
   const d=document.createElement('div'); d.id='shr-'+id;
   d.style.cssText='display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:8px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:8px;background:#fff';
-  d.innerHTML=`<div class="fgrp" style="width:130px"><label>رقم القنينة</label><input type="text" inputmode="numeric" id="shn-${id}" placeholder="رقم" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="shLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();shLookup(${id},true)}"></div>
-    <div class="fgrp" style="flex:1;min-width:150px"><label>النوع / الفصيلة</label><div id="shi-${id}" style="padding:9px 4px;font-weight:700;color:#374151">—</div></div>
-    <div class="fgrp" style="width:200px"><label>نوع التجهيز</label><select id="shs-${id}" onchange="shPick(${id})" disabled><option value="">—</option></select></div>
-    <button class="btn" title="حذف الصف" onclick="shDelRow(${id})" style="margin-top:22px;color:#B91C1C"><i class="ti ti-x"></i></button>
+  d.innerHTML=`<div class="fgrp" style="width:220px"><label>رقم القنينة</label><input type="text" inputmode="numeric" id="shn-${id}" placeholder="رقم" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="shLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();shLookup(${id},true)}"></div>
+    <div class="fgrp" style="flex:1;min-width:150px"><label>النوع / الفصيلة</label><div id="shi-${id}" class="shr-info" style="padding:9px 4px;font-weight:700;color:#374151">—</div></div>
+    <div class="fgrp" style="width:260px"><label>المكوّن</label><select id="shs-${id}" onchange="shPick(${id})" disabled><option value="">—</option></select></div>
+    <div class="fgrp" style="width:300px"><label>نوع التعويض</label><select id="shc-${id}" onchange="shRowComp(${id})"><option value="">— اختر —</option><option value="عوض">عوض</option><option value="بثمن">بثمن</option><option value="مجاني (الإدارة)">مجاني (الإدارة)</option><option value="أخرى">أخرى</option></select><input type="text" id="shco-${id}" placeholder="اكتب نوع التعويض" style="display:none;margin-top:5px;width:100%"></div>
+    <button class="btn" title="حذف الصف" onclick="shDelRow(${id})" style="margin-top:26px;color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>
     <div id="shm-${id}" style="flex-basis:100%;font-size:14px;font-weight:600"></div>`;
   G('sh-rows').appendChild(d);
+  { const hv=G('sh-comp')?.value; if(hv && hv!==SH_BOOK){ G('shc-'+id).value=hv; shRowComp(id); } }
   if(!noFocus) G('shn-'+id).focus();
 }
 function shDelRow(id){
@@ -133,10 +141,8 @@ async function shSubmit(){
   const pat=G('sh-pat').value.trim();
   let hosp=G('sh-hosp').value; if(hosp==='أخرى') hosp=G('sh-hosp-o').value.trim();
   let comp=G('sh-comp').value, note='';
-  if(comp==='أخرى'){ note=G('sh-comp-o').value.trim(); if(!note){ toast('اكتب نوع التعويض','error'); G('sh-comp-o').focus(); return; } }
   if(!pat){ toast('اكتب اسم المريض','error'); G('sh-pat').focus(); return; }
   if(!hosp){ toast('اختر المستشفى','error'); return; }
-  if(!comp){ toast('اختر نوع التعويض','error'); return; }
   if(comp===SH_BOOK){
     if(!(await bbConfirm('حفظ «تجهيز بكتاب» للمريض «'+pat+'» — '+hosp+'؟\nيُسجَّل بالإحصائيات فقط، ولا تُسحب أي قنينة من الرصيد.'))) return;
     _shBusy=true; load(true);
@@ -155,13 +161,28 @@ async function shSubmit(){
   if(empty){ toast('أكمل الصف: '+(empty.num?'اختر نوع التجهيز للقنينة '+empty.num:'اكتب رقم القنينة'),'error'); return; }
   const ids=_shRows.map(r=>r.pick).filter(Boolean);
   if(!ids.length){ toast('أضف قنينة واحدة على الأقل','error'); return; }
+  // نوع التعويض لكل قنينة على حدة
+  const _picked=_shRows.filter(r=>r.pick);
+  for(const r of _picked){
+    const h=G('shc-'+r.id)?.value||'', ho=(G('shco-'+r.id)?.value||'').trim();
+    if(!h){ toast('اختر نوع التعويض للقنينة '+(r.num||''),'error'); G('shc-'+r.id)?.focus(); return; }
+    if(h==='أخرى' && !ho){ toast('اكتب نوع التعويض للقنينة '+(r.num||''),'error'); G('shco-'+r.id)?.focus(); return; }
+  }
+  const _groups={}; _picked.forEach(r=>{ const h=G('shc-'+r.id).value, ho=(G('shco-'+r.id)?.value||'').trim(); const k=h==='أخرى'?('أخرى|'+ho):h; (_groups[k]=_groups[k]||{comp:h,note:h==='أخرى'?ho:'',ids:[]}).ids.push(r.pick); });
   if(!(await bbConfirm('تأكيد تجهيز '+ids.length+' قنينة للمريض «'+pat+'»؟ ستُسحب من الرصيد.'))) return;
   _shBusy=true; load(true);
   const _q0=bbqEnter();
   try{
-    const{data,error,_queued}=await db.rpc('dispatch_bottles',{p_ids:ids,p_patient:pat,p_hospital:hosp,p_comp:comp,p_note:note});
-    if(error) throw error;
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'dispatched',dispatch_count:ids.length,patient:pat,hospital:hosp,compensation:comp+(note?': '+note:'')}}); }catch(e){}
+    let _queued=false, _done=0;
+    for(const g of Object.values(_groups)){
+      let rr;
+      try{ rr=await db.rpc('dispatch_bottles',{p_ids:g.ids,p_patient:pat,p_hospital:hosp,p_comp:g.comp,p_note:g.note}); }
+      catch(e){ throw new Error((_done?('جُهّزت '+_done+' قنينة قبل الخطأ. '):'')+(e.message||e)); }
+      if(rr.error) throw new Error((_done?('جُهّزت '+_done+' قنينة قبل الخطأ (راجع المخزن قبل إعادة المحاولة). '):'')+rr.error.message);
+      if(rr._queued) _queued=true;
+      _done+=g.ids.length;
+      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:g.ids[0],new_values:{status:'dispatched',dispatch_count:g.ids.length,patient:pat,hospital:hosp,compensation:g.comp+(g.note?': '+g.note:'')}}); }catch(e){}
+    }
     if(!_queued) toast('✅ تم تجهيز '+ids.length+' قنينة وسُحبت من الرصيد','success',5000);
     G('supplyHandModal').classList.remove('on');
     if(typeof _supplyRefreshCurrentLevel==='function') await _supplyRefreshCurrentLevel();

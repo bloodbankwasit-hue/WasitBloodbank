@@ -166,15 +166,17 @@ function osEnsureAct(){
   const hospSel=(id)=>`<select id="${id}" onchange="G('${id}-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${hosp.map(h=>`<option value="${osEsc(h)}">${osEsc(h)}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="${id}-o" placeholder="اكتب اسم المستشفى" style="display:none;margin-top:5px">`;
   const m=document.createElement('div'); m.className='overlay'; m.id='openingActModal';
   m.innerHTML=`<style>
+    #openingActModal input,#openingActModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
+    #openingActModal .oa-row.hand{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) 56px}
     #openingActModal .modal{overflow-x:hidden}
     #openingActModal .modal-body{overflow-x:hidden;min-width:0}
     #openingActModal .oa-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 34px;gap:10px;align-items:end;padding:8px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:8px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
     #openingActModal .oa-row>*{min-width:0;width:100%;box-sizing:border-box}
-    #openingActModal .oa-row label{display:block;font-size:13px;color:#6B7280;margin-bottom:3px}
+    #openingActModal .oa-row label{display:block;font-size:16px;color:#6B7280;margin-bottom:3px}
     #openingActModal .oa-row button{margin-bottom:2px}
-    @media(max-width:560px){#openingActModal .oa-row{grid-template-columns:1fr 1fr}}
+    @media(max-width:900px){#openingActModal .oa-row,#openingActModal .oa-row.hand{grid-template-columns:1fr 1fr}}
   </style>
-  <div class="modal" style="width:min(900px,97vw);max-height:94vh">
+  <div class="modal" style="width:min(1400px,98vw);max-height:94vh">
     <div class="modal-title" id="oa-title"></div>
     <div class="modal-body">
       <div id="oa-head"></div>
@@ -190,16 +192,29 @@ function osEnsureAct(){
   window._osHospSel=hospSel;
 }
 
-const osCompSel=()=>`<select id="oa-hcomp" onchange="G('oa-hcomp-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
+const OS_BOOK='تجهيز بكتاب';
+const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?`<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط — بدون سحب من الرصيد)</option>`:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
+// «تجهيز بكتاب» (by hand): قيد فقط — يُسجَّل بالإحصائيات بدون قناني وبدون سحب من الرصيد الخارجي
+function osCompChg(){
+  const v=G('oa-hcomp').value, book=v===OS_BOOK;
+  G('oa-hcomp-o').style.display = 'none';
+  if(_oaKind==='hand' && v && !book) _oaRows.forEach(r=>{ const e=G('oah-'+r.id); if(e){ e.value=v; osHandChg(r.id); } });
+  if(_oaKind==='hand'){
+    G('oa-rows').style.display = book ? 'none' : '';
+    G('oa-add').style.display = book ? 'none' : '';
+    if(book) G('oa-sum').style.display='none'; else osSum();
+    G('oa-go').innerHTML = book ? '<i class="ti ti-device-floppy"></i> حفظ' : '<i class="ti ti-check"></i> تجهيز';
+  }
+}
 function osAct(kind){
   osEnsureAct(); _oaKind=kind; _oaRows=[];
   const hs=window._osHospSel;
   G('oa-title').innerHTML={hospital:'<i class="ti ti-building-hospital"></i> تجهيز مستشفيات — الرصيد الخارجي',hand:'<i class="ti ti-hand-grab"></i> تجهيز by hand — الرصيد الخارجي',destroy:'<i class="ti ti-trash"></i> إتلاف — من الرصيد الخارجي'}[kind];
   let head='';
   if(kind==='hospital') head=`<div class="fgrid" style="grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr)"><div class="fgrp"><label>اسم المستشفى *</label>${hs('oa-hosp')}</div><div class="fgrp"><label>عدد القناني *</label><input type="text" inputmode="numeric" id="oa-cnt" placeholder="مثال: 10" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osHospBuild()"></div><div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="oa-book" placeholder="رقم الكتاب"></div><div class="fgrp"><label>تاريخ الكتاب *</label><input type="date" id="oa-bdate"></div><div class="fgrp"><label>نوع التجهيز *</label>${osCompSel()}</div></div>`;
-  else if(kind==='hand') head=`<div class="fgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="fgrp"><label>اسم المريض *</label><input type="text" id="oa-pat" placeholder="اسم المريض"></div><div class="fgrp"><label>المستشفى *</label>${hs('oa-hosp')}</div><div class="fgrp"><label>نوع التجهيز *</label>${osCompSel()}</div></div>`;
+  else if(kind==='hand') head=`<div class="fgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="fgrp"><label>اسم المريض *</label><input type="text" id="oa-pat" placeholder="اسم المريض"></div><div class="fgrp"><label>المستشفى *</label>${hs('oa-hosp')}</div><div class="fgrp"><label>نوع التجهيز *</label>${osCompSel(true)}</div></div>`;
   else head=`<div class="fgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div class="fgrp"><label>سبب الإتلاف *</label><select id="oa-reason" onchange="G('oa-reason-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${OS_DESTROY_REASONS.map(x=>`<option value="${x}">${x}</option>`).join('')}</select><input type="text" id="oa-reason-o" placeholder="اكتب السبب" style="display:none;margin-top:5px"></div></div>`;
-  G('oa-head').innerHTML=head; G('oa-rows').innerHTML='';
+  G('oa-head').innerHTML=head; G('oa-rows').innerHTML=''; G('oa-rows').style.display=''; G('oa-go').innerHTML='<i class="ti ti-check"></i> تجهيز';
   G('oa-add').style.display=(kind==='hospital')?'none':'';
   if(kind==='hospital') osHospBuild(); else osAddRow();
   osSum();
@@ -212,8 +227,11 @@ function osAddRow(noFocus){
   d.innerHTML=`<div><label>رقم القنينة</label><input type="text" inputmode="numeric" id="oaq-${id}" class="oa-no" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osRowChg(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();osNextRow(${id})}"></div>
     <div><label>الفصيلة</label><select id="oab-${id}" onchange="osRowChg(${id})"></select></div>
     <div><label>النوع</label><select id="oac-${id}" onchange="osRowComp(${id})">${OS_COMPS.map(c=>`<option value="${c}" ${c===c0?'selected':''}>${OS_LBL[c]||c}</option>`).join('')}</select></div>
-    <button class="btn" title="حذف" onclick="osDelRow(${id})" style="color:#B91C1C"><i class="ti ti-x"></i></button>`;
+    ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
+    <button class="btn" title="حذف" onclick="osDelRow(${id})" style="color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>`;
+  if(_oaKind==='hand') d.classList.add('hand');
   G('oa-rows').appendChild(d); osRowComp(id);
+  if(_oaKind==='hand'){ const hv=G('oa-hcomp')?.value; if(hv && hv!==OS_BOOK){ G('oah-'+id).value=hv; osHandChg(id); } }
   if(!noFocus && _oaRows.length>1) G('oaq-'+id)?.focus();
 }
 const OS_SANE=3000;
@@ -236,9 +254,10 @@ function osRowComp(id){
   if(keep && osBts(c).includes(keep)) sel.value=keep;
   osRowChg(id);
 }
+function osHandChg(id){ const v=G('oah-'+id)?.value, o=G('oaho-'+id); if(o) o.style.display = v==='أخرى' ? 'block' : 'none'; osRowChg(id); }
 function osRowChg(id){
   const r=_oaRows.find(x=>x.id===id); if(!r) return;
-  r.c=G('oac-'+id).value; r.b=G('oab-'+id).value; r.q=(G('oaq-'+id)?.value||'').trim(); r.n=r.q?1:0; osSum();
+  r.h=G('oah-'+id)?.value||''; r.ho=(G('oaho-'+id)?.value||'').trim(); r.c=G('oac-'+id).value; r.b=G('oab-'+id).value; r.q=(G('oaq-'+id)?.value||'').trim(); r.n=r.q?1:0; osSum();
 }
 function osSum(){
   const need={}; _oaRows.forEach(r=>{ if(r.b&&r.n>0){ const k=osKey(r.c,r.b); need[k]=(need[k]||0)+r.n; } });
@@ -257,7 +276,20 @@ async function osSubmit(){
   const kind=_oaKind; let hosp=null, book=null, bdate=null, patient=null, note=null;
   const hv=()=>{ let h=G('oa-hosp').value; if(h==='أخرى') h=G('oa-hosp-o').value.trim(); return h; };
   if(kind==='hospital'){ hosp=hv(); book=G('oa-book').value.trim(); bdate=G('oa-bdate').value; note=G('oa-hcomp').value; if(note==='أخرى') note=G('oa-hcomp-o').value.trim(); if(!hosp||!book||!bdate||!note){ toast('أكمل المستشفى ورقم الكتاب وتاريخه ونوع التجهيز','error'); return; } }
-  else if(kind==='hand'){ patient=G('oa-pat').value.trim(); hosp=hv(); note=G('oa-hcomp').value; if(note==='أخرى') note=G('oa-hcomp-o').value.trim(); if(!patient||!hosp||!note){ toast('أكمل اسم المريض والمستشفى ونوع التعويض','error'); return; } }
+  else if(kind==='hand'){ patient=G('oa-pat').value.trim(); hosp=hv(); note=G('oa-hcomp').value; if(note==='أخرى') note=G('oa-hcomp-o').value.trim(); if(!patient||!hosp){ toast('أكمل اسم المريض والمستشفى','error'); return; } }
+  if(kind==='hand' && note===OS_BOOK){
+    if(!(await bbConfirm('حفظ «تجهيز بكتاب» للمريض «'+patient+'» — '+hosp+'؟\nيُسجَّل بالإحصائيات فقط، ولا تُسحب أي قنينة من الرصيد الخارجي.'))) return;
+    _osBusy=true; load(true);
+    try{
+      const{data,error}=await db.from('dispatch_book_records').insert({record_date:osToday(),patient:patient,hospital:hosp,comp:OS_BOOK}).select().single();
+      if(error) throw error;
+      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'dispatch_book_records',record_id:data?.id||null,new_values:{patient:patient,hospital:hosp,type:OS_BOOK,source:'الرصيد الخارجي'}}); }catch(e){}
+      toast('✅ تم حفظ التجهيز بكتاب (بدون سحب من الرصيد الخارجي)','success',5000);
+      G('openingActModal').classList.remove('on');
+    }catch(e){ toast('⛔ '+(e.message||e)+(/dispatch_book_records|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول «التجهيز بكتاب» في Supabase':''),'error',9000); }
+    finally{ _osBusy=false; load(false); }
+    return;
+  }
   else { note=G('oa-reason').value; if(note==='أخرى') note=G('oa-reason-o').value.trim(); if(!note){ toast('اختر سبب الإتلاف','error'); return; } }
   _oaRows.forEach(r=>osRowChg(r.id));
   if(kind==='hospital'){ const cn=parseInt(G('oa-cnt').value)||0; if(!(cn>0)){ toast('اكتب عدد القناني','error'); return; } const done=_oaRows.filter(r=>r.b&&r.n>0).length; if(done!==cn||_oaRows.length!==cn){ toast('عدد القناني '+cn+' لكن المكتمل '+done+' سطر — أكمل كل الأسطر','error'); return; } }
@@ -267,6 +299,10 @@ async function osSubmit(){
   const nums=_oaRows.filter(r=>r.b&&r.n>0).map(r=>{ const q=(G('oaq-'+r.id)?.value||'').trim(); return q?(r.c+' '+r.b+': '+q):''; }).filter(Boolean);
   if(nums.length){ note=(note?note+' | ':'')+'أرقام القناني: '+nums.join('؛ '); }
   if(!items.length || _oaRows.some(r=>(r.b&&!(r.n>0))||(!r.b&&r.n>0))){ toast('أكمل كل الأسطر (رقم القنينة، الفصيلة، نوع التجهيز)','error'); return; }
+  if(kind==='hand'){
+    const bad=_oaRows.find(r=>r.b&&r.n>0&&(!r.h||(r.h==='أخرى'&&!r.ho)));
+    if(bad){ toast('اختر نوع التجهيز'+(bad.h==='أخرى'?' (واكتبه)':'')+' للقنينة '+(bad.q||''),'error'); return; }
+  }
   const need={}; items.forEach(x=>{ const k=osKey(x.c,x.b); need[k]=(need[k]||0)+x.n; });
   const over=Object.entries(need).find(([k,n])=>n>((_osRows[k]?.qty_left)||0));
   if(over){ toast('العدد أكبر من المتبقي: '+over[0].replace('|',' '),'error'); return; }
@@ -278,8 +314,18 @@ async function osSubmit(){
     const _wbB=[...new Set(items.filter(x=>osIsWB(x.c)).map(x=>x.b))], _wbOld={}; _wbB.forEach(b=>_wbOld[b]=osLeft('دم كامل',b));
     for(const x of items.filter(x=>osIsWB(x.c))){ await osSetWB(x.b,_wbOld[x.b],[x.c]); }
     if(_wbB.length) await osLoadRows();
-    const{error}=await db.rpc('opening_dispatch_do',{p_kind:kind,p_items:items,p_hosp:hosp,p_book:book,p_bdate:bdate||null,p_patient:patient,p_note:note,p_date:osToday()});
-    if(error) throw error;
+    let calls=[{items,note}];
+    if(kind==='hand'){
+      const gm={};
+      _oaRows.filter(r=>r.b&&r.n>0).forEach(r=>{ const key=r.h==='أخرى'?r.ho:r.h; const g=(gm[key]=gm[key]||{key,agg:{},nums:[]}); const kk=r.c+'|'+r.b; (g.agg[kk]=g.agg[kk]||{c:r.c,b:r.b,n:0}).n+=1; if(r.q) g.nums.push(r.c+' '+r.b+': '+r.q); });
+      calls=Object.values(gm).map(g=>({items:Object.values(g.agg), note:g.key+(g.nums.length?' | أرقام القناني: '+g.nums.join('؛ '):'')}));
+    }
+    let _cd=0;
+    for(const cl of calls){
+      const{error}=await db.rpc('opening_dispatch_do',{p_kind:kind,p_items:cl.items,p_hosp:hosp,p_book:book,p_bdate:bdate||null,p_patient:patient,p_note:cl.note,p_date:osToday()});
+      if(error) throw new Error((_cd?('جُهّز '+_cd+' قنينة قبل الخطأ (راجع الرصيد قبل إعادة المحاولة). '):'')+error.message);
+      _cd+=cl.items.reduce((a,x)=>a+x.n,0);
+    }
     for(const b of _wbB){ const used=items.filter(x=>osIsWB(x.c)&&x.b===b).reduce((a,x)=>a+x.n,0); await osLoadRows(); await osSetWB(b,Math.max(0,_wbOld[b]-used)); }
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'opening_stock',record_id:null,new_values:{action:OS_KIND[kind]+' من رصيد خارجي',items:items.map(x=>x.c+' '+x.b+'×'+x.n).join('، '),hospital:hosp,patient,book_no:book,note}}); }catch(e){}
     toast('✅ تم ('+OS_KIND[kind]+') '+tot+' قنينة من الرصيد الخارجي','success',5000);
