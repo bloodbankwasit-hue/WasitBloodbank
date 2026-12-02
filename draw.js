@@ -26,7 +26,7 @@ const DRAW_FV = {
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.dr-chk').forEach(c=>c.checked=false);updateDrawBulkBar()">إلغاء التحديد</button>
       </div></div>`,
   editLabel:'السحب',
-  edit(m,st){ return st.k==='done' ? `openEditDonation('${m.id}',{edit:true})` : ''; },
+  edit(m,st){ return (st.k==='done'||st.k==='excl') ? `drawEditOpen('${m.id}','${sq(m.full_name)}','${sq(m.donation_type||'')}','${m.bottle_number||''}','${sq(m.bottle_type||'')}','${m.status||''}','${m.exit_reason||''}')` : ''; },
   actions(m,st,ctx){
     const eye=`<button class="btn" onclick="openEditDonation('${m.id}'${(st.k==='ready'||ctx.canEdit)?'':',{noEdit:true}'})" title="معاينة البيانات"><i class="ti ti-eye"></i></button>`;
     if(st.k==='ready' && !ctx.archive) return eye+`
@@ -99,6 +99,8 @@ async function confirmBulkDraw(){
 // Bottle type & number are fixed at RECEPTION (not draw's responsibility) — this modal only
 // displays them, prominently, alongside the donor's name.
 async function openDrawModal(id,name,dtype,bn,btyp){
+  if(!window._dmEdit) window._dmWasDamaged=false;
+  window._dmEdit=false;
   G('dm-id').value=id;
   G('dm-btyp-val').value=btyp;
   G('dm-donor-name').textContent=name;
@@ -202,9 +204,9 @@ async function confirmDrawSuccess(){
       load(false);
       return;
     }
-    const{error}=await db.from('blood_donations').update({
-      draw_date:draw, expiry_date:exp, status:'pending_lab'
-    }).eq('id',id);
+    const upd={draw_date:draw, expiry_date:exp, status:'pending_lab'};
+    if(window._dmWasDamaged){ upd.damage_reason=null; upd.damaged_date=null; upd.bottle_note=null; window._dmWasDamaged=false; }   // تعديل: من «تالفة» إلى «تم السحب»
+    const{error}=await db.from('blood_donations').update(upd).eq('id',id);
     if(error) throw error;
     await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'pending_lab'}});
     toast('✅ تم تسجيل السحب — أُرسل للمختبر','success',4000);
@@ -286,3 +288,35 @@ async function confirmMedicalReject(){
   finally{ load(false); }
 }
 
+
+
+// تعديل نتيجة السحب (قلم الاستمارة): الانتقال بين «تم السحب» و«قنينة تالفة» و«لم يتم السحب» حتى بعد زمن طويل،
+// ما دامت القنينة لم تُفحص ولم تُصنَّف ولم تُفصل. المرفوضة طبياً (لم يتم السحب) تُرجَّع أولاً لحالة «بانتظار السحب».
+async function drawEditOpen(id,name,dtype,bn,btyp,status,exitReason){
+  try{
+    window._dmWasDamaged=false;
+    if(exitReason==='medical_reject'){
+      if(!(await bbConfirm('هذه القنينة مرفوضة طبياً (لم يتم السحب) وأُعيد رقمها. هل تريد إرجاعها إلى «بانتظار السحب» لتغيير النتيجة؟'))) return;
+      load(true);
+      let res; try{ res=await db.rpc('restore_medical_reject',{p_id:id}); } finally{ load(false); }
+      if(res.error){
+        if(/restore_medical_reject|PGRST202|could not find/i.test((res.error.code||'')+' '+(res.error.message||''))) toast('يلزم تشغيل SQL دالة الإرجاع (restore_medical_reject) أولاً','error',7000);
+        else toast('خطأ: '+res.error.message,'error');
+        return;
+      }
+      if(!res.data || !res.data.ok){
+        toast(res.data && res.data.reason==='number_reused' ? 'تعذّر الإرجاع: رقم القنينة أُعطي لمتبرع آخر' : 'تعذّر الإرجاع: '+((res.data&&res.data.reason)||'سجل غير مناسب'),'error',6000);
+        return;
+      }
+      await reloadDrawView();
+    } else {
+      const{data:r}=await db.from('blood_donations').select('status,serology_result,blood_type').eq('id',id).single();
+      if(!r || !['pending_lab','damaged','pending_draw'].includes(r.status) || r.serology_result || r.blood_type){
+        toast('تجاوزت القنينة مرحلة السحب (فُحصت أو صُنّفت أو فُصلت) فلا يمكن تغيير نتيجة السحب','warning',6000); return;
+      }
+      window._dmWasDamaged = r.status==='damaged';
+    }
+    window._dmEdit=true;
+    await openDrawModal(id,name,dtype,bn,btyp);
+  }catch(e){ toast('خطأ: '+e.message,'error'); }
+}
