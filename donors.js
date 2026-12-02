@@ -16,27 +16,40 @@ function openDonorsExport(){
 
 function _dvLocalDay(d){ d=d||new Date(); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
 // الشاشة تفتح على متبرعي اليوم مباشرة (مثل برنامج المتبرعين القديم): قائمة اليوم + تفاصيل المتبرع المختار.
+function _dvSetDay(v){
+  if(G('dDateFrom')) G('dDateFrom').value=v;
+  if(G('dDateTo'))   G('dDateTo').value=v;
+  if(G('dDay'))      G('dDay').value=v;
+}
 function showDonorsPlaceholder(){
   dvCss();
-  const t=_dvLocalDay();
-  if(G('dDateFrom')) G('dDateFrom').value=t;
-  if(G('dDateTo'))   G('dDateTo').value=t;
-  if(G('dSrch'))     G('dSrch').value='';
+  _dvSetDay(_dvLocalDay());
+  if(G('dSrch')) G('dSrch').value='';
   loadDonors(1);
 }
 function dvShiftDay(delta){
   const cur=(G('dDateFrom')?.value)||_dvLocalDay();
   const d=new Date(cur+'T12:00:00'); d.setDate(d.getDate()+delta);
-  const v=_dvLocalDay(d);
-  G('dDateFrom').value=v; G('dDateTo').value=v;
+  _dvSetDay(_dvLocalDay(d));
   if(G('dSrch')) G('dSrch').value='';
   loadDonors(1);
 }
 function dvGoToday(){
-  const t=_dvLocalDay();
-  G('dDateFrom').value=t; G('dDateTo').value=t;
+  _dvSetDay(_dvLocalDay());
   if(G('dSrch')) G('dSrch').value='';
   loadDonors(1);
+}
+function dvPickDay(v){
+  if(!v) return;
+  _dvSetDay(v);
+  if(G('dSrch')) G('dSrch').value='';
+  loadDonors(1);
+}
+function dvSearchSoon(){
+  clearTimeout(window._dvT);
+  const v=(G('dSrch')?.value||'').trim();
+  // كلمة فارغة = الرجوع لقائمة اليوم؛ غير ذلك ينتظر توقف الكتابة ثم يبحث
+  window._dvT=setTimeout(()=>{ if(v===''||v.length>=2) loadDonors(1); }, 450);
 }
 function dvCss(){
   if(document.getElementById('dvCss')) return;
