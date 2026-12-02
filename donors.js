@@ -55,26 +55,24 @@ function dvCss(){
   if(document.getElementById('dvCss')) return;
   const st=document.createElement('style'); st.id='dvCss';
   st.textContent=`
-  .dv-wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:10px;align-items:start}
+  .dv-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px;align-items:start}
   @media(max-width:820px){.dv-wrap{grid-template-columns:1fr}}
   .dv-list{background:#fff;border:1px solid #EEF2F6;border-radius:14px;overflow:hidden}
   .dv-lh{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#334155;color:#fff;font-size:15px;font-weight:700}
   .dv-cnt{background:#DC2626;color:#fff;border-radius:6px;padding:1px 10px;font-size:15px}
-  .dv-rows{max-height:64vh;overflow:auto}
+  .dv-rows{max-height:68vh;overflow:auto}
   .dv-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #F1F5F9;cursor:pointer}
   .dv-row:hover{background:#F8FAFC}
   .dv-row.sel{background:#FEF2F2;box-shadow:inset -4px 0 0 #DC2626}
   .dv-bn{min-width:64px;text-align:center;font-weight:800;color:#BE123C;font-size:17px}
   .dv-bt{font-size:12px;color:#757575;display:block;font-weight:500}
   .dv-nm{flex:1;font-size:16px;font-weight:600;color:#1F2937;line-height:1.35}
-  .dv-det{background:#fff;border:1px solid #EEF2F6;border-radius:14px;padding:8px;position:sticky;top:4px;display:grid;grid-template-columns:1fr 1fr;column-gap:10px;row-gap:0}
-  .dv-det>.dv-full,.dv-det>.dv-btns,.dv-det>.dv-empty{grid-column:1/-1}
-  @media(max-width:1000px){.dv-det{grid-template-columns:1fr}}
-  .dv-f{display:grid;grid-template-columns:92px 1fr;gap:4px;margin-bottom:4px;align-items:stretch}
-  .dv-l{background:#1E1B4B;color:#fff;border-radius:6px;padding:4px 6px;font-size:12.5px;font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center}
-  .dv-v{background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:4px 8px;font-size:14px;color:#111827;min-height:18px;word-break:break-word}
-  .dv-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:6px}
-  .dv-btns button{padding:9px 8px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .dv-det{background:#fff;border:1px solid #EEF2F6;border-radius:14px;padding:10px;position:sticky;top:8px}
+  .dv-f{display:grid;grid-template-columns:118px 1fr;gap:6px;margin-bottom:6px;align-items:stretch}
+  .dv-l{background:#1E1B4B;color:#fff;border-radius:6px;padding:8px 10px;font-size:14px;font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center}
+  .dv-v{background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:8px 10px;font-size:15.5px;color:#111827;min-height:20px;word-break:break-word}
+  .dv-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+  .dv-btns button{padding:11px 8px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
   .dv-empty{padding:34px 12px;text-align:center;color:#9CA3AF;font-size:15px}
   `;
   document.head.appendChild(st);
@@ -94,7 +92,7 @@ async function dvSelect(id){
     const age=dn.birth_year ? (new Date().getFullYear()-dn.birth_year) : '';
     const sexAge=[age?('العمر '+age):'', dn.gender||''].filter(Boolean).join(' — ');
     const exp=r.expiry_date&&new Date(r.expiry_date)<new Date();
-    const f=(l,v,x,full)=>`<div class="dv-f${full?' dv-full':''}"><div class="dv-l">${l}</div><div class="dv-v"${x||''}>${(v===null||v===undefined||v==='')?'&nbsp;':esc(v)}</div></div>`;
+    const f=(l,v,x)=>`<div class="dv-f"><div class="dv-l">${l}</div><div class="dv-v"${x||''}>${(v===null||v===undefined||v==='')?'&nbsp;':esc(v)}</div></div>`;
     const name=dn.full_name||(r.campaign_name?('🚐 '+r.campaign_name):'');
     const ser=r.serology_result?(r.serology_result==='Negative'?'سالبة':'موجبة'):'لم يُفحص';
     const pid=storeDonorForPrint({id:r.id,donor_name:dn.full_name||'',donor_number:dn.donor_number||'',draw_date:r.draw_date||'',bottle_number:r.bottle_number||0,bottle_type:r.bottle_type||'',
@@ -102,16 +100,18 @@ async function dvSelect(id){
       mobile:dn.mobile||'',national_id:dn.national_id||'',address:dn.address||'',expiry_date:r.expiry_date||'',blood_type:r.blood_type||'',
       mother_name:dn.mother_name||'',id_type:dn.id_type||'',patient_name:r.patient_name||'',hospital_name:r.hospital_name||''});
     box.innerHTML=
-      f('ID',dn.donor_number)+f('اسم المتبرع',name,'',1)+f('العمر والجنس',sexAge)+f('اسم الأم',dn.mother_name)+
-      f('رقم الموبايل',dn.mobile)+f('عنوان السكن',dn.address,'',1)+f('نوع القنينة',r.bottle_type)+f('نوع التبرع',r.donation_type)+
+      f('ID',dn.donor_number)+f('اسم المتبرع',name)+f('العمر والجنس',sexAge)+f('اسم الأم',dn.mother_name)+
+      f('رقم الموبايل',dn.mobile)+f('عنوان السكن',dn.address)+f('نوع القنينة',r.bottle_type)+f('نوع التبرع',r.donation_type)+
       f('اسم المريض',r.patient_name)+f('تاريخ التبرع',r.donation_date?fd(r.donation_date):'')+
       f('تاريخ النفاد',r.expiry_date?fd(r.expiry_date)+(exp?' ⚠':''):'', exp?' style="color:#BE123C;font-weight:700"':'')+
-      f('رقم القنينة',r.bottle_number,' style="font-weight:800;color:#BE123C;font-size:16px"')+
+      f('رقم القنينة',r.bottle_number,' style="font-weight:800;color:#BE123C;font-size:18px"')+
       f('وقت التبرع',r.donation_time?String(r.donation_time).slice(0,8):'')+
       f('الفصيلة / الفحص',(r.blood_type||'—')+' / '+ser)+f('الحالة',_dvStatusLabel(r.status))+
       `<div class="dv-btns">
         <button onclick="printDonorFromList(${pid})" style="background:#DBEAFE;color:#1D4ED8"><i class="ti ti-barcode"></i> طباعة باركود</button>
         <button onclick="editDonorRow('${r.id}')" style="background:#FFEDD5;color:#C2410C"><i class="ti ti-eye"></i> عرض البيانات</button>
+        ${r.status==='pending_draw'?`<button onclick="withdrawDonation('${r.id}','${sq(dn.full_name)}')" style="background:#F3F4F6;color:#4B5563"><i class="ti ti-door-exit"></i> لم يتم السحب</button>`:''}
+        <button onclick="deleteDonorRow('${r.id}','${sq(dn.full_name)}')" style="background:#FEE2E2;color:#B91C1C"><i class="ti ti-trash"></i> حذف</button>
       </div>`;
     if(window.innerWidth<=820) box.scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){ box.innerHTML='<div class="dv-empty">تعذر تحميل التفاصيل: '+esc(e.message||e)+'</div>'; }
