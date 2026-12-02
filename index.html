@@ -5641,12 +5641,20 @@ function bbAutoBackupInit(){
 // ── Collection forms: a new donation joins the open form of its group (T = Trima, R = Reveos, B = the rest) ──
 function bbFormGroup(bt){ bt=String(bt||'').trim(); return bt==='تريما'?'T':(bt==='ريفيوس'?'R':'B'); }
 async function bbAssignForm(donationId, bottleType){
-  try{
-    const r=await db.rpc('assign_donation_to_form',{p_donation:donationId,p_group:bbFormGroup(bottleType)});
-    if(r.error){ console.log('assign form failed:', r.error.message); return null; }
-    try{ bbofSnapSoon(20000); }catch(x){}
-    return r.data;
-  }catch(e){ console.log('assign form failed:', e); return null; }
+  // الاسم يجب أن يدخل استمارة دائماً: 3 محاولات، وإن فشلت كلها يظهر تنبيه واضح (كان الفشل صامتاً فيبقى الاسم بلا استمارة)
+  let lastErr='';
+  for(let i=0;i<3;i++){
+    try{
+      const r=await db.rpc('assign_donation_to_form',{p_donation:donationId,p_group:bbFormGroup(bottleType)});
+      if(!r.error && r.data){ try{ bbofSnapSoon(20000); }catch(x){} return r.data; }
+      lastErr = r.error ? r.error.message : 'لا نتيجة';
+      if(r.error && /Failed to fetch|network|NetworkError/i.test(lastErr) && !IS_ONLINE) break;
+    }catch(e){ lastErr=e.message||String(e); }
+    await new Promise(z=>setTimeout(z,700*(i+1)));
+  }
+  console.log('assign form failed:', lastErr);
+  try{ toast('⚠️ القنينة سُجّلت لكنها لم تدخل استمارة ('+lastErr+') — ستُلحق تلقائياً عند فتح الاستمارات','error',9000); }catch(x){}
+  return null;
 }
 
 // ── استمارة سحب الدم بدون نت: حالة محلية للاستمارات (localStorage) تُدمج بالعرض والطباعة، وتُرسل للسيرفر بنفس الترتيب عند عودة الاتصال ──

@@ -8,7 +8,11 @@ let _colTab = 'B', _colBusy = false, _colPopupTimer = null;
 
 const _colDate = v => (typeof bbDmy==='function' ? bbDmy(v) : '');   // DD/MM/YYYY
 async function _colRpc(fn,args){ const r=await db.rpc(fn,args||{}); if(r.error) throw r.error; return r.data; }
-async function colForms(groups,limit){ return await _colRpc('forms_recent',{p_groups:groups,p_limit:limit||60}) || []; }
+let _colSweepT=0;
+async function colForms(groups,limit){
+  // شبكة أمان: أي قنينة سُجّلت اليوم وبقيت بلا استمارة تُلحق بها قبل عرض القائمة (مرة كل دقيقة كحد أقصى)
+  if(Date.now()-_colSweepT>60000){ _colSweepT=Date.now(); try{ await db.rpc('assign_orphan_donations'); }catch(e){} }
+  return await _colRpc('forms_recent',{p_groups:groups,p_limit:limit||60}) || []; }
 async function colMembers(ids){
   if(!ids.length) return {};
   const rows = await _colRpc('form_members',{p_forms:ids}) || [], by = {};
