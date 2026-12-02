@@ -1,5 +1,5 @@
 // استمارة سحب الدم (A4) — الاستمارة تُفتح تلقائياً عند حفظ أول متبرع، وتتراكم فيها الأسماء حتى 10 ثم تُغلق وتُفتح غيرها.
-// الاستمارة نفسها هي ما يظهر في وحدات العمل (السحب...) — راجع forms-view.js. بعد الطباعة لا تُضاف لها أسماء.
+// الاستمارة نفسها هي ما يظهر في وحدات العمل (السحب...) — راجع forms-view.js. تبقى مفتوحة للتعبئة حتى تكتمل بعشرة أسماء حتى لو طُبعت ناقصة.
 // ثلاث قوائم منفصلة: T = تريما، R = ريفيوس، B = بقية الأنواع. A = رمز قديم يبقى لاسم الأرشيف فقط.
 const COLLECTION_SIZE = 10;
 const COL_GROUPS = { T:{ name:'تريما' }, R:{ name:'ريفيوس' }, B:{ name:'بقية الأنواع' }, A:{ name:'تريما وريفيوس (قديمة)' } };
@@ -212,7 +212,7 @@ async function colRender(){
       try{ by=await colMembers(forms.map(f=>f.id)); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
       { const o=colOverlay(forms,by,[g]); forms=o.forms.filter(_pred); by=o.by; }
       forms.sort((a,b)=>(+b.form_no||0)-(+a.form_no||0));
-      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتُغلق عند اكتمال ${COLLECTION_SIZE} أسماء أو عند طباعتها. بعد الطباعة لا تُضاف لها أسماء.</div>`;
+      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتبقى تستقبل أسماء حتى تكتمل ${COLLECTION_SIZE} أسماء، حتى لو طُبعت ناقصة (يُعوَّض الاسم المحذوف بالاسم التالي، وتعود الاستمارة لقائمة الطباعة لتُطبع كاملة).</div>`;
       h += forms.length ? forms.map(f=>_colFormBlock(f,by[f.id]||[],'print')).join('') : '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارة مفتوحة — تُفتح عند تسجيل أول متبرع</div>';
       h += `<button class="btn" onclick="colPrintBlank()" style="width:100%;justify-content:center;margin-top:4px">📄 طباعة استمارة فارغة (معاينة)</button>`;
       box.innerHTML = h;
