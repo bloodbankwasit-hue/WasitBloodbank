@@ -18,6 +18,9 @@ function shpEnsureModal(){
   m.className='overlay'; m.id='supplyHospModal';
   m.innerHTML = `<style>
     #supplyHospModal .modal{overflow-x:hidden}
+    #supplyHospModal input,#supplyHospModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
+    #supplyHospModal .shp-info{font-size:22px}
+    #supplyHospModal .shp-row{grid-template-columns:44px 230px minmax(0,1fr) 44px}
     #supplyHospModal .modal-body{overflow-x:hidden;min-width:0}
     #supplyHospModal .shp-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:10px;align-items:start;direction:rtl}
     #supplyHospModal .shp-head>*{min-width:0}
@@ -33,7 +36,7 @@ function shpEnsureModal(){
     #supplyHospModal .shp-hint{border:1.5px dashed #D1D5DB;border-radius:12px;padding:26px 12px;text-align:center;color:#6B7280;font-size:15px}
     @media(max-width:760px){ #supplyHospModal .shp-head{grid-template-columns:1fr 1fr} #supplyHospModal .shp-row{grid-template-columns:28px 100px minmax(0,1fr) 30px;} }
   </style>
-  <div class="modal" style="width:min(980px,97vw);max-height:94vh">
+  <div class="modal" style="width:min(1400px,98vw);max-height:94vh">
     <div class="modal-title"><i class="ti ti-building-hospital"></i> تجهيز مستشفيات</div>
     <div class="modal-body">
       <div class="shp-head">
