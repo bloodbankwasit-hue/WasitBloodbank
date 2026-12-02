@@ -212,7 +212,7 @@ async function colRender(){
       try{ by=await colMembers(forms.map(f=>f.id)); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
       { const o=colOverlay(forms,by,[g]); forms=o.forms.filter(_pred); by=o.by; }
       forms.sort((a,b)=>(+b.form_no||0)-(+a.form_no||0));
-      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتبقى تستقبل أسماء حتى تكتمل ${COLLECTION_SIZE} أسماء، حتى لو طُبعت ناقصة (يُعوَّض الاسم المحذوف بالاسم التالي، وتعود الاستمارة لقائمة الطباعة لتُطبع كاملة).</div>`;
+      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتغطي أرقام عشرة تنتهي بصفر (1 إلى 10). «ريفيوس» و«تريما»: تُقفل عند الصفر أو عند أمر الطباعة ولا يدخلها اسم جديد، وتبدأ استمارة جديدة بعد آخر رقم. «بقية الأنواع»: تبقى تمتلئ حتى لو طُبعت ناقصة. أي قنينة يرجع رقمها تدخل استمارتها حتى لو مقفلة وتعود للطباعة.</div>`;
       h += forms.length ? forms.map(f=>_colFormBlock(f,by[f.id]||[],'print')).join('') : '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارة مفتوحة — تُفتح عند تسجيل أول متبرع</div>';
       h += `<button class="btn" onclick="colPrintBlank()" style="width:100%;justify-content:center;margin-top:4px">📄 طباعة استمارة فارغة (معاينة)</button>`;
       box.innerHTML = h;
@@ -249,7 +249,7 @@ function colSchedulePopup(info, group){
   const tick = ()=>{
     if(G('rcPrintModal') && G('rcPrintModal').classList.contains('on')){ _colPopupTimer = setTimeout(tick,1000); return; }
     _colPopupTimer = setTimeout(()=>{
-      toast('✅ اكتملت 10 أسماء — استمارة #'+info.form_no+' جاهزة للطباعة','success',4000);
+      toast('✅ اكتملت الاستمارة — استمارة #'+info.form_no+' جاهزة للطباعة','success',4000);
       openCollectionModal(group||'B');
     }, 5000);
   };
