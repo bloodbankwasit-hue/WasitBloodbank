@@ -66,6 +66,7 @@ async function donorSearch(field, val){
   ['ac-name','ac-nid','ac-mob'].filter(id=>id!==listId)
     .forEach(id=>{ const e=G(id); if(e) e.classList.remove('show'); });
 
+  if(field==='mob'){ list.classList.remove('show'); return; }   // رقم الهاتف قد يتشاركه إخوة/أصدقاء: لا يُعبّأ ولا يُقترح منه متبرع (التدقيق بالاسم ورقم الهوية)
   const minLen = {name:3, nid:6, mob:7}[field]||3;
   if(!val||val.trim().length<minLen){ list.classList.remove('show'); return; }
 
@@ -153,10 +154,6 @@ function fillDonor(d){
 async function _findExistingDonorFallback(nm, by, nid, mob){
   if(nid){
     const{data}=await db.from('donors').select('id,full_name,donor_number,blood_type').eq('is_deleted',false).eq('national_id',nid).limit(1);
-    if(data&&data.length) return data[0];
-  }
-  if(mob){
-    const{data}=await db.from('donors').select('id,full_name,donor_number,blood_type').eq('is_deleted',false).eq('mobile',mob).limit(1);
     if(data&&data.length) return data[0];
   }
   if(nm && by){
@@ -558,6 +555,7 @@ function resetReception(){
   { const f=G('s-reception'); if(f) delete f.dataset.existingDonorId; const bn=G('rcFilledBanner'); if(bn) bn.classList.remove('show'); }
   rcSetIdType('');
   { const f=G('s-reception'); if(f) f.dataset.hadIdType=''; }
+  try{ bbAddrRemember(G('rc-addr')?.value); }catch(e){}
   ['rc-name','rc-by','rc-age','rc-mom','rc-nid','rc-mob','rc-addr','rc-job','rc-pat','rc-hosp','rc-hosp-other','rc-bp','rc-pulse','rc-temp','rc-weight','rc-hgb'].forEach(id=>{const e=G(id);if(e)e.value='';});
   const _ho=G('rc-hosp-other'); if(_ho) _ho.style.display='none';
   if(G('rc-date')){ const t=new Date().toISOString().split('T')[0]; G('rc-date').value=fd(t); }
@@ -570,3 +568,64 @@ function resetReception(){
   G('rejWarn').classList.remove('show');
   toggleRcPat();
 }
+
+// ================================================================
+// اقتراح العناوين: كلما كتب الموظف حرفين فأكثر في «عنوان السكن» تُقترح عناوين مخزّنة سابقاً (حسب بداية أي كلمة، الأكثر استعمالاً أولاً)
+// ================================================================
+const BB_ADDR={rows:null,ts:0,loading:null};
+const BB_ADDR_IDS=['rc-addr','ed-addr','f-addr'];
+function _addrNorm(s){ return (typeof normalizeAr==='function'?normalizeAr(String(s||'')):String(s||'')).replace(/\s+/g,' ').trim(); }
+async function bbAddrLoad(force){
+  if(!force && BB_ADDR.rows && Date.now()-BB_ADDR.ts<600000) return BB_ADDR.rows;
+  if(BB_ADDR.loading) return BB_ADDR.loading;
+  BB_ADDR.loading=(async()=>{
+    const cnt=new Map();
+    try{
+      for(let from=0; from<20000; from+=1000){
+        const r=await db.from('donors').select('address').eq('is_deleted',false).range(from,from+999);
+        if(r.error||!r.data) break;
+        r.data.forEach(x=>{ const a=String(x.address||'').replace(/\s+/g,' ').trim(); if(a.length<2) return; const k=_addrNorm(a); const o=cnt.get(k); if(o) o.n++; else cnt.set(k,{a,n:1,k}); });
+        if(r.data.length<1000) break;
+      }
+    }catch(e){}
+    BB_ADDR.rows=[...cnt.values()]; BB_ADDR.ts=Date.now(); BB_ADDR.loading=null; return BB_ADDR.rows;
+  })();
+  return BB_ADDR.loading;
+}
+function bbAddrRemember(a){
+  a=String(a||'').replace(/\s+/g,' ').trim(); if(a.length<2||!BB_ADDR.rows) return;
+  const k=_addrNorm(a), o=BB_ADDR.rows.find(r=>r.k===k); if(o) o.n++; else BB_ADDR.rows.push({a,n:1,k});
+}
+(function(){
+  let box=null, cur=null;
+  function hide(){ if(box) box.style.display='none'; }
+  function ensure(){
+    if(box) return box;
+    box=document.createElement('div'); box.id='bb-addr-list';
+    box.style.cssText='position:absolute;z-index:99999;background:#fff;border:1px solid #D1D5DB;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:220px;overflow:auto;display:none;direction:rtl';
+    document.body.appendChild(box); return box;
+  }
+  async function show(el){
+    cur=el; const q=_addrNorm(el.value);
+    if(q.length<2){ hide(); return; }
+    const rows=await bbAddrLoad();
+    if(cur!==el || _addrNorm(el.value)!==q) return;
+    const starts=[], has=[];
+    rows.forEach(r=>{ if(r.k===q) return; if(r.k.startsWith(q)) starts.push(r); else if((' '+r.k).includes(' '+q)) has.push(r); });
+    const by=(a,b)=>b.n-a.n || a.a.length-b.a.length;
+    const list=starts.sort(by).concat(has.sort(by)).slice(0,7);
+    if(!list.length){ hide(); return; }
+    const b=ensure(), rc=el.getBoundingClientRect();
+    b.style.left=(rc.left+window.scrollX)+'px'; b.style.top=(rc.bottom+window.scrollY+2)+'px'; b.style.width=rc.width+'px';
+    b.innerHTML=list.map((r,i)=>'<div class="bb-addr-it" data-i="'+i+'" style="padding:10px 12px;border-bottom:1px solid #F3F4F6;cursor:pointer;font-size:15px">'+esc(r.a)+'</div>').join('');
+    b._list=list; b.style.display='block';
+  }
+  document.addEventListener('input',e=>{ const t=e.target; if(t&&BB_ADDR_IDS.includes(t.id)) show(t); });
+  document.addEventListener('focusin',e=>{ const t=e.target; if(t&&BB_ADDR_IDS.includes(t.id)) bbAddrLoad(); });
+  document.addEventListener('mousedown',e=>{
+    const it=e.target&&e.target.closest&&e.target.closest('.bb-addr-it');
+    if(it&&box&&cur){ e.preventDefault(); const r=box._list[+it.dataset.i]; if(r){ cur.value=r.a; cur.dispatchEvent(new Event('change',{bubbles:true})); } hide(); return; }
+    if(!(e.target&&BB_ADDR_IDS.includes(e.target.id))) hide();
+  });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'||e.key==='Enter') hide(); });
+})();

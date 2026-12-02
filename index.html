@@ -5901,16 +5901,16 @@ function setAccTab(){
 // Returns {blocked:true, message} if the rule blocks a new donation, else null.
 async function checkIntervalBeforeSave(nid, mob){
   nid=(nid||'').trim(); mob=(mob||'').trim();
-  if(nid.length<6 && mob.length<7) return null; // not enough info to identify the donor reliably
+  if(nid.length<6) return null; // not enough info to identify the donor reliably
   let data=null;
   if(IS_ONLINE){
     try{
       let q=db.from('donors').select('id').eq('is_deleted',false).limit(5);
-      q = nid.length>=6 ? q.eq('national_id',nid) : q.eq('mobile',mob);
+      q = q.eq('national_id',nid);
       const r=await q; if(!r.error && !r._cached) data=r.data;
     }catch(e){}
   }
-  if(data==null){ try{ data=window.bbm? await bbm.exactDonor(nid,mob) : null; }catch(e){ data=null; } }
+  if(data==null){ try{ data=window.bbm? await bbm.exactDonor(nid,'') : null; }catch(e){ data=null; } }
   // Only act when the match is unambiguous — a shared mobile number (e.g. family members)
   // could otherwise attribute someone else's recent donation to this person and block them wrongly.
   if(!data||data.length!==1) return null;
