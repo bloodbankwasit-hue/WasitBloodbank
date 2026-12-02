@@ -16,6 +16,8 @@ function shEnsureModal(){
   m.innerHTML = `<style>
     #supplyHandModal input,#supplyHandModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
     #supplyHandModal label{font-size:16px}
+    #supplyHandModal #sh-rows input,#supplyHandModal #sh-rows select{width:100%;max-width:100%;min-width:0}
+    #supplyHandModal #sh-rows button{width:56px;min-width:56px;padding:0;justify-content:center;flex:none}
     #supplyHandModal .shr-info{font-size:22px}
   </style><div class="modal" style="width:min(1400px,98vw);max-height:94vh">
     <div class="modal-title"><i class="ti ti-hand-grab"></i> تجهيز by hand</div>
@@ -72,7 +74,7 @@ function shAddRow(noFocus){
   d.innerHTML=`<div class="fgrp" style="width:220px"><label>رقم القنينة</label><input type="text" inputmode="numeric" id="shn-${id}" placeholder="رقم" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="shLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();shLookup(${id},true)}"></div>
     <div class="fgrp" style="flex:1;min-width:150px"><label>النوع / الفصيلة</label><div id="shi-${id}" class="shr-info" style="padding:9px 4px;font-weight:700;color:#374151">—</div></div>
     <div class="fgrp" style="width:260px"><label>المكوّن</label><select id="shs-${id}" onchange="shPick(${id})" disabled><option value="">—</option></select></div>
-    <div class="fgrp" style="width:300px"><label>نوع التعويض</label><select id="shc-${id}" onchange="shRowComp(${id})"><option value="">— اختر —</option><option value="عوض">عوض</option><option value="بثمن">بثمن</option><option value="مجاني (الإدارة)">مجاني (الإدارة)</option><option value="تجهيز بكتاب">تجهيز بكتاب (قيد فقط — بدون سحب من الرصيد)</option><option value="أخرى">أخرى</option></select><input type="text" id="shco-${id}" placeholder="اكتب نوع التعويض" style="display:none;margin-top:5px;width:100%"></div>
+    <div class="fgrp" style="width:300px"><label>نوع التعويض</label><select id="shc-${id}" onchange="shRowComp(${id})"><option value="">— اختر —</option><option value="عوض">عوض</option><option value="بثمن">بثمن</option><option value="مجاني (الإدارة)">مجاني (الإدارة)</option><option value="تجهيز بكتاب">تجهيز بكتاب (قيد فقط)</option><option value="أخرى">أخرى</option></select><input type="text" id="shco-${id}" placeholder="اكتب نوع التعويض" style="display:none;margin-top:5px;width:100%"></div>
     <button class="btn" title="حذف الصف" onclick="shDelRow(${id})" style="margin-top:26px;color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>
     <div id="shm-${id}" style="flex-basis:100%;font-size:14px;font-weight:600"></div>`;
   G('sh-rows').appendChild(d);

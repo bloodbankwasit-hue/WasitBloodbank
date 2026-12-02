@@ -167,13 +167,14 @@ function osEnsureAct(){
   const m=document.createElement('div'); m.className='overlay'; m.id='openingActModal';
   m.innerHTML=`<style>
     #openingActModal input,#openingActModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
-    #openingActModal .oa-row.hand{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) 56px}
+    #openingActModal .oa-row.hand{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr) 60px}
     #openingActModal .modal{overflow-x:hidden}
     #openingActModal .modal-body{overflow-x:hidden;min-width:0}
     #openingActModal .oa-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 34px;gap:10px;align-items:end;padding:8px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:8px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
     #openingActModal .oa-row>*{min-width:0;width:100%;box-sizing:border-box}
     #openingActModal .oa-row label{display:block;font-size:16px;color:#6B7280;margin-bottom:3px}
-    #openingActModal .oa-row button{margin-bottom:2px}
+    #openingActModal .oa-row button{margin-bottom:2px;width:56px;min-width:56px;padding:0;justify-content:center}
+    #openingActModal .oa-row input,#openingActModal .oa-row select{width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-overflow:ellipsis}
     @media(max-width:900px){#openingActModal .oa-row,#openingActModal .oa-row.hand{grid-template-columns:1fr 1fr}}
   </style>
   <div class="modal" style="width:min(1400px,98vw);max-height:94vh">
@@ -193,7 +194,7 @@ function osEnsureAct(){
 }
 
 const OS_BOOK='تجهيز بكتاب';
-const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?`<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط — بدون سحب من الرصيد)</option>`:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
+const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?`<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط)</option>`:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
 // «تجهيز بكتاب» (by hand): قيد فقط — يُسجَّل بالإحصائيات بدون قناني وبدون سحب من الرصيد الخارجي
 function osCompChg(){
   const v=G('oa-hcomp').value, book=v===OS_BOOK;
@@ -227,7 +228,7 @@ function osAddRow(noFocus){
   d.innerHTML=`<div><label>رقم القنينة</label><input type="text" inputmode="numeric" id="oaq-${id}" class="oa-no" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osRowChg(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();osNextRow(${id})}"></div>
     <div><label>الفصيلة</label><select id="oab-${id}" onchange="osRowChg(${id})"></select></div>
     <div><label>النوع</label><select id="oac-${id}" onchange="osRowComp(${id})">${OS_COMPS.map(c=>`<option value="${c}" ${c===c0?'selected':''}>${OS_LBL[c]||c}</option>`).join('')}</select></div>
-    ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط — بدون سحب من الرصيد)</option><option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
+    ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط)</option><option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
     <button class="btn" title="حذف" onclick="osDelRow(${id})" style="color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>`;
   if(_oaKind==='hand') d.classList.add('hand');
   G('oa-rows').appendChild(d); osRowComp(id);
