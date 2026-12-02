@@ -9,7 +9,7 @@ const TRIMA_FV = {
   filter:m=>!m.parent_donation_id,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
-    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ تالفة أثناء السحب (مرفوض طبياً)'+(note?' — '+note:'')};
+    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};
     if(m.status==='damaged') return {k:'excl',t:'⛔ تالف أثناء السحب'+(note?': '+note:'')};
     if(m.status==='pending_draw' && !m.is_deleted) return {k:'ready',t:''};
     return {k:'done',t:'✓ تم السحب'+(m.draw_date?' — '+fd(m.draw_date):'')};

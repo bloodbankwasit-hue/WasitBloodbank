@@ -27,7 +27,7 @@ const CLS_FV = {
   stateOf(m){
     const done=!!m.blood_type;
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
-    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ تالفة أثناء السحب (مرفوض طبياً)'+(note?' — '+note:'')};
+    if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};
     // قنينة مصابة (فحص موجب) بلا فصيلة: يُسمح بتصنيفها لتسجيل فصيلتها فقط (لا تتغير حالتها ولا تعود للمخزون)
     if(!done && m.status!=='pending_draw' && (m.status==='rejected_positive' || m.serology_result==='Positive' || /infect|positive|sero/i.test(m.exit_reason||''))) return {k:'ready',t:'🦠 مصابة — سجّل فصيلتها فقط'};
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};

@@ -6536,12 +6536,11 @@ if('serviceWorker' in navigator){
       </div>
     </div>
     <div class="modal-foot" style="flex-wrap:wrap">
-      <div id="dm-normal-actions" style="display:flex;gap:7px;width:100%;flex-wrap:wrap">
-        <button class="btn" onclick="G('drawModal').classList.remove('on')"><i class="ti ti-x"></i> إلغاء</button>
-        <button class="btn" style="border-color:#DC2626;color:#DC2626" onclick="toggleDmMedSection(true)"><i class="ti ti-ban"></i> غير مؤهل طبياً</button>
-        <button class="btn" style="border-color:#757575;color:#757575" onclick="withdrawDonation(G('dm-id').value, G('dm-donor-name').textContent)"><i class="ti ti-door-exit"></i> لم يتم السحب</button>
-        <button class="btn" style="border-color:#D97706;color:#D97706" onclick="toggleDmDamaged(true)"><i class="ti ti-alert-triangle"></i> قنينة تالفة</button>
-        <button class="btn btn-p" style="margin-right:auto" onclick="confirmDrawSuccess()"><i class="ti ti-check"></i> تأكيد السحب</button>
+      <div id="dm-normal-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%">
+        <button class="btn btn-p" style="grid-column:1/-1;justify-content:center;min-height:50px;font-size:16px;font-weight:800" onclick="confirmDrawSuccess()"><i class="ti ti-check"></i> تم السحب — تأكيد</button>
+        <button class="btn" style="justify-content:center;min-height:48px;font-size:15px;border:1.5px solid #D97706;color:#D97706;background:#FFFBEB" onclick="toggleDmDamaged(true)"><i class="ti ti-alert-triangle"></i> قنينة تالفة</button>
+        <button class="btn" style="justify-content:center;min-height:48px;font-size:15px;border:1.5px solid #6B7280;color:#4B5563;background:#F9FAFB" onclick="withdrawDonation(G('dm-id').value, G('dm-donor-name').textContent)"><i class="ti ti-door-exit"></i> لم يتم السحب</button>
+        <button class="btn" style="grid-column:1/-1;justify-content:center;min-height:42px;font-size:14px;color:#6B7280" onclick="G('drawModal').classList.remove('on')"><i class="ti ti-x"></i> إلغاء</button>
       </div>
       <div id="dm-dmg-actions" style="display:none;gap:7px;width:100%;flex-wrap:wrap;align-items:center">
         <span style="font-size:12px;font-weight:700;width:100%;color:#D97706">سبب تلف القنينة:</span>
