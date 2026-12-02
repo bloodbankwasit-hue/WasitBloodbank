@@ -3785,6 +3785,10 @@ async function appInit(){
   try{
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}   // يطلب من المتصفح عدم حذف بيانات الجهاز المحلية عند ضيق المساحة
   let {data:{session}} = await db.auth.getSession();
+  if(!session && navigator.onLine){   // فشل مؤقت بتجديد الجلسة؟ نجرّب بالرمز المحفوظ قبل عرض شاشة الدخول
+    const _st=bbStoredSession();
+    if(_st && _st.refresh_token){ try{ const _r=await db.auth.refreshSession({refresh_token:_st.refresh_token}); if(_r&&_r.data&&_r.data.session) session=_r.data.session; }catch(e){} }
+  }
   if(!session){ // لا اتصال والجلسة منتهية: ندخل بالجلسة المحفوظة وبروفايل الحساب المحفوظ (وضع بدون إنترنت)
     const _os=bbStoredSession();
     if(_os && (!navigator.onLine || !IS_ONLINE)){ session=_os; window.BB_OFFLINE_SESSION=_os; diag("Offline session restored","#ffd700"); }
@@ -3797,6 +3801,9 @@ async function appInit(){
     if(_os){ window.BB_OFFLINE_SESSION=_os; SES=_os; try{ await loadProf(); if(UPROF) showApp(); else showLogin(); }catch(x){ showLogin(); } }
     else showLogin();
   }
+  // إبقاء الجلسة حيّة: عند عودة الإنترنت أو فتح النافذة بعد غياب طويل نجدّد الرمز تلقائياً (بدون أي خروج)
+  const _keep=()=>{ try{ if(SES && navigator.onLine && !window.BB_OFFLINE_SESSION) db.auth.getSession().then(r=>{ const x=r&&r.data&&r.data.session; if(x && x.expires_at && x.expires_at*1000-Date.now()<300000) db.auth.refreshSession(); }); }catch(e){} };
+  window.addEventListener('online',_keep); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) _keep(); });
   db.auth.onAuthStateChange(async(ev,s)=>{
     // Handle session events
     if(ev==='SIGNED_IN' || ev==='TOKEN_REFRESHED' || ev==='INITIAL_SESSION'){
@@ -3855,10 +3862,19 @@ async function loadProf(){
   // حتى تظهر كل أقسام الحساب بدون إنترنت (وإلا تظهر لوحة التحكم فقط). السيرفر يبقى المرجع عند توفر الاتصال.
   const _pk='bb_prof_'+SES.user.id;
   let data=null, _netErr=false;
+  let _notReg=false;
   try{
-    const r=await db.from('user_profiles').select('*').eq('id',SES.user.id).single();
+    let r=await db.from('user_profiles').select('*').eq('id',SES.user.id).single();
+    // رمز منتهٍ/خطأ مصادقة عابر: نجدّد الجلسة ونعيد المحاولة مرة واحدة بدل الخروج
+    if(!r.data && r.error && (r.status===401 || r.status===403 || /jwt|expired|token/i.test(r.error.message||''))){
+      try{ await db.auth.refreshSession(); }catch(x){}
+      r=await db.from('user_profiles').select('*').eq('id',SES.user.id).single();
+    }
     data=r.data;
-    if(!data && r.error) _netErr = !navigator.onLine || !r.status || /fetch|network|timeout|failed/i.test(r.error.message||'');
+    if(!data && r.error){
+      _notReg = (r.error.code==='PGRST116' && navigator.onLine);   // الحساب غير مسجّل فعلاً (صفر صفوف) — وحده سبب للخروج
+      _netErr = !_notReg;   // أي خطأ آخر (شبكة/سيرفر/مصادقة عابرة) لا يُخرج المستخدم أبداً
+    }
   }catch(e){ _netErr=true; }
   if(data){ try{ localStorage.setItem(_pk,JSON.stringify(data)); }catch(e){} }
   else if(_netErr){
@@ -3867,6 +3883,7 @@ async function loadProf(){
     else { setTimeout(()=>toast('لا يوجد اتصال ولا نسخة محفوظة لحسابك. سجّل الدخول مرة واحدة والإنترنت متوفر','error',7000),600); return; }
   }
   UPROF=data;
+  if(!data && _netErr) return;   // خطأ مؤقت: نبقي الجلسة ولا نخرج
   if(!data||!data.is_active){
     await db.auth.signOut(); showLogin();
     setTimeout(()=>toast('هذا الحساب معطّل أو غير مسجّل. تواصل مع مدير النظام.','error'),400);
