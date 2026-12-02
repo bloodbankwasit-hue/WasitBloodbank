@@ -2381,7 +2381,7 @@ function bbIdLenError(el){
 async function bbRangeClash(from,to,opt){
   opt=opt||{};
   const m=[];
-  const d=await db.from('blood_donations').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).eq('component_type','دم كامل').limit(4);
+  const d=await db.from('blood_donations').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).eq('component_type','دم كامل').eq('is_deleted',false).limit(4);   // المحذوفة (حذف ناعم) لا تُعدّ مسجّلة
   if(d.data&&d.data.length) m.push('قناني مسجّلة مسبقاً (مثل '+d.data.map(r=>r.bottle_number).join('، ')+')');
   const c=await db.from('campaign_slots').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).limit(4);
   if(c.data&&c.data.length) m.push('أرقام محجوزة لحملة (مثل '+c.data.map(r=>r.bottle_number).join('، ')+')');
