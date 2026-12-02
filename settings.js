@@ -13,6 +13,7 @@ const WIPE_SCOPES = {
   rare:{t:'تبرعات الفصائل النادرة',d:'حذف نهائي لتبرعات الفصائل النادرة (A- B- O- AB- A+ AB+) حسب التاريخ. المتبرعون يبقون.'},
   rejected:{t:'المصابون والمرفوضون',d:'حذف نهائي لسجل المرفوضين/المصابين حسب تاريخ الرفض. انتبه: لا يمكن استرجاعها.'},
   audit:{t:'سجل التتبع',d:'حذف نهائي لسجل العمليات حسب التاريخ.'},
+  bytype:{t:'🔄 تصفير حسب نوع القنينة',d:'حذف نهائي لقناني النوع (الأنواع) المختارة بكل مراحلها مع مكوّناتها، وتفريغ استماراتها، ثم يرجع التسلسل لأول رقم فارغ فيبدأ التسجيل الجديد من أول التسلسل. المتبرعون لا يُمَسّون. لا يخضع للتاريخ.'},
   fresh:{t:'⭐ بداية جديدة (كل القناني + الاستمارات + التجهيز)',d:'حذف نهائي لكل القناني بكل المراحل وكل الاستمارات وسجلات التجهيز الخارجي وكتب التجهيز ومخزن الأرقام المعادة. المتبرعون والفصائل النادرة والمصابون والمرفوضون يبقون. التسلسلات ترجع لأول رقم.'}
 };
 function dangerZone(){
@@ -25,6 +26,7 @@ function dangerZone(){
    +'<div style="font-size:13.5px;color:#6B7280;margin-bottom:12px">حذف نهائي لا رجعة فيه. النسخة الاحتياطية اختيارية (فعّلها من المربع أدناه). اترك التاريخ فارغاً لحذف القسم كاملاً.</div>'
    +'<label style="font-weight:700;font-size:14px">القسم</label><select id="wp-scope" style="width:100%;padding:9px;margin:4px 0 6px" onchange="wipeScopeChange()">'+Object.entries(WIPE_SCOPES).map(([k,v])=>'<option value="'+k+'">'+v.t+'</option>').join('')+'</select>'
    +'<div id="wp-desc" style="font-size:13px;color:#374151;margin-bottom:10px"></div>'
+   +'<div id="wp-types" style="display:none;margin-bottom:10px;padding:10px;border:1px solid #E5E7EB;border-radius:10px"><div style="font-weight:700;font-size:13.5px;margin-bottom:6px">اختر الأنواع</div>'+['أحادي','ثنائي','رباعي','رباعي SAG','مفلتر','ريفيوس','تريما'].map(t=>'<label style="display:inline-flex;align-items:center;gap:5px;margin:0 0 6px 12px;font-size:14px"><input type="checkbox" class="wp-type" value="'+t+'" onchange="wipeClearPrev()" style="width:17px;height:17px"> '+t+'</label>').join('')+'<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13.5px;font-weight:600"><input type="checkbox" id="wp-keep" checked onchange="wipeClearPrev()" style="width:17px;height:17px"> إبقاء المصابين وقناني الفصائل النادرة (لا تُحذف)</label></div>'
    +'<div id="wp-dates" style="display:flex;gap:8px;margin-bottom:10px"><div style="flex:1"><label style="font-size:13px">من تاريخ</label><input type="date" id="wp-from" style="width:100%;padding:8px" onchange="wipeClearPrev()"></div><div style="flex:1"><label style="font-size:13px">إلى تاريخ</label><input type="date" id="wp-to" style="width:100%;padding:8px" onchange="wipeClearPrev()"></div></div>'
    +'<div id="wp-prev" style="padding:10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:10px;font-weight:700;min-height:20px">اضغط «معاينة العدد» أولاً</div>'
    +'<div id="wp-conf" style="display:none;margin-bottom:10px"><label style="font-size:13px">اكتب كلمة <b>حذف</b> للتأكيد</label><input type="text" id="wp-word" style="width:100%;padding:9px;margin-top:4px" autocomplete="off"></div>'
@@ -32,21 +34,22 @@ function dangerZone(){
    +'<div style="display:flex;gap:8px"><button class="btn" onclick="wipePreview()" style="flex:1;justify-content:center">معاينة العدد</button><button class="btn btn-p" id="wp-go" onclick="wipeRun()" style="flex:1;justify-content:center;background:#BE123C" disabled>حذف</button><button class="btn" onclick="document.getElementById(\'wipeModal\').remove()" style="flex:1;justify-content:center">إلغاء</button></div></div>';
   document.body.appendChild(m); wipeScopeChange();
 }
-function wipeScopeChange(){ const k=document.getElementById('wp-scope').value; document.getElementById('wp-desc').textContent=WIPE_SCOPES[k].d; document.getElementById('wp-dates').style.display=(k==='opening'||k==='fresh')?'none':'flex'; wipeClearPrev(); }
+function wipeScopeChange(){ const k=document.getElementById('wp-scope').value; document.getElementById('wp-desc').textContent=WIPE_SCOPES[k].d; document.getElementById('wp-dates').style.display=(k==='opening'||k==='fresh'||k==='bytype')?'none':'flex'; document.getElementById('wp-types').style.display=k==='bytype'?'block':'none'; wipeClearPrev(); }
 function wipeClearPrev(){ document.getElementById('wp-prev').textContent='اضغط «معاينة العدد» أولاً'; document.getElementById('wp-conf').style.display='none'; document.getElementById('wp-go').disabled=true; window._wipeN=null; }
-function _wipeArgs(){ const k=document.getElementById('wp-scope').value; const nd=(k==='opening'||k==='fresh'); return {p_scope:k,p_from:(nd?null:document.getElementById('wp-from').value)||null,p_to:(nd?null:document.getElementById('wp-to').value)||null}; }
+function _wipeCall(extra){ const a=_wipeArgs(); if(a.p_scope==='bytype'){ if(!a.p_types.length) return Promise.resolve({error:new Error('اختر نوعاً واحداً على الأقل')}); return db.rpc('admin_purge_types',{p_types:a.p_types,p_keep:a.p_keep,p_dry:extra.p_dry}); } return db.rpc('admin_purge',Object.assign({},a,extra)); }
+function _wipeArgs(){ const k=document.getElementById('wp-scope').value; if(k==='bytype') return {p_scope:k,p_types:[...document.querySelectorAll('.wp-type:checked')].map(x=>x.value),p_keep:!!document.getElementById('wp-keep')?.checked}; const nd=(k==='opening'||k==='fresh'); return {p_scope:k,p_from:(nd?null:document.getElementById('wp-from').value)||null,p_to:(nd?null:document.getElementById('wp-to').value)||null}; }
 function _wipeSeqHtml(seq){ const ch=(seq||[]).filter(s=>s.from!==s.to); return ch.length?'<div style="font-size:13px;font-weight:600;color:#374151;margin-top:6px">التسلسلات بعد الحذف: '+ch.map(s=>esc(s.type)+' ← '+s.to+' (كان '+s.from+')').join(' — ')+'</div>':''; }
 async function wipePreview(){
   if(!IS_ONLINE){ toast('يحتاج اتصالاً بالإنترنت','warning'); return; }
   load(true);
   try{
-    const r=await db.rpc('admin_purge',Object.assign(_wipeArgs(),{p_dry:true}));
+    const r=await _wipeCall({p_dry:true});
     if(r.error) throw r.error;
     const d=r.data||{}; window._wipeN=d.n||0;
     document.getElementById('wp-prev').innerHTML='سيُحذف نهائياً: <span style="color:#BE123C">'+esc(d.info||String(d.n||0))+'</span>'+_wipeSeqHtml(d.seq);
     document.getElementById('wp-conf').style.display=window._wipeN>0?'block':'none';
     document.getElementById('wp-go').disabled=!(window._wipeN>0);
-  }catch(e){ toast(/Could not find the function|schema cache|does not exist/i.test(e.message||'')?'شغّل ملف admin_purge.sql في Supabase أولاً':'خطأ: '+(e.message||e),'error',7000); }
+  }catch(e){ toast(/Could not find the function|schema cache|does not exist/i.test(e.message||'')?'شغّل ملف admin_purge.sql (وadmin_purge_types.sql) في Supabase أولاً':'خطأ: '+(e.message||e),'error',7000); }
   finally{ load(false); }
 }
 function _wipeResult(ok,title,body){
@@ -67,8 +70,8 @@ async function wipeRun(){
     let r=null, lastErr=null, d=null;
     for(let i=0;i<4&&!d;i++){
       try{
-        if(i>0){ await new Promise(s=>setTimeout(s,2500*i)); const chk=await db.rpc('admin_purge',Object.assign({},a,{p_dry:true})); if(chk.error) throw chk.error; if(!(chk.data&&chk.data.n>0)){ d={n:0,info:'لم يبقَ شيء للحذف (يبدو أن العملية السابقة اكتملت قبل انقطاع الاتصال)',seq:chk.data?.seq||[]}; break; } }
-        r=await db.rpc('admin_purge',Object.assign({},a,{p_dry:false}));
+        if(i>0){ await new Promise(s=>setTimeout(s,2500*i)); const chk=await _wipeCall({p_dry:true}); if(chk.error) throw chk.error; if(!(chk.data&&chk.data.n>0)){ d={n:0,info:'لم يبقَ شيء للحذف (يبدو أن العملية السابقة اكتملت قبل انقطاع الاتصال)',seq:chk.data?.seq||[]}; break; } }
+        r=await _wipeCall({p_dry:false});
         if(r.error) throw r.error;
         d=r.data||{};
       }catch(e){ lastErr=e; if(!/load failed|failed to fetch|network|fetch/i.test(String(e&&e.message||e))) throw e; }
