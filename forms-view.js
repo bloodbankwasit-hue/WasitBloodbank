@@ -2,7 +2,7 @@
 // FORMS VIEW — عرض الاستمارات المشترك لوحدات العمل (السحب، ثم التصنيف والفيروسات والفصل)
 // الاستمارة = مجموعة حتى 10 أسماء (نفس استمارة السحب A4). كل وحدة تعرض الاستمارة وأسماءها بألوان:
 //   أخضر = جاهز لعملي  |  إطار أحمر = غير جاهز بعد  |  رمادي ✓ = أنجزته هذه الوحدة  |  أحمر مظلل = خرج (تالف/مرفوض...) مع السبب
-// عند انتهاء كل أسماء الاستمارة من عمل الوحدة تنتقل لأرشيفها، والتعديل (قلم بجانب الاسم) متاح دائماً حتى بعد زمن طويل.
+// عند انتهاء كل أسماء الاستمارة من عمل الوحدة تنتقل لأرشيفها، وقلم تعديل عمل الوحدة (يسار كل اسم) متاح دائماً حتى بعد زمن طويل.
 // كل وحدة تمرّر إعدادات cfg: { unit, host, groups, chk, onSel, bigBottle, stateOf(m), workDate(m), sub(m), actions(m,st,ctx),
 //                              bulkBar(), legacy() }
 // ================================================================
@@ -109,13 +109,13 @@ const FV = (function(){
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
     const chk = (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
     const name = esc2(m.full_name||'—');
-    // قلم التعديل بجانب اسم المتبرع في كل الأقسام (متاح دائماً)
-    const pen = `<button class="ibtn fv-pen" onclick="event.stopPropagation();openEditDonation('${m.id}',{edit:true})" title="تعديل بيانات المتبرع" style="color:#2563EB;margin-inline-start:6px;vertical-align:middle"><i class="ti ti-pencil"></i></button>`;
     const lines = cfg.bigBottle
-      ? `<div class="fc-name fc-bn">${esc2(m.bottle_number||'—')}</div><div class="fc-sub fc-dn fv-nm">${name} — ${esc2(m.bottle_type||'')}${pen}</div>`
-      : `<div class="fc-name">${name}${pen}</div><div class="fc-sub">${esc2(cfg.sub(m))}</div>`;
+      ? `<div class="fc-name fc-bn" onclick="event.stopPropagation();FV.info('${m.id}')" style="cursor:pointer" title="بيانات المتبرع">${esc2(m.bottle_number||'—')}</div><div class="fc-sub fc-dn fv-nm">${name} — ${esc2(m.bottle_type||'')}</div>`
+      : `<div class="fc-name">${name}</div><div class="fc-sub">${esc2(cfg.sub(m))}</div>`;
     const tag = st.t ? `<div class="fv-st ${k}">${esc2(st.t)}</div>` : '';
-    const act = cfg.actions ? cfg.actions(m,st,ctx) : '';
+    // قلم تعديل «عمل الوحدة» (التصنيف/الفحص/الفصل/السحب) — متاح دائماً حتى بعد زمن طويل، يسار الأزرار
+    const edFn = cfg.edit ? cfg.edit(m,st,ctx) : '';
+    const act = (cfg.actions ? cfg.actions(m,st,ctx) : '') + (edFn ? `<button class="ibtn fv-pen" onclick="event.stopPropagation();${edFn}" title="تعديل ${esc2(cfg.editLabel||'العمل')}" style="color:#B45309"><i class="ti ti-pencil"></i></button>` : '');
     const nc = cfg.nameClick ? ` onclick="${cfg.nameClick(m)}" style="flex:1;min-width:0;cursor:pointer"` : ` style="flex:1;min-width:0"`;
     return `<div class="flow-card fv-m fv-${k}">${chk}<div class="fc-av" onclick="event.stopPropagation();FV.info('${m.id}')" title="بيانات المتبرع" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:''}</div><div${nc}>${lines}${tag}</div><div class="fc-act">${act}</div></div>`;
   }

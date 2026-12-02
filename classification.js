@@ -44,10 +44,11 @@ const CLS_FV = {
       <button class="btn" style="background:#0369A1;color:#fff;border:none" onclick="openBulkClassificationModal()"><i class="ti ti-check"></i> تصنيف جماعي</button>
       <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.cm-chk').forEach(c=>c.checked=false);updateCmBulkBar()">إلغاء التحديد</button>
     </div></div>`,
+  editLabel:'الفصيلة',
+  // تعديل الفصيلة: متاح ما دامت القنينة لم تُجهَّز ولم تُتلف رسمياً (قيد المخزن المؤقت، بالرصيد، مفصولة، أو مصابة)
+  edit(m){ return (m.blood_type && (CLS_EDITABLE.includes(m.status) || (m.status==='damaged' && m.serology_result==='Positive'))) ? `openClassificationModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}','${m.blood_type}')` : ''; },
   actions(m,st,ctx){
     if(st.k==='ready') return `<button class="btn btn-p" onclick="openClassificationModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button>`;
-    // تعديل الفصيلة: متاح ما دامت القنينة لم تُفصل ولم تُجهَّز ولم تُتلف رسمياً (قيد المخزن المؤقت، بالرصيد، أو مصابة)
-    if(st.k==='done' && m.blood_type && (CLS_EDITABLE.includes(m.status) || (m.status==='damaged' && m.serology_result==='Positive'))) return `<button class="btn" onclick="openClassificationModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}','${m.blood_type}')" title="تعديل الفصيلة"><i class="ti ti-edit"></i> تعديل</button>`;
     return '';
   },
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)

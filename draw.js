@@ -25,6 +25,8 @@ const DRAW_FV = {
         <button class="btn" style="background:#BE123C;color:#fff;border:none" onclick="openBulkDrawModal()"><i class="ti ti-check"></i> تأكيد السحب للمحدد</button>
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.dr-chk').forEach(c=>c.checked=false);updateDrawBulkBar()">إلغاء التحديد</button>
       </div></div>`,
+  editLabel:'السحب',
+  edit(m,st){ return st.k==='done' ? `openEditDonation('${m.id}',{edit:true})` : ''; },
   actions(m,st,ctx){
     const eye=`<button class="btn" onclick="openEditDonation('${m.id}'${(st.k==='ready'||ctx.canEdit)?'':',{noEdit:true}'})" title="معاينة البيانات"><i class="ti ti-eye"></i></button>`;
     if(st.k==='ready' && !ctx.archive) return eye+`

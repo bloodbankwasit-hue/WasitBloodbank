@@ -86,10 +86,11 @@ const SEP_FV = {
       <button class="btn" style="background:#7F1D1D;color:#fff;border:none" onclick="sepBulkDamage()"><i class="ti ti-trash"></i> تلف المحدد</button>
       <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.sep-chk').forEach(c=>c.checked=false);updateSepBulkBar()">إلغاء التحديد</button>
     </div></div>`,
+  editLabel:'الفصل',
+  edit(m){ return m.status==='separated' ? `sepEditOpen('${m.id}','${m.bottle_number||''}')` : ''; },
   actions(m,st){
     if(st.ns) return `<button class="btn" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
       <button class="btn" style="font-size:15px;padding:8px 10px" onclick="undoNotSeparated('${m.id}')"><i class="ti ti-arrow-back-up"></i> تراجع</button>`;
-    if(m.status==='separated') return `<button class="ibtn" style="color:#B45309" onclick="sepEditOpen('${m.id}','${m.bottle_number||''}')" title="تعديل الفصل"><i class="ti ti-edit"></i></button>`;
     if(st.k!=='ready') return '';
     return `<button class="btn btn-p" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
       <button class="btn" style="font-size:15px;padding:8px 10px;border-color:#0F766E;color:#0F766E" onclick="markNotSeparated(['${m.id}'])"><i class="ti ti-droplet"></i> لم تُفصل</button>

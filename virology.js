@@ -44,10 +44,11 @@ const VIR_FV = {
     const pb=`<button class="btn" onclick="virPrintCard('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${sq(m.bottle_type||'')}','${m.draw_date||''}','${m.serology_result||''}','${sq(m.serology_type||'')}')" title="طباعة كارت السحب"><i class="ti ti-printer"></i> كارت السحب</button>`;
     return pb+this._act(m,st,ctx);
   },
+  editLabel:'نتيجة الفحص',
+  // تعديل نتيجة الفحص (سليمة أو مصابة) في أي وقت ما لم تُجهَّز القنينة (للمدير أو من لديه صلاحية الفيروسات)
+  edit(m){ return (m.serology_result && m.status!=='dispatched' && _vmCanEdit()) ? `openVirologyEdit('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')` : ''; },
   _act(m,st,ctx){
     if(st.k==='ready') return `<button class="btn btn-p" onclick="openVirologyModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')"><i class="ti ti-microscope"></i> فحص</button>`;
-    // الأرشيف: تعديل نتيجة الفحص (سليمة أو مصابة) في أي وقت، ما لم تُجهَّز القنينة. (للمدير أو من لديه صلاحية الفيروسات)
-    if(ctx.archive && m.serology_result && m.status!=='dispatched' && _vmCanEdit()) return `<button class="btn" onclick="openVirologyEdit('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')" title="تعديل نتيجة الفحص"><i class="ti ti-edit"></i> تعديل</button>`;
     return '';
   },
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)

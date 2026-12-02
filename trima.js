@@ -16,6 +16,8 @@ const TRIMA_FV = {
   },
   workDate:m=>m.draw_date, nameClick:m=>"openEditDonation('"+m.id+"'"+(m.status==='pending_draw'&&!m.is_deleted?'':',{noEdit:true}')+")",
   sub:m=>'قنينة: '+(m.bottle_number||'—')+' | '+(m.donation_type||''),
+  editLabel:'السحب',
+  edit(m,st){ return st.k==='done' ? `openEditDonation('${m.id}',{edit:true})` : ''; },
   actions(m,st){
     if(st.k!=='ready') return `<button class="btn" onclick="openEditDonation('${m.id}',{noEdit:true})" title="معاينة"><i class="ti ti-eye"></i></button>`;
     return `<button class="btn" onclick="openEditDonation('${m.id}')" title="معاينة البيانات"><i class="ti ti-eye"></i></button>
