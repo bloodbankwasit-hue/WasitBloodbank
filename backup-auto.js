@@ -1,7 +1,7 @@
 // ================================================================
 // AUTOMATIC BACKUP — Windows desktop app only (window.nativeBackup, see main.js).
 // Every 3 days per ACCOUNT (stamp in user_profiles.last_backup_at) it silently writes 4 files into the
-// folder chosen on THIS computer: full JSON backup + 3 Excel lists (all donors / rejected / rare groups).
+// folder chosen on THIS computer: full JSON backup + ONE multi-sheet Excel (donors, rejected, rare, draw, separation, virology, classification, temp store, campaigns).
 // Files are never deleted. Notices go to the bell of the account that ran the backup.
 // ================================================================
 const BBA_TABLES = [
@@ -40,19 +40,33 @@ function _bbaZip(files){
 }
 function _bbaX(v){ return String(v==null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function _bbaCol(i){ let s=''; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
-function bbaMakeXlsx(sheetName, headers, rows){
+// ملف Excel واحد بعدة شيتات: sheets = [{name, headers, rows}]
+function bbaMakeXlsxMulti(sheets){
   const cell=(v,c,r,st)=>'<c r="'+_bbaCol(c)+r+'" t="inlineStr"'+(st?' s="1"':'')+'><is><t xml:space="preserve">'+_bbaX(v)+'</t></is></c>';
-  let sd='<row r="1">'+headers.map((h,c)=>cell(h,c,1,true)).join('')+'</row>';
-  rows.forEach((row,i)=>{ sd+='<row r="'+(i+2)+'">'+row.map((v,c)=>cell(v,c,i+2,false)).join('')+'</row>'; });
-  const cols='<cols>'+headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(/العنوان|الاسم|السبب|ملاحظات/.test(h)?30:16)+'" customWidth="1"/>').join('')+'</cols>';
-  const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+cols+'<sheetData>'+sd+'</sheetData></worksheet>';
+  const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const files=[], used=new Set();
+  const sheetXml=sh=>{
+    let sd='<row r="1">'+sh.headers.map((h,c)=>cell(h,c,1,true)).join('')+'</row>';
+    sh.rows.forEach((row,i)=>{ sd+='<row r="'+(i+2)+'">'+row.map((v,c)=>cell(v,c,i+2,false)).join('')+'</row>'; });
+    const cols='<cols>'+sh.headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(/العنوان|الاسم|السبب|ملاحظات|الحملة|الموقع/.test(h)?30:16)+'" customWidth="1"/>').join('')+'</cols>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet '+NS+'><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+cols+'<sheetData>'+sd+'</sheetData></worksheet>';
+  };
+  let wbSheets='', rels='', ovr='';
+  sheets.forEach((sh,i)=>{
+    let nm=String(sh.name).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31); while(used.has(nm)) nm=nm.slice(0,29)+'_'+i; used.add(nm);
+    wbSheets+='<sheet name="'+_bbaX(nm)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';
+    rels+='<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>';
+    ovr+='<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:sheetXml(sh)});
+  });
+  const n=sheets.length;
   return _bbaZip([
-    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+ovr+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
     {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
-    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+_bbaX(sheetName).slice(0,31)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
-    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook '+NS+' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+wbSheets+'</sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels+'<Relationship Id="rId'+(n+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
     {name:'xl/styles.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
-    {name:'xl/worksheets/sheet1.xml',data:sheet}
+    ...files
   ]);
 }
 
@@ -111,29 +125,43 @@ async function _bbaJson(day){
     return await sink.end();
   }catch(e){ await sink.abort(); throw e; }
 }
-async function _bbaXlsx(name, sheet, headers, rows){
-  const sink=await _bbaOpenSink(name+'.xlsx');
-  try{ await sink.write(bbaMakeXlsx(sheet,headers,rows)); return await sink.end(); }
-  catch(e){ await sink.abort(); throw e; }
-}
-async function _bbaDonorsXlsx(day){
-  const rows=await _bbaFetchAll('donors',q=>q.select('*').eq('is_deleted',false));
+async function _bbaWorkbook(day){
+  const lbl=k=>(typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[k])||k||'';
+  const donors=await _bbaFetchAll('donors',q=>q.select('*').eq('is_deleted',false));
   let last={}; try{ const v=await _bbaFetchAll('donors_with_last_donation',q=>q.select('*')); v.forEach(x=>{ if(x.id) last[x.id]=x.last_donation_date; }); }catch(e){}
-  const H=['رقم المتبرع','الاسم','سنة التولد','الجنس','اسم الأم','نوع الهوية','رقم الهوية','الموبايل','العنوان','المهنة','الفصيلة','تاريخ آخر تبرع','تاريخ التسجيل','ملاحظات'];
-  const out=rows.map(r=>[r.donor_number,r.full_name,r.birth_year,r.gender,r.mother_name,r.id_type||(r.national_id?'البطاقة الوطنية':''),r.national_id,r.mobile,r.address,r.occupation,r.blood_type,_bbaDate(last[r.id]),_bbaDate(r.created_at),r.notes]);
-  return {r:await _bbaXlsx('كل المتبرعين '+day,'المتبرعين',H,out),n:out.length};
-}
-async function _bbaRejXlsx(day){
-  const rows=await _bbaFetchAll('rejected_donors',q=>q.select('*').eq('is_deleted',false));
-  const H=['الاسم','العمر','نوع الرفض','سبب الرفض','تاريخ الرفض','ملاحظات'];
-  const out=rows.map(r=>[r.full_name,r.age,r.rejection_type,r.rejection_reason,_bbaDate(r.rejection_date),r.notes]);
-  return {r:await _bbaXlsx('المرفوضين '+day,'المرفوضين',H,out),n:out.length};
-}
-async function _bbaRareXlsx(day){
-  const rows=await _bbaFetchAll('donors_with_last_donation',q=>q.select('*').in('blood_type',BBA_RARE));
-  const H=['رقم المتبرع','الاسم','الفصيلة','سنة التولد','الجنس','اسم الأم','رقم الهوية','الموبايل','العنوان','المهنة','تاريخ آخر تبرع'];
-  const out=rows.map(r=>[r.donor_number,r.full_name,r.blood_type,r.birth_year,r.gender,r.mother_name,r.national_id,r.mobile,r.address,r.occupation,_bbaDate(r.last_donation_date)]);
-  return {r:await _bbaXlsx('الفصائل النادرة '+day,'الفصائل النادرة',H,out),n:out.length};
+  const nm={}; donors.forEach(d=>{ nm[d.id]=d.full_name; });
+  const rej=await _bbaFetchAll('rejected_donors',q=>q.select('*').eq('is_deleted',false));
+  const rare=await _bbaFetchAll('donors_with_last_donation',q=>q.select('*').in('blood_type',BBA_RARE));
+  const bd=await _bbaFetchAll('blood_donations',q=>q.select('*').eq('is_deleted',false));
+  let camps=[], slots=[]; try{ camps=await _bbaFetchAll('campaigns',q=>q.select('*')); slots=await _bbaFetchAll('campaign_slots',q=>q.select('*')); }catch(e){}
+  const D=_bbaDate, N=r=>nm[r.donor_id]||'';
+  const whole=bd.filter(r=>!r.parent_donation_id && (r.component_type||'دم كامل')==='دم كامل');
+  const drawn=whole.filter(r=>r.status!=='pending_draw');
+  const sheets=[
+    {name:'المتبرعين',headers:['رقم المتبرع','الاسم','سنة التولد','الجنس','اسم الأم','نوع الهوية','رقم الهوية','الموبايل','العنوان','المهنة','الفصيلة','تاريخ آخر تبرع','تاريخ التسجيل','ملاحظات'],
+     rows:donors.map(r=>[r.donor_number,r.full_name,r.birth_year,r.gender,r.mother_name,r.id_type||(r.national_id?'البطاقة الوطنية':''),r.national_id,r.mobile,r.address,r.occupation,r.blood_type,D(last[r.id]),D(r.created_at),r.notes])},
+    {name:'المرفوضين',headers:['الاسم','العمر','نوع الرفض','سبب الرفض','تاريخ الرفض','ملاحظات'],
+     rows:rej.map(r=>[r.full_name,r.age,r.rejection_type,r.rejection_reason,D(r.rejection_date),r.notes])},
+    {name:'الفصائل النادرة',headers:['رقم المتبرع','الاسم','الفصيلة','سنة التولد','الجنس','اسم الأم','رقم الهوية','الموبايل','العنوان','المهنة','تاريخ آخر تبرع'],
+     rows:rare.map(r=>[r.donor_number,r.full_name,r.blood_type,r.birth_year,r.gender,r.mother_name,r.national_id,r.mobile,r.address,r.occupation,D(r.last_donation_date)])},
+    {name:'السحب',headers:['رقم القنينة','الاسم','نوع القنينة','نوع التبرع','تاريخ السحب','الحملة','الحالة'],
+     rows:drawn.map(r=>[r.bottle_number,N(r),r.bottle_type,r.donation_type,D(r.draw_date),r.campaign_name,lbl(r.status)])},
+    {name:'الفصل',headers:['رقم القنينة','الاسم','نوع القنينة','المكوّن','الفصيلة','تاريخ السحب','تاريخ النفاد','الحالة'],
+     rows:bd.filter(r=>r.parent_donation_id).map(r=>[r.bottle_number,N(r),r.bottle_type,r.component_type,r.blood_type,D(r.draw_date),D(r.expiry_date),lbl(r.status)])},
+    {name:'الفيروسات',headers:['رقم القنينة','الاسم','نوع القنينة','تاريخ السحب','النتيجة','نوع الإصابة','الحالة'],
+     rows:drawn.map(r=>[r.bottle_number,N(r),r.bottle_type,D(r.draw_date),r.serology_result==='Positive'?'موجب':r.serology_result==='Negative'?'سالب':'لم تُفحص',r.serology_type,lbl(r.status)])},
+    {name:'التصنيف',headers:['رقم القنينة','الاسم','نوع القنينة','الفصيلة','تاريخ السحب'],
+     rows:drawn.map(r=>[r.bottle_number,N(r),r.bottle_type,r.blood_type,D(r.draw_date)])},
+    {name:'المخزن المؤقت',headers:['رقم القنينة','الاسم','نوع القنينة','المكوّن','الفصيلة','تاريخ السحب','تاريخ النفاد'],
+     rows:bd.filter(r=>r.status==='pending_release').map(r=>[r.bottle_number,N(r),r.bottle_type,r.component_type||'دم كامل',r.blood_type,D(r.draw_date),D(r.expiry_date)])}
+  ];
+  const cm={}; camps.forEach(c=>{ cm[c.id]=c; });
+  const bById={}; bd.forEach(r=>{ bById[r.id]=r; });
+  sheets.push({name:'الحملات',headers:['الحملة','تاريخ الحملة','الموقع','رقم القنينة','نوع القنينة','حالة الخانة','حالة القنينة'],
+    rows:slots.map(x=>{ const c=cm[x.campaign_id]||{}, b=bById[x.donation_id]||{}; return [c.name,D(c.campaign_date),c.location,x.bottle_number,x.bottle_type,x.status,lbl(b.status)]; })});
+  const sink=await _bbaOpenSink('كل البيانات '+day+'.xlsx');
+  try{ await sink.write(bbaMakeXlsxMulti(sheets)); const r=await sink.end(); return {r, counts:sheets.map(x=>x.name+' '+x.rows.length).join(' | ')}; }
+  catch(e){ await sink.abort(); throw e; }
 }
 
 // ---------- scheduling ----------
@@ -162,12 +190,8 @@ async function bbaRun(manual){
     toast('💾 بدأ النسخ الاحتياطي في الخلفية — يمكنك مواصلة العمل','info',3500);
     const j=await _bbaJson(day);
     bbNoticeAdd('ok','تم حفظ: النسخة الاحتياطية '+day,j.path,uid);
-    const d=await _bbaDonorsXlsx(day);
-    bbNoticeAdd('ok','تم حفظ: كل المتبرعين '+day+' ('+d.n+' متبرع)',d.r.path,uid);
-    const x=await _bbaRejXlsx(day);
-    bbNoticeAdd('ok','تم حفظ: المرفوضين '+day+' ('+x.n+')',x.r.path,uid);
-    const z=await _bbaRareXlsx(day);
-    bbNoticeAdd('ok','تم حفظ: الفصائل النادرة '+day+' ('+z.n+')',z.r.path,uid);
+    const w=await _bbaWorkbook(day);
+    bbNoticeAdd('ok','تم حفظ: كل البيانات '+day+' (ملف Excel واحد بعدة شيتات)',w.r.path+' — '+w.counts,uid);
     await _bbaStamp(uid);
     return {ok:true};
   }catch(e){
@@ -214,7 +238,7 @@ async function openBackupAutoModal(){
       '<button class="btn btn-primary" onclick="bbaChooseFolder()">'+(on?'تغيير المجلد':'تفعيل واختيار المجلد')+'</button>'+
       (on?'<button class="btn" onclick="bbaManual()">تنزيل نسخة الآن</button><button class="btn" onclick="bbaDisable()">إيقاف على هذه الحاسبة</button>':'')+
     '</div>'+
-    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل يوم (عند تشغيل التطبيق) يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + كل المتبرعين + المرفوضين + الفصائل النادرة (Excel). لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
+    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل يوم (عند تشغيل التطبيق) يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + ملف Excel واحد بشيتات: المتبرعين، المرفوضين، الفصائل النادرة، السحب، الفصل، الفيروسات، التصنيف، المخزن المؤقت، الحملات. لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
 }
 async function bbaChooseFolder(){
   const r=await window.nativeBackup.choose();
