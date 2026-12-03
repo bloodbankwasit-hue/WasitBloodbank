@@ -4911,12 +4911,46 @@ async function campReservedCount(from,to){
   const r=await db.from('campaign_slots').select('bottle_number',{count:'exact',head:true}).gte('bottle_number',from).lte('bottle_number',to);
   return r.count||0;
 }
+// تجديد تلقائي: إذا انتهى تسلسل نوع (غير الحملات) يُنشأ تسلسل جديد بنفس المدى (من/إلى) ويُعلَم المستخدم فقط
+// «قالب التكرار»: أول تسلسل يُضاف بعد هذا التحديث لكل نوع يُعتمد مداه (من/إلى) ويتكرر به التجديد التلقائي
+async function seqTplGet(){ try{ const r=await db.from('app_settings').select('value').eq('key','seq_templates').maybeSingle(); return (r&&r.data&&r.data.value)||{}; }catch(e){ return {}; } }
+async function seqTplSetFirst(type,start,end){
+  try{
+    const t=await seqTplGet(); if(t[type]) return false;
+    t[type]={start:Number(start),end:Number(end)};
+    const{error}=await db.from('app_settings').upsert({key:'seq_templates',value:t,updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'});
+    if(error) return false;
+    toast('📌 اعتُمد مدى «'+type+'» ('+start+' ← '+end+') ليتكرر تلقائياً كلما انتهى','info',8000); return true;
+  }catch(e){ return false; }
+}
+async function seqAutoRenew(type){
+  if(!type||type===SEQ_CAMP||window._seqRenewing) return null;
+  window._seqRenewing=true;
+  try{
+    const q=await db.from('bottle_sequences').select('*').eq('bottle_type',type).eq('is_active',true).order('created_at',{ascending:false}).limit(1);
+    const s=q.data&&q.data[0]; if(!s) return null;
+    if(Number(s.current_number)<=Number(s.end_number)) return {id:s.id,current_number:s.current_number,renewed:false};
+    const T=(await seqTplGet())[type]; if(!T||!T.start||!T.end) return null;   // لا قالب = لا تجديد تلقائي (يُضاف تسلسل يدوياً مرة واحدة)
+    // نُعطّل القديم أولاً بشرط أنه ما زال فعّالاً: إذا جهاز ثانٍ سبقنا يرجع 0 صفوف فلا نكرر التجديد
+    const off=await db.from('bottle_sequences').update({is_active:false}).eq('id',s.id).eq('is_active',true).select('id');
+    if(off.error) return null;
+    if(!off.data||!off.data.length){ const q2=await db.from('bottle_sequences').select('id,current_number').eq('bottle_type',type).eq('is_active',true).order('created_at',{ascending:false}).limit(1); return q2.data&&q2.data[0]?{...q2.data[0],renewed:false}:null; }
+    const ins=await db.from('bottle_sequences').insert({bottle_type:type,start_number:T.start,end_number:T.end,current_number:T.start,is_active:true,notes:'تجديد تلقائي'}).select('id,current_number');
+    if(ins.error||!ins.data||!ins.data[0]){ await db.from('bottle_sequences').update({is_active:true}).eq('id',s.id); return null; }
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'bottle_sequences',record_id:ins.data[0].id,new_values:{bottle_type:type,start_number:T.start,end_number:T.end,auto_renew:true}}); }catch(e){}
+    try{ if(window.bbm&&bbm.resetBN) await bbm.resetBN(type); }catch(e){}
+    toast('🔄 انتهى تسلسل «'+type+'» وسيُعاد ملؤه تلقائياً بنفس المدى من '+T.start+' إلى '+T.end,'info',10000);
+    try{ if(typeof loadSeqGrid==='function'&&G('seqGrid')) loadSeqGrid(); }catch(e){}
+    return {id:ins.data[0].id,current_number:ins.data[0].current_number,renewed:true};
+  }catch(e){ return null; }
+  finally{ window._seqRenewing=false; }
+}
 async function computeSeqAlerts(){
   const[{data:seqs},{data:pool}]=await Promise.all([db.from('bottle_sequences').select('bottle_type,current_number,start_number,end_number,is_active,created_at'),db.from('bottle_number_pool').select('bottle_type')]);
   const poolCnt={}; (pool||[]).forEach(p=>{ poolCnt[p.bottle_type]=(poolCnt[p.bottle_type]||0)+1; });
   const byType={};
   (seqs||[]).forEach(s=>{ (byType[s.bottle_type]=byType[s.bottle_type]||[]).push(s); });
-  const out=[];
+  const out=[], renew=[];
   const campLeft={};
   await Promise.all((seqs||[]).filter(x=>x.bottle_type===SEQ_CAMP && x.is_active).map(async cs=>{ campLeft[cs.created_at]=await campReservedCount(cs.start_number,cs.end_number); }));
   Object.entries(byType).forEach(([type,list])=>{
@@ -4926,8 +4960,9 @@ async function computeSeqAlerts(){
     let left=cur ? Math.max(0, cur.end_number-cur.current_number+1) : 0;
     if(type===SEQ_CAMP && cur){ left=Math.max(0, (cur.end_number-cur.start_number+1) - (campLeft[cur.created_at]||0)); }
     const rem=left+(poolCnt[type]||0);
-    if(rem<=50) out.push({type, remaining:rem, rung:seqRung(rem)});
+    if(rem<=0 && cur && type!==SEQ_CAMP) renew.push({type,rem}); else if(rem<=50) out.push({type, remaining:rem, rung:seqRung(rem)});
   });
+  for(const r of renew){ const x=await seqAutoRenew(r.type); if(!x) out.push({type:r.type, remaining:0, rung:seqRung(0)}); }
   return out.sort((a,b)=>a.remaining-b.remaining);
 }
 async function openPerfBtn(){
@@ -6118,6 +6153,8 @@ async function fetchNextBN(){
   }
   const seq = data[0];
   if(seq.current_number > seq.end_number){
+    const nx=await seqAutoRenew(sqk);
+    if(nx && nx.id){ inp.value=nx.current_number; inp.dataset.seqId=nx.id; return; }
     inp.value=''; showSeqEndModal(sqk,true); return;
   }
   inp.value = seq.current_number;

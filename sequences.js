@@ -74,7 +74,7 @@ async function saveNewSeq(){
     bottle_type:type,start_number:from,end_number:to,current_number:from,
     is_active:true,notes:notes||null
   });
-  if(!error) await seqDropPool(type);
+  if(!error){ await seqDropPool(type); await seqTplSetFirst(seqKey(type),from,to); }
   load(false);
   if(error){toast('خطأ: '+error.message,'error');return;}
   toast('✅ تم إضافة تسلسل '+type,'success');
