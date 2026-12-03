@@ -5257,6 +5257,16 @@ function bottleLiquidColor(componentType){
 // stays readable regardless of how dark or pale the fill color is.
 // صفيحات مدموجة (Bolling): تُعرض باسم Bolling وتحتها أرقام القناني المجمّعة
 const POOL_NAME='Bolling';
+// بحث رقم قنينة كان ضمن صفيحات مدموجة (Bolling): تُرجع قنينة الدمج الجاهزة بالرصيد التي أرقام أعضائها تحتوي هذا الرقم
+async function bbPooledPlatelets(num){
+  try{
+    const{data,error}=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted,pool_numbers')
+      .eq('component_type','صفائح دموية').eq('status','in_stock').eq('is_deleted',false).not('pool_numbers','is',null).ilike('pool_numbers','%'+num+'%');
+    if(error) return [];
+    return (data||[]).filter(r=>String(r.pool_numbers).split(/[^0-9]+/).filter(Boolean).includes(String(num)));
+  }catch(e){ return []; }
+}
 function bbBnLabel(r){ return r&&r.pool_numbers ? POOL_NAME : (r?.bottle_number||'—'); }
 function bloodBagCard(r, onclickJs, noChk){
   const color=bottleExpiryColor(r.draw_date, r.expiry_date);   // halo (glass frame): expiry status

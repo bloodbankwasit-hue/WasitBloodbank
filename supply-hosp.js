@@ -158,7 +158,8 @@ async function shpLookup(id,enter){
       .eq('bottle_number',num).eq('is_deleted',false);
     if(error) return bad('تعذر البحث: '+error.message);
     if(r.looked!==num) return;                                   // the user already typed another number
-    const today=new Date().toISOString().split('T')[0], rows=data||[];
+    const today=new Date().toISOString().split('T')[0], rows=(data||[]).slice();
+    { const pooled=await bbPooledPlatelets(num); pooled.forEach(p=>{ if(!rows.some(x=>x.id===p.id)) rows.push(p); }); }
     if(!rows.length) return bad('⛔ القنينة '+num+' غير موجودة');
     const ready=rows.filter(x=>x.status==='in_stock' && (!x.expiry_date || x.expiry_date>=today));
     if(!ready.length){

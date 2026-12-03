@@ -99,7 +99,8 @@ async function shLookup(id,enter){
     .eq('bottle_number',num).eq('is_deleted',false);
   if(error){ msg.style.color='#B91C1C'; msg.textContent='تعذر البحث: '+error.message; return; }
   const today=new Date().toISOString().split('T')[0];
-  const rows=data||[];
+  let rows=data||[];
+  { const pooled=await bbPooledPlatelets(num); pooled.forEach(p=>{ if(!rows.some(x=>x.id===p.id)) rows.push(p); }); }
   if(!rows.length){ msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+num+' غير موجودة'; shSummary(); return; }
   const ready=rows.filter(x=>x.status==='in_stock' && (!x.expiry_date || x.expiry_date>=today));
   if(!ready.length){
@@ -110,7 +111,7 @@ async function shLookup(id,enter){
   ready.sort((a,b)=>SH_ORDER.indexOf(a.component_type||'دم كامل')-SH_ORDER.indexOf(b.component_type||'دم كامل'));
   r.opts=ready;
   info.textContent=(ready[0].bottle_type||'—')+' — '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—');
-  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}</option>`).join('');
+  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
   sel.disabled=false;
   shRefreshOptions();
   if(ready.length===1){ const free=[...sel.options].find(o=>o.value && !o.disabled); if(free){ sel.value=free.value; shPick(id); } }
