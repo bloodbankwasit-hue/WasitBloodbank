@@ -60,7 +60,7 @@ function openBulkDrawModal(){
   const ids=[...document.querySelectorAll('.dr-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('يرجى تحديد متبرع واحد على الأقل','error'); return; }
   G('bdm-ids').value=ids.join(',');
-  G('bdm-info').textContent=ids.length+' متبرع محدد — سيُسجَّل نجاح السحب للكل بنفس التاريخ (لا يشمل قناني التريما)';
+  G('bdm-info').innerHTML=ids.length+' متبرع محدد — سيُسجَّل نجاح السحب للكل بنفس التاريخ (لا يشمل قناني التريما)'+bbNumsHtml(ids);
   G('bdm-date').value=new Date().toISOString().split('T')[0];
   G('bulkDrawModal').classList.add('on');
 }

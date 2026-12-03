@@ -61,7 +61,7 @@ const VIR_FV = {
     const seen=new Set(), rows=(data||[]).filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
-      <input type="checkbox" class="vm-chk" value="${r.id}" onclick="updateVmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
+      <input type="checkbox" class="vm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateVmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
       <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openVirologyModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-microscope"></i> فحص</button></div></div>`;
@@ -90,7 +90,7 @@ function openBulkVirologyModal(){
   const ids=[...document.querySelectorAll('.vm-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   G('bvm-ids').value=ids.join(',');
-  G('bvm-info').textContent=ids.length+' قنينة محددة';
+  G('bvm-info').innerHTML=ids.length+' قنينة محددة'+bbNumsHtml(ids);
   G('bvm-allneg').checked=true;
   G('bulkVmModal').classList.add('on');
 }
@@ -332,7 +332,7 @@ function _vdWaitHtml(){
     </div>
     ${rows.length?selAllRow('dst-chk','dstUpdateBar')+shown.map(r=>`
       <label class="flow-card fv-m fv-infected" style="cursor:pointer">
-        <input type="checkbox" class="dst-chk" value="${r.id}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
+        <input type="checkbox" class="dst-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
         <div class="fc-av">${BAG}</div>
         <div style="flex:1;min-width:0">
           <div class="fc-name">قنينة ${esc(r.bottle_number)} — ${esc(r.blood_type||'غير مصنّفة')} — ${esc(r.component_type||'دم كامل')}</div>

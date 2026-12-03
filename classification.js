@@ -60,7 +60,7 @@ const CLS_FV = {
     const seen=new Set(), rows=(data||[]).filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
-      <input type="checkbox" class="cm-chk" value="${r.id}" onclick="updateCmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
+      <input type="checkbox" class="cm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateCmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
       <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openClassificationModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button></div></div>`;
@@ -84,7 +84,7 @@ function openBulkClassificationModal(){
   const ids=[...document.querySelectorAll('.cm-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   G('bcm-ids').value=ids.join(',');
-  G('bcm-info').textContent=ids.length+' قنينة محددة';
+  G('bcm-info').innerHTML=ids.length+' قنينة محددة'+bbNumsHtml(ids);
   G('bcm-bt').value='';
   G('bulkCmModal').classList.add('on');
 }

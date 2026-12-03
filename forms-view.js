@@ -128,7 +128,7 @@ const FV = (function(){
   function memberCard(u,m,archive){
     const cfg=u.cfg, st=eff(u,m), k=st.k;
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
-    const chk = (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
+    const chk = (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" data-bn="${esc2(m.bottle_number||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
     const name = esc2(m.full_name||'—');
     const lines = cfg.bigBottle
       ? `<div class="fc-name fc-bn" onclick="event.stopPropagation();FV.info('${m.id}')" style="cursor:pointer" title="بيانات المتبرع">${esc2(m.bottle_number||'—')}</div><div class="fc-sub fc-dn fv-nm">${name} — ${esc2(m.bottle_type||'')}</div>`

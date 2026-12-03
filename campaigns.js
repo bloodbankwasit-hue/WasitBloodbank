@@ -103,7 +103,7 @@ const SEP_FV = {
       .in('status',['pending_lab','pending_release','in_stock']).order('created_at',{ascending:true});
     const rows=data||[]; if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
-      <input type="checkbox" class="sep-chk" value="${r.id}" data-bt="${r.bottle_type}" onclick="updateSepBulkBar()" style="width:18px;height:18px;flex-shrink:0">
+      <input type="checkbox" class="sep-chk" value="${r.id}" data-bn="${r.bottle_number||''}" data-bt="${r.bottle_type}" onclick="updateSepBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
       <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type} | ${r.blood_type||'—'}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openSeparateModalBulk(['${r.id}'],'${r.bottle_type}','${r.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
@@ -268,7 +268,7 @@ async function loadPendingReleaseList(cat){
       : r.serology_result ? '<span style="color:#166534">✅ سليمة</span>'
       : '<span style="color:#B45309">⏳ غير مفحوصة</span>';
     return `<div class="flow-card">
-      ${(infected||!complete)?'<span style="width:18px"></span>':`<input type="checkbox" class="pr-chk" value="${r.id}" onclick="updatePrBulkBar()" style="width:18px;height:18px;flex-shrink:0">`}
+      ${(infected||!complete)?'<span style="width:18px"></span>':`<input type="checkbox" class="pr-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updatePrBulkBar()" style="width:18px;height:18px;flex-shrink:0">`}
       <div class="fc-av">${infected?'⛔':complete?'⏳':'🕓'}</div>
       <div style="flex:1">
         <div class="fc-name fc-bn">${bbBnLabel(r)}</div>

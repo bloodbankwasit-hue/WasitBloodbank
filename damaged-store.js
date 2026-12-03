@@ -86,7 +86,7 @@ function dstRenderWaiting(){
     </div>
     ${rows.length?selAllRow('dst-chk','dstUpdateBar')+shown.map(r=>`
       <label class="flow-card" style="cursor:pointer">
-        <input type="checkbox" class="dst-chk" value="${r.id}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
+        <input type="checkbox" class="dst-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
         <div class="fc-av">${BAG}</div>
         <div style="flex:1;min-width:0">
           <div class="fc-name">قنينة ${esc(r.bottle_number)} — ${esc(r.blood_type||'—')} — ${esc(r.component_type||'دم كامل')}</div>
@@ -108,7 +108,7 @@ function dstUpdateBar(){
 function dstOpenDestroy(){
   const ids=[...document.querySelectorAll('.dst-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('حدد قنينة واحدة على الأقل','error'); return; }
-  G('dsd-count').textContent=ids.length;
+  G('dsd-count').innerHTML=ids.length+bbNumsHtml(ids);
   G('dsd-method').innerHTML=_DST_METHODS.map(m=>`<option>${m}</option>`).join('');
   G('dsd-date').value=_dstYmd(new Date()); G('dsd-officer').value=UPROF?.full_name||''; G('dsd-notes').value='';
   G('dstDestroyModal').classList.add('on');
