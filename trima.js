@@ -5,7 +5,7 @@
 // (drawModal) المشتركة مع draw.js حتى تبقى قواعد الرفض الطبي/الانسحاب/التلف في مكان واحد.
 // ================================================================
 const TRIMA_FV = {
-  unit:'trima', host:'trimaList', groups:['T'], chk:null, onSel:null, bigBottle:false,
+  unit:'trima', host:'trimaList', groups:['T'], chk:null, onSel:null, bigBottle:false, noInfect:true,
   filter:m=>!m.parent_donation_id,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');

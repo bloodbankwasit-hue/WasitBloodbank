@@ -48,6 +48,9 @@ async function applyLabUpdate(id, fieldUpdates){
 
   const payload = {...fieldUpdates};
   if(complete) payload.status = newStatus;
+  // نتيجة موجبة تُعلِّم القنينة مصابة فوراً (حتى قبل التصنيف) فلا تكمل مسارها وتذهب لإتلاف الفيروسات
+  const newPos = ('serology_result' in fieldUpdates) && effSer==='Positive';
+  if(newPos && !complete && !['damaged','dispatched'].includes(cur?.status||'')) payload.status = 'rejected_positive';
 
   // قنينة فُصلت سابقاً (الوحدات مستقلة): تُسجَّل النتيجة عليها دون تغيير حالتها «مفصولة»؛ الحالة الجديدة تذهب لمكوّناتها فقط
   const isSepParent = cur?.status==='separated';
@@ -76,12 +79,12 @@ async function applyLabUpdate(id, fieldUpdates){
     if(isSepParent && 'serology_result' in fieldUpdates && effSer==='Positive'){
       const pp={...payload, status:'rejected_positive'};
       const{error:posErr}=await db.from('blood_donations').update(pp)
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['pending_release','in_stock']).eq('is_deleted',false).neq('id',id);
+        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['pending_lab','pending_release','in_stock']).eq('is_deleted',false).neq('id',id);
       if(posErr) throw new Error('حُفظت النتيجة الموجبة لكن تعذّر تعليم المكوّنات المرتبطة بالإصابة: '+posErr.message);
     }
   }
 
-  if(complete && effSer==='Positive' && cur?.donors?.full_name){
+  if(newPos && cur?.serology_result!=='Positive' && cur?.donors?.full_name){
     const{error:rejErr}=await db.from('rejected_donors').insert({
       full_name:cur.donors.full_name, rejection_reason:'إصابة: '+effSerType,
       rejection_date:new Date().toISOString().split('T')[0], rejection_type:'دائم',

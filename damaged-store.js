@@ -12,7 +12,7 @@ const _DST_METHODS=['حرق','إتلاف طبي'];
 
 function _dstYmd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function _dstParse(s){ const [y,m,d]=String(s).split('-').map(Number); return new Date(y,(m||1)-1,d||1); }
-function _dstCanUse(){ return UPROF?.role==='admin' || hasPermission('damaged_store'); }
+function _dstCanUse(){ return UPROF?.role==='admin' || hasPermission('damaged_store') || (window._dstAfter && typeof _vmCanEdit==='function' && _vmCanEdit()); }
 
 // Pure: period containing the anchor date (week = Saturday → Friday).
 function dstPeriodRange(kind, anchor){
@@ -47,6 +47,7 @@ async function _dstFetchAll(build){
 }
 
 async function loadDamagedStore(){
+  window._dstAfter=null;
   if(!_dstCanUse()){ toast('⛔ ما عندك صلاحية مخزن القناني التالفة','error'); return; }
   dstTab(_dstTab||'wait');
 }
@@ -129,9 +130,9 @@ async function dstConfirmDestroy(){
     }
     await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'destruction_reports',record_id:rep.id,new_values:{report_no:rep.report_no,method,count:ids.length}});
     G('dstDestroyModal').classList.remove('on');
-    if(String(rep.id).startsWith('local-')){ toast('✅ حُفظ محضر الإتلاف محلياً — رقم المحضر الرسمي يُعطى عند عودة الإنترنت','success',9000); await dstLoadWaiting(); if((await bbConfirm('هل تريد طباعة نسخة مؤقتة الآن (بدون رقم رسمي)؟'))) dstPrintReport(rep.id); return; }
+    if(String(rep.id).startsWith('local-')){ toast('✅ حُفظ محضر الإتلاف محلياً — رقم المحضر الرسمي يُعطى عند عودة الإنترنت','success',9000); await (window._dstAfter||dstLoadWaiting)(); if((await bbConfirm('هل تريد طباعة نسخة مؤقتة الآن (بدون رقم رسمي)؟'))) dstPrintReport(rep.id); return; }
     toast('✅ تم إنشاء محضر الإتلاف رقم '+rep.report_no,'success',4500);
-    await dstLoadWaiting();
+    await (window._dstAfter||dstLoadWaiting)();
     if((await bbConfirm('هل تريد طباعة المحضر الآن؟'))) dstPrintReport(rep.id);
   }catch(e){ toast('خطأ: '+e.message,'error'); }
   finally{ load(false); }
@@ -141,8 +142,8 @@ async function dstPrintReport(id){
   load(true);
   try{
     const{data:rep,error}=await db.from('destruction_reports').select('*').eq('id',id).single(); if(error) throw error;
-    const rows=await _dstFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,damage_reason,damaged_date').eq('destruction_report_id',id).order('bottle_number').order('id'));
-    const tr=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.bottle_number)}</td><td>${esc(r.bottle_type||'—')}</td><td>${esc(r.blood_type||'—')}</td><td>${esc(r.component_type||'دم كامل')}</td><td>${esc(r.damage_reason||'—')}</td><td>${fd(r.damaged_date)}</td></tr>`).join('');
+    const rows=await _dstFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,damage_reason,damaged_date,serology_type,serology_date').eq('destruction_report_id',id).order('bottle_number').order('id'));
+    const tr=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.bottle_number)}</td><td>${esc(r.bottle_type||'—')}</td><td>${esc(r.blood_type||'—')}</td><td>${esc(r.component_type||'دم كامل')}</td><td>${esc(r.damage_reason||(r.serology_type?'إصابة: '+r.serology_type:'—'))}</td><td>${fd(r.damaged_date||r.serology_date)}</td></tr>`).join('');
     printHtmlDocument(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>محضر إتلاف رقم ${rep.report_no||'(مؤقت)'}</title>
     <style>body{font-family:'Segoe UI',Arial,sans-serif;direction:rtl;padding:24px;font-size:15px}h1{text-align:center;font-size:22px;margin:0 0 4px}h2{text-align:center;font-size:16px;font-weight:400;color:#555;margin:0 0 18px}
     .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin-bottom:14px}.meta div{border-bottom:1px dotted #aaa;padding:4px 0}

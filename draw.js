@@ -9,7 +9,7 @@ async function reloadDrawView(){
 }
 // قائمة السحب: تعرض الاستمارات (ريفيوس + بقية الأنواع) بدل قائمة أسماء طويلة — راجع forms-view.js
 const DRAW_FV = {
-  unit:'draw', host:'drawList', groups:['R','B'], chk:'dr-chk', onSel:'updateDrawBulkBar', bigBottle:false,
+  unit:'draw', host:'drawList', groups:['R','B'], chk:'dr-chk', onSel:'updateDrawBulkBar', bigBottle:false, noInfect:true,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
     if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};

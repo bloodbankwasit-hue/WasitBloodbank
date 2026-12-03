@@ -33,11 +33,31 @@ const FV = (function(){
 .fv-m.fv-done{border:1px solid #D1D5DB !important;background:#F9FAFB}
 .fv-m.fv-excl{border:2px solid #DC2626 !important;background:#FEE2E2}
 .fv-m.fv-excl .fc-name,.fv-m.fv-excl .fc-sub.fv-nm{text-decoration:line-through}
+.fv-m.fv-infected{border:2px solid #B91C1C !important;background:#FEF2F2}
+.fv-b.inf{background:#B91C1C;color:#fff}
 .fv-st{font-size:13px;font-weight:700;margin-top:3px}
-.fv-st.ready{color:#166534}.fv-st.notready{color:#6B7280}.fv-st.done{color:#4B5563}.fv-st.excl{color:#991B1B}`;
+.fv-st.ready{color:#166534}.fv-st.notready{color:#6B7280}.fv-st.done{color:#4B5563}.fv-st.excl{color:#991B1B}.fv-st.infected{color:#B91C1C}`;
     document.head.appendChild(s);
   })();
 
+  // قنينة مصابة (فحص موجب أو حالتها «مرفوض دائم»): تُعلَّم مصابة في كل الأقسام بدون زر عمل، ويبقى اسمها بالاستمارة
+  const isInf = m => !!m && m.status!=='pending_draw' && m.exit_reason!=='medical_reject' && (m.status==='rejected_positive' || m.serology_result==='Positive');
+  function eff(u,m){
+    const st=u.cfg.stateOf(m);
+    if(!isInf(m)) return st;
+    const why = m.serology_type ? ' ('+m.serology_type+')' : '';
+    if(u.cfg.noInfect) return Object.assign({},st,{t:(st.t?st.t+' — ':'')+'🦠 مصابة'+why});
+    return {k:'infected', t:'🦠 قنينة مصابة'+why+' — تذهب للإتلاف (لا يُعمل عليها)'};
+  }
+  function scrollTopHost(u){
+    try{
+      const h=G(u.cfg.host); if(!h) return;
+      let p=h.parentElement;
+      while(p){ if(p.scrollHeight>p.clientHeight+2 && /auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop=0; p=p.parentElement; }
+      h.scrollIntoView({block:'start'});
+      window.scrollTo&&window.scrollTo(0,0);
+    }catch(e){}
+  }
   async function rpc(fn,args){ const r=await db.rpc(fn,args||{}); if(r.error) throw r.error; return r.data; }
 
   // وحدات المختبر تخفي أصل التريما وتدمج ناتجيه بقنينة واحدة (cfg.filter / cfg.dedup)
@@ -84,8 +104,8 @@ const FV = (function(){
   }
   function counts(u,f){
     const ms=u.by[f.id];
-    if(!ms && f.c) return {ready:f.c.ready||0,notready:f.c.notready||0,done:f.c.done||0,excl:f.c.excl||0,total:f.c.total||0};
-    const c={ready:0,notready:0,done:0,excl:0}; (ms||[]).forEach(m=>{ c[u.cfg.stateOf(m).k]++; });
+    if(!ms && f.c) return {ready:f.c.ready||0,notready:f.c.notready||0,done:f.c.done||0,excl:f.c.excl||0,inf:f.c.inf||0,total:f.c.total||0};
+    const c={ready:0,notready:0,done:0,excl:0,inf:0}; (ms||[]).forEach(m=>{ c[eff(u,m).k]++; });
     c.total=(ms||[]).length; return c;
   }
   const isActive = (u,f)=>{ const c=counts(u,f); return f.status==='open' || c.ready+c.notready>0; };
@@ -98,6 +118,7 @@ const FV = (function(){
     if(c.notready) b.push(`<span class="fv-b r">${c.notready} بانتظار السحب</span>`);
     if(c.done) b.push(`<span class="fv-b d">${c.done} تم العمل</span>`);
     if(c.excl) b.push(`<span class="fv-b x">${c.excl} خرج</span>`);
+    if(c.inf) b.push(`<span class="fv-b inf">🦠 ${c.inf} مصابة</span>`);
     return `<div class="fv-card" onclick="FV.open('${u.cfg.unit}','${f.id}')">
       <div class="fv-no">#${f.form_no}</div>
       <div class="fv-mid"><b>استمارة ${GN[f.form_group]||''}</b><div class="fv-sub">${dfmt(f.last_name_at)} — ${c.total} أسماء</div></div>
@@ -105,7 +126,7 @@ const FV = (function(){
   }
 
   function memberCard(u,m,archive){
-    const cfg=u.cfg, st=cfg.stateOf(m), k=st.k;
+    const cfg=u.cfg, st=eff(u,m), k=st.k;
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
     const chk = (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
     const name = esc2(m.full_name||'—');
@@ -141,7 +162,7 @@ const FV = (function(){
     const list = u.forms.filter(f=> arch ? !isActive(u,f) : isActive(u,f));
     const top = `<div class="fv-top">
       <input class="fv-search" id="fv-q-${u.cfg.unit}" placeholder="🔍 ابحث بالاسم في كل الاستمارات" value="${esc2(u.q||'')}" oninput="FV.search('${u.cfg.unit}',this.value)">
-      <div class="fv-tabs"><button class="btn ${arch?'':'btn-p'}" onclick="FV.tab('${u.cfg.unit}','active')">الاستمارات</button><button class="btn ${arch?'btn-p':''}" onclick="FV.tab('${u.cfg.unit}','archive')">الأرشيف</button></div></div>`;
+      <div class="fv-tabs"><button class="btn ${arch?'':'btn-p'}" onclick="FV.tab('${u.cfg.unit}','active')">الاستمارات</button><button class="btn ${arch?'btn-p':''}" onclick="FV.tab('${u.cfg.unit}','archive')">الأرشيف</button>${u.cfg.extra?`<button class="btn" style="border-color:#B91C1C;color:#B91C1C;font-weight:800" onclick="${u.cfg.extra.fn}">${u.cfg.extra.label}</button>`:''}</div></div>`;
     let body = list.length ? list.map(f=>card(u,f)).join('') : `<div class="empty"><i class="ti ti-check"></i><p>${arch?'لا توجد استمارات في الأرشيف':'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
     let legacy='';
     if(!arch && u.cfg.legacy){
@@ -158,7 +179,7 @@ const FV = (function(){
     if(!f){ u.view='list'; return renderList(u,host); }
     const ms = u.by[f.id]||[];
     const arch = !isActive(u,f) ;
-    const anyReady = ms.some(m=>u.cfg.stateOf(m).k==='ready');
+    const anyReady = ms.some(m=>eff(u,m).k==='ready');
     const head = `<div class="fv-back" onclick="FV.back('${u.cfg.unit}')"><i class="ti ti-arrow-right"></i> رجوع للاستمارات</div>
       <div class="fv-head"><b>استمارة #${f.form_no} — ${GN[f.form_group]||''}</b> — ${dfmt(f.last_name_at)} — ${ms.length} أسماء${f.status==='open'?' (مفتوحة: تُضاف لها أسماء جديدة)':''}${arch?' — <b>الأرشيف</b>':''}</div>`;
     const bar = (!arch && u.cfg.bulkBar) ? u.cfg.bulkBar() : '';
@@ -211,7 +232,7 @@ const FV = (function(){
   }
 
   let _qt=null;
-  return { folders, info,
+  return { folders, info, isInf,
     view(unit){ const u=units[unit]; return u?u.view:null; },
     async show(cfg){
       const prev=units[cfg.unit];
@@ -221,8 +242,8 @@ const FV = (function(){
     async refresh(unit){ if(!units[unit]) return; units[unit].reload=true; await render(unit); },
     async open(unit,id){ const u=units[unit]; if(!u) return; u.formId=id; u.view='detail';
       if(!(u.by[id])){ try{ load(true); await loadMembers(u,id); } finally{ load(false); } }
-      u.reload=false; await render(unit); window.scrollTo&&window.scrollTo(0,0); },
-    async back(unit){ const u=units[unit]; if(!u) return; u.view='list'; u.reload=true; await render(unit); },
+      u.reload=false; await render(unit); scrollTopHost(u); setTimeout(()=>scrollTopHost(u),60); },
+    async back(unit){ const u=units[unit]; if(!u) return; u.view='list'; u.reload=true; await render(unit); scrollTopHost(u); },
     async more(unit){ const u=units[unit]; if(!u) return; u.limit=(u.limit||60)+60; u.view='list'; u.reload=true; await render(unit); },
     async tab(unit,t){ const u=units[unit]; if(!u) return; u.tab=t; u.view='list'; u.reload=false; await render(unit); },
     search(unit,q,immediate){

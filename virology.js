@@ -33,6 +33,7 @@ const VIR_FV = {
     return {k:'ready',t:'🕒 قيد العمل'};
   },
   workDate:m=>m.serology_date,
+  extra:{label:'🦠 إتلاف المصابة', fn:'virDestroyOpen()'},
   sub:m=>m.bottle_type||'',
   bulkBar:()=>`<div id="vmBulkBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px">
     <span id="vmBulkCount">0 محدد</span>
@@ -184,12 +185,13 @@ async function saveVirologyEdit(id,ser,serType,note){
       if(re) throw re;
       rows=(rr||[]).filter(r=>r.serology_result || r.id===id);
       if((rr||[]).some(r=>r.status==='dispatched')) throw new Error('هذه القنينة أو أحد مكوّناتها مجهّزة — لا يمكن تعديل نتيجتها');
+      if(oldSer==='Positive' && (rr||[]).some(r=>r.destruction_report_id && r.status==='rejected_positive')) throw new Error('هذه القنينة المصابة أُتلفت بمحضر رسمي — لا يمكن تعديل نتيجتها');
     }
     const today=new Date().toISOString().split('T')[0];
     const stamp='تعديل نتيجة الفيروسات ('+(oldSer==='Positive'?('إصابة: '+(oldType||'')):'سالبة')+' ← '+(ser==='Positive'?('إصابة: '+serType):'سالبة')+'): '+reason;
     for(const r of rows){
       const upd={serology_result:ser, serology_type:serType, serology_date:labToday(), bottle_note:((ser==='Positive'&&note)?note+' | ':(r.bottle_note?r.bottle_note+' | ':''))+stamp};
-      if(ser==='Positive' && oldSer!=='Positive' && ['pending_release','in_stock'].includes(r.status)) upd.status='rejected_positive';
+      if(ser==='Positive' && oldSer!=='Positive' && ['pending_lab','pending_release','in_stock'].includes(r.status)) upd.status='rejected_positive';
       if(ser==='Negative' && oldSer==='Positive' && restore){
         const back=r.blood_type?'pending_release':'pending_lab';
         if(r.status==='rejected_positive') upd.status=back;
@@ -256,7 +258,7 @@ async function saveVirology(){
     }
     const{complete}=await applyLabUpdate(id, fieldUpdates);
     if(ser==='Positive'){
-      toast('⚠️ نتيجة موجبة — تم نقل المتبرع للمرفوضين دائماً','warning',5000);
+      toast('⚠️ نتيجة موجبة — القنينة مصابة وانتقلت لـ«إتلاف المصابة»، والمتبرع أُضيف للمرفوضين دائماً','warning',6000);
     } else if(complete){
       toast('✅ اكتمل الفحص — القنينة أُضيفت للخزين','success',4000);
     } else {
@@ -267,4 +269,85 @@ async function saveVirology(){
     await FV.refresh('virology');
   }catch(e){ toast('خطأ: '+e.message,'error'); }
   finally{ load(false); }
+}
+
+
+// ================================================================
+// إتلاف المصابة (داخل وحدة الفيروسات): كل قنينة/مكوّن مصاب (فحص موجب) يتوقف مساره هنا بانتظار الإتلاف بمحضر رسمي.
+//   بانتظار الإتلاف = status 'rejected_positive' (أو نتيجة موجبة) بلا destruction_report_id
+//   تم الإتلاف      = نفس القنينة بعد ربطها بمحضر (destruction_reports) — تبقى بالأرشيف ولا تُحذف
+// ================================================================
+let _vdTab='wait', _vdRows=[];
+function _vdPos(){ return 'status.eq.rejected_positive,serology_result.eq.Positive'; }
+async function _vdFetch(build){ let all=[]; for(let p=0;;p+=1000){ const{data,error}=await build().range(p,p+999); if(error) throw error; all=all.concat(data||[]); if((data||[]).length<1000) break; } return all; }
+async function virDestroyOpen(){
+  try{ await loadSectionScript('damaged_store'); }catch(e){}
+  window._dstAfter=virDestroyReload;
+  _vdTab='wait'; await virDestroyReload();
+  try{ G('virologyList').scrollIntoView({block:'start'}); }catch(e){}
+}
+function virDestroyBack(){ window._dstAfter=null; FV.back('virology'); }
+function virDestroyTab(t){ _vdTab=t; virDestroyReload(); }
+function _vdHead(){
+  return `<div class="fv-back" onclick="virDestroyBack()"><i class="ti ti-arrow-right"></i> رجوع لاستمارات الفيروسات</div>
+    <div style="font-weight:800;font-size:18px;color:#B91C1C;margin-bottom:8px">🦠 إتلاف القناني المصابة</div>
+    <div class="fv-tabs" style="margin-bottom:10px"><button class="btn ${_vdTab==='wait'?'btn-p':''}" onclick="virDestroyTab('wait')">بانتظار الإتلاف</button><button class="btn ${_vdTab==='done'?'btn-p':''}" onclick="virDestroyTab('done')">تم الإتلاف (المحاضر)</button></div>`;
+}
+async function virDestroyReload(){
+  const host=G('virologyList'); if(!host) return;
+  host.innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
+  const head=_vdHead();
+  try{
+    if(_vdTab==='wait'){
+      _vdRows=await _vdFetch(()=>db.from('blood_donations')
+        .select('id,bottle_number,bottle_type,blood_type,component_type,serology_type,serology_date,status,campaign_name,donors(full_name)')
+        .or(_vdPos()).in('status',['rejected_positive','pending_lab','pending_release','in_stock']).eq('is_deleted',false).is('destruction_report_id',null).order('bottle_number').order('id'));
+      host.innerHTML=head+_vdWaitHtml();
+      dstUpdateBar && dstUpdateBar();
+    } else {
+      const rows=await _vdFetch(()=>db.from('blood_donations')
+        .select('id,bottle_number,bottle_type,blood_type,component_type,serology_type,destruction_report_id,donors(full_name)')
+        .or(_vdPos()).not('destruction_report_id','is',null).eq('is_deleted',false).order('bottle_number').order('id'));
+      const ids=[...new Set(rows.map(r=>r.destruction_report_id))];
+      let reps=[]; for(let i=0;i<ids.length;i+=100){ const{data,error}=await db.from('destruction_reports').select('*').in('id',ids.slice(i,i+100)); if(error) throw error; reps=reps.concat(data||[]); }
+      reps.sort((a,b)=>(b.report_no||0)-(a.report_no||0));
+      host.innerHTML=head+(reps.length?reps.map(rp=>{
+        const bs=rows.filter(r=>r.destruction_report_id===rp.id);
+        return `<div class="flow-card" style="display:block"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#7F1D1D;font-size:16px">محضر رقم ${esc(rp.report_no||'—')}</b><span class="fv-b d">${fd(rp.report_date)}</span><span class="fv-b d">${esc(rp.method||'')}</span><span class="fv-b x">${bs.length} قنينة مصابة</span><button class="btn" style="margin-right:auto" onclick="dstPrintReport('${rp.id}')"><i class="ti ti-printer"></i> طباعة</button></div>
+          <div style="font-size:13px;color:#6B7280;margin-top:4px">المسؤول: ${esc(rp.officer_name||'—')}</div>
+          <details style="margin-top:4px"><summary style="cursor:pointer;font-size:13px;color:#374151">القناني (${bs.length})</summary><div style="margin-top:4px">${bs.map(r=>`<span style="display:inline-block;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:2px 8px;margin:2px;font-size:13px;font-weight:700">${esc(r.bottle_number)} ${esc(r.blood_type||'')} ${r.component_type&&r.component_type!=='دم كامل'?esc(r.component_type):''}</span>`).join('')}</div></details></div>`;
+      }).join(''):'<div class="empty"><i class="ti ti-flame"></i><p>لا توجد محاضر إتلاف للقناني المصابة بعد</p></div>');
+    }
+  }catch(e){ host.innerHTML=head+'<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+'</p></div>'; }
+}
+function _vdWaitHtml(){
+  const q=(G('vdSrch')?.value||'').trim().toLowerCase();
+  const rows=_vdRows.filter(r=>!q||[r.bottle_number,r.donors?.full_name,r.blood_type,r.component_type,r.serology_type,r.campaign_name].join(' ').toLowerCase().includes(q));
+  const LIM=400, shown=rows.slice(0,LIM);
+  return `<div class="rr" style="padding:10px 12px;background:#FEF2F2;border-radius:10px;margin-bottom:10px"><span style="font-weight:700;color:#7F1D1D">قناني مصابة بانتظار الإتلاف</span><span class="rv" style="font-size:20px;color:#7F1D1D">${fnum(_vdRows.length)}</span></div>
+    <input type="text" id="vdSrch" class="sinp" placeholder="🔍 رقم القنينة، المتبرع، الفصيلة، نوع الإصابة..." style="width:100%;margin-bottom:8px" oninput="virDestroySearch()" value="${esc(G('vdSrch')?.value||'')}">
+    <div id="dstBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between">
+      <span id="dstCount">0 محدد</span>
+      <button class="btn" style="background:#7F1D1D;color:#fff;border:none" onclick="dstOpenDestroy()"><i class="ti ti-flame"></i> إتلاف المحدد بمحضر</button>
+    </div>
+    ${rows.length?selAllRow('dst-chk','dstUpdateBar')+shown.map(r=>`
+      <label class="flow-card fv-m fv-infected" style="cursor:pointer">
+        <input type="checkbox" class="dst-chk" value="${r.id}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
+        <div class="fc-av">${BAG}</div>
+        <div style="flex:1;min-width:0">
+          <div class="fc-name">قنينة ${esc(r.bottle_number)} — ${esc(r.blood_type||'غير مصنّفة')} — ${esc(r.component_type||'دم كامل')}</div>
+          <div class="fc-sub">🦠 ${esc(r.serology_type||'إصابة')} | ${esc(r.donors?.full_name||(r.campaign_name?'🚐 '+r.campaign_name:'—'))} | ${esc(r.bottle_type||'')}</div>
+        </div>
+      </label>`).join('')+(rows.length>LIM?`<div style="text-align:center;color:#757575;padding:8px">عُرض أول ${LIM} من ${fnum(rows.length)} — استخدم البحث</div>`:'')
+    :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد قناني مصابة بانتظار الإتلاف</p></div>'}`;
+}
+let _vdSt=null;
+function virDestroySearch(){
+  clearTimeout(_vdSt);
+  _vdSt=setTimeout(()=>{ const host=G('virologyList'); if(!host||_vdTab!=='wait') return;
+    const el0=G('vdSrch'), keep=el0?el0.value:'', pos=el0?el0.selectionStart:0;
+    host.innerHTML=_vdHead()+_vdWaitHtml();
+    const el=G('vdSrch'); if(el){ el.value=keep; el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} }
+    if(typeof dstUpdateBar==='function') dstUpdateBar();
+  },250);
 }
