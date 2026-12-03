@@ -35,6 +35,9 @@ const FV = (function(){
 .fv-m.fv-excl .fc-name,.fv-m.fv-excl .fc-sub.fv-nm{text-decoration:line-through}
 .fv-m.fv-infected{border:2px solid #B91C1C !important;background:#FEF2F2}
 .fv-b.inf{background:#B91C1C;color:#fff}
+.fv-m .fc-act{display:flex;flex-direction:column;gap:6px;align-items:stretch;justify-content:center}
+.fv-m .fc-act .btn{width:132px;min-height:38px;justify-content:center;text-align:center;white-space:nowrap;font-size:15px;padding:6px 8px;box-sizing:border-box}
+.fv-m .fc-act .ibtn.fv-pen{width:auto;align-self:center}
 .fv-st{font-size:13px;font-weight:700;margin-top:3px}
 .fv-st.ready{color:#166534}.fv-st.notready{color:#6B7280}.fv-st.done{color:#4B5563}.fv-st.excl{color:#991B1B}.fv-st.infected{color:#B91C1C}`;
     document.head.appendChild(s);

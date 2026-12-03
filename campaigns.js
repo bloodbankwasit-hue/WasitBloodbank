@@ -59,7 +59,7 @@ async function sepEditSave(id,num){
 }
 // الفصل الآن يعرض الاستمارات (راجع forms-view.js) بدل شبكة أنواع القناني؛ الإحصائيات تبقى بزرها
 const SEP_FV = {
-  unit:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
+  unit:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, extra:{label:'🟡 مخزن صفيحات الريفيوس المؤقت', fn:'sepPltOpen()'}, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
   // الفصل للدم الكامل فقط (ناتج الفصل لا يدخل هنا)
   // تظهر كل أسماء الاستمارة؛ غير القابلة للفصل (مثل الأحادي) يُكتب أمامها «غير قابلة للفصل»
   filter:m=> (m.component_type||'دم كامل')==='دم كامل' || m.status==='pending_draw' || m.exit_reason==='medical_reject',
@@ -89,12 +89,13 @@ const SEP_FV = {
   editLabel:'الفصل',
   edit(m){ return m.status==='separated' ? `sepEditOpen('${m.id}','${m.bottle_number||''}')` : ''; },
   actions(m,st){
-    if(st.ns) return `<button class="btn" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
-      <button class="btn" style="font-size:15px;padding:8px 10px" onclick="undoNotSeparated('${m.id}')"><i class="ti ti-arrow-back-up"></i> تراجع</button>`;
+    const bSep=`onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"`;
+    if(st.ns) return `<button class="btn btn-p" ${bSep}><i class="ti ti-git-fork"></i> فصل</button>
+      <button class="btn" style="background:#F3F4F6;border-color:#6B7280;color:#374151" onclick="undoNotSeparated('${m.id}')"><i class="ti ti-arrow-back-up"></i> تراجع</button>`;
     if(st.k!=='ready') return '';
-    return `<button class="btn btn-p" style="font-size:15px;padding:8px 10px" onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
-      <button class="btn" style="font-size:15px;padding:8px 10px;border-color:#0F766E;color:#0F766E" onclick="markNotSeparated(['${m.id}'])"><i class="ti ti-droplet"></i> لم تُفصل</button>
-      <button class="btn" style="font-size:15px;padding:8px 10px;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${m.id}'])"><i class="ti ti-trash"></i> تلف</button>`;
+    return `<button class="btn btn-p" ${bSep}><i class="ti ti-git-fork"></i> فصل</button>
+      <button class="btn" style="background:#CCFBF1;border-color:#0F766E;color:#0F766E" onclick="markNotSeparated(['${m.id}'])"><i class="ti ti-droplet"></i> لم تُفصل</button>
+      <button class="btn" style="background:#FEE2E2;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${m.id}'])"><i class="ti ti-trash"></i> تلف</button>`;
   },
   async legacy(){
     const{data}=await db.from('blood_donations')
@@ -965,4 +966,112 @@ function sepStatsExcel(){
   const blob=new Blob(['\uFEFF<html dir="rtl"><head><meta charset="UTF-8"></head><body><table border="1">'+body+'</table></body></html>'],{type:'application/vnd.ms-excel;charset=utf-8'});
   const l=document.createElement('a'); l.href=URL.createObjectURL(blob); l.download='إحصائيات_الفصل_'+S.from+'_'+S.to+'.xls'; l.click();
   toast('✅ تم تصدير التقرير لإكسل','success',3500);
+}
+
+
+// ================================================================
+// مخزن صفيحات الريفيوس المؤقت (داخل الفصل): صفيحات قناني الريفيوس المفصولة تنتظر هنا.
+// تحديد أكثر من واحدة (سليمة، نفس الفصيلة A/B/AB/O) ← دمجها بقنينة واحدة باسم «Bolling» تُكتب أرقام القناني المدموجة تحتها،
+// وتنتقل مباشرة لرصيد الصفيحات الدموية الكلي (in_stock). الأصلية تصير «separated» مربوطة بالجديدة (pooled_into) وتبقى بالأرشيف.
+// صفيحة منفردة يمكن نقلها للرصيد بدون دمج. التي لم يكتمل فحصها تظهر بإطار أحمر ولا تُحدَّد.
+// ================================================================
+let _splRows=[];
+function _splCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('separation')); }
+async function sepPltOpen(){ await sepPltReload(); try{ G('sepBoardList').scrollIntoView({block:'start'}); }catch(e){} }
+function sepPltBack(){ FV.back('sep'); }
+async function sepPltReload(){
+  const host=G('sepBoardList'); if(!host) return;
+  host.innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
+  try{
+    _splRows=await bbFetchAll(()=>db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,expiry_date,serology_result,campaign_name,donors(full_name)')
+      .eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).is('pooled_into',null).eq('is_deleted',false)
+      .order('bottle_number'));
+  }catch(e){ host.innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+(/pool_numbers|pooled_into|column/i.test(e.message||'')?'<br>شغّل SQL الدمج في Supabase':'')+'</p></div>'; return; }
+  sepPltRender();
+}
+function sepPltRender(){
+  const host=G('sepBoardList'); if(!host) return;
+  const abo=x=>String(x||'').replace(/[+-]/g,'')||'—';
+  const ready=_splRows.filter(r=>r.status==='pending_release'), wait=_splRows.filter(r=>r.status!=='pending_release');
+  const by={}; ready.forEach(r=>{ const k=abo(r.blood_type); by[k]=(by[k]||0)+1; });
+  const chips=['A','B','AB','O'].map(k=>`<div style="flex:1;min-width:64px;text-align:center;border:1.5px solid #FDE68A;background:#FFFBEB;border-radius:10px;padding:6px"><div style="font-weight:800;color:#92400E">${k}</div><div style="font-weight:800;font-size:18px">${by[k]||0}</div></div>`).join('');
+  const can=_splCan();
+  const row=r=>{
+    const ok=r.status==='pending_release';
+    return `<div class="flow-card fv-m ${ok?'fv-ready':'fv-notready'}">
+      ${(ok&&can)?`<input type="checkbox" class="spl-chk" value="${r.id}" data-bn="${r.bottle_number||''}" data-abo="${abo(r.blood_type)}" onclick="sepPltBar()" style="width:18px;height:18px;flex-shrink:0">`:'<span style="width:18px;flex-shrink:0"></span>'}
+      <div class="fc-av">🟡</div>
+      <div style="flex:1;min-width:0"><div class="fc-name fc-bn">${esc(r.bottle_number||'—')}</div>
+        <div class="fc-sub fc-dn fv-nm">${esc(r.donors?.full_name||(r.campaign_name?'🚐 '+r.campaign_name:'—'))} — ${esc(r.blood_type||'الفصيلة غير محددة')}</div>
+        <div class="fv-st ${ok?'ready':'notready'}">${ok?'✅ سليمة — جاهزة للدمج':'⏳ بانتظار اكتمال الفحص/التصنيف'}${r.expiry_date?' | نفاد: '+fd(r.expiry_date):''}</div></div></div>`;
+  };
+  host.innerHTML=`<div class="fv-back" onclick="sepPltBack()"><i class="ti ti-arrow-right"></i> رجوع لاستمارات الفصل</div>
+    <div style="font-weight:800;font-size:18px;color:#92400E;margin-bottom:8px">🟡 مخزن صفيحات الريفيوس المؤقت</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chips}</div>
+    <div id="splBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <span id="splCount">0 محدد</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn" style="background:#B45309;color:#fff;border:none" onclick="sepPltPool()"><i class="ti ti-layers-union"></i> دمج بقنينة واحدة (Bolling)</button>
+        <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> نقل للرصيد بدون دمج</button>
+      </div></div>
+    ${_splRows.length?(ready.length&&can?selAllRow('spl-chk','sepPltBar',true):'')+ready.map(row).join('')+(wait.length?'<div style="margin:12px 0 6px;font-weight:700;color:#6B7280">بانتظار الفحص</div>'+wait.map(row).join(''):''):'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات ريفيوس بالمخزن المؤقت</p></div>'}`;
+  sepPltBar();
+}
+function sepPltBar(){
+  syncSelAll('spl-chk');
+  const n=document.querySelectorAll('.spl-chk:checked').length, bar=G('splBar'); if(!bar) return;
+  bar.style.display=n?'flex':'none'; G('splCount').textContent=n+' محدد';
+}
+function _splSel(){
+  const ids=[...document.querySelectorAll('.spl-chk:checked')].map(c=>c.value);
+  return {ids, rows:_splRows.filter(r=>ids.includes(r.id))};
+}
+async function sepPltMove(){
+  if(!_splCan()){ toast('⛔ ما عندك صلاحية','error'); return; }
+  const{ids,rows}=_splSel(); if(!ids.length){ toast('حدد صفيحة واحدة على الأقل','error'); return; }
+  if(rows.some(r=>r.status!=='pending_release')){ toast('بعض المحدد لم يكتمل فحصه','error'); return; }
+  if(!(await bbConfirm('نقل '+ids.length+' صفيحة ('+bbSelNums(ids).join('، ')+') لرصيد الصفيحات الدموية بدون دمج؟'))) return;
+  load(true);
+  try{
+    const{error}=await db.from('blood_donations').update({status:'in_stock'}).in('id',ids).eq('status','pending_release');
+    if(error) throw error;
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'in_stock',platelets_moved:ids.length}});
+    toast('✅ انتقلت '+ids.length+' صفيحة لرصيد الصفيحات الدموية','success',4500);
+    await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
+  }catch(e){ toast('خطأ: '+(e.message||e),'error'); }
+  finally{ load(false); }
+}
+async function sepPltPool(){
+  if(!_splCan()){ toast('⛔ ما عندك صلاحية','error'); return; }
+  const{ids,rows}=_splSel();
+  if(ids.length<2){ toast('اختر صفيحتين على الأقل للدمج','error'); return; }
+  if(rows.length!==ids.length){ toast('تعذّر قراءة المحدد، حدّث الصفحة','error'); return; }
+  if(rows.some(r=>r.status!=='pending_release')){ toast('الدمج للصفيحات السليمة (المكتمل فحصها) فقط','error'); return; }
+  const abo=x=>String(x||'').replace(/[+-]/g,'');
+  if(rows.some(r=>!r.blood_type)){ toast('بعض الصفيحات بلا فصيلة','error'); return; }
+  if(new Set(rows.map(r=>abo(r.blood_type))).size>1){ toast('⛔ لازم تكون كل الصفيحات من نفس الفصيلة (A / B / AB / O)','error',6000); return; }
+  const nums=rows.map(r=>r.bottle_number).sort((a,b)=>a-b);
+  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+' وتنتقل لرصيد الصفيحات الدموية؟ لا يمكن التراجع من التطبيق.'))) return;
+  load(true);
+  let poolId=null;
+  try{
+    const{data:full,error:fe}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,donation_type,draw_date,expiry_date').in('id',ids);
+    if(fe) throw fe;
+    const bts=new Set(full.map(r=>r.blood_type)); const bt = bts.size===1 ? [...bts][0] : abo(full[0].blood_type);
+    const draws=full.map(r=>r.draw_date).filter(Boolean).sort(), exps=full.map(r=>r.expiry_date).filter(Boolean).sort();
+    const first=full.slice().sort((a,b)=>a.bottle_number-b.bottle_number)[0];
+    const row={donor_id:null,bottle_number:first.bottle_number,bottle_type:first.bottle_type,blood_type:bt,donation_type:first.donation_type,component_type:'صفائح دموية',
+      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'in_stock',
+      pool_numbers:nums.join('، '),created_by:SES?.user?.id};
+    const ins=await db.from('blood_donations').insert(row).select('id').single();
+    if(ins.error) throw ins.error;
+    poolId=ins.data.id;
+    const up=await db.from('blood_donations').update({status:'separated',pooled_into:poolId}).in('id',ids);
+    if(up.error){ await db.from('blood_donations').update({is_deleted:true}).eq('id',poolId); throw up.error; }
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date,to:'in_stock'}});
+    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — انتقلت لرصيد الصفيحات الدموية','success',6000);
+    await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
+  }catch(e){ toast('خطأ: '+(e.message||e)+(/pool_numbers|pooled_into|column/i.test(e.message||'')?' — شغّل SQL الدمج في Supabase':''),'error',9000); }
+  finally{ load(false); }
 }
