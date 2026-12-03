@@ -171,6 +171,8 @@ function _prShowLevel(n){
 let _prFull=false;   // true = كل الصفوف محمّلة مسبقاً (الطريقة القديمة عند غياب دالة release_open)
 const _PR_SEL='id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,serology_result,serology_type,bottle_note,pool_numbers,donors(full_name)';
 // الطبقة الثانية: قناني فئة واحدة فقط (نفس شروط الاستعلامات الأربعة القديمة لكن مقيّدة بالفئة وتعمل معاً)
+// صفيحات الريفيوس غير المدموجة تُدار بـ«مخزن صفيحات الريفيوس المؤقت» داخل الفصل — لا تظهر بالمخزن المؤقت العام
+const _prIsRPlt=r=> (r.component_type==='صفائح دموية') && r.bottle_type==='ريفيوس' && !r.pool_numbers;
 async function _prFetchCat(cat){
   const nonSep=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!COMPONENT_RULES[t]);
   const sel=_PR_SEL;
@@ -184,7 +186,7 @@ async function _prFetchCat(cat){
   else jobs.push(bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').eq('not_separated',true).eq('component_type','دم كامل').eq('is_deleted',false)).catch(()=>[]));
   const seen=new Set(), out=[];
   (await Promise.all(jobs)).forEach(a=>(a||[]).forEach(r=>{ if(!seen.has(r.id)){ seen.add(r.id); out.push(r); } }));
-  return out.sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
+  return out.filter(r=>!_prIsRPlt(r)).sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
 }
 async function loadPendingRelease(){
   load(true);
@@ -198,6 +200,8 @@ async function loadPendingRelease(){
       if(r._cached) throw new Error('cached');   // بدون نت: نحسب من النسخة المحلية
       (r.data?.groups||[]).forEach(g=>{ counts[g.c]=(counts[g.c]||0)+(+g.n||0); });
       infectedCount=+r.data?.infected||0; ok=true; _prFull=false; _prAllRows=[];
+      // نخصم صفيحات الريفيوس (تُدار بمخزنها المؤقت داخل الفصل) من عدّاد الصفيحات هنا
+      try{ const{count,error:ce}=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).eq('is_deleted',false); if(!ce && count) counts['صفائح دموية']=Math.max(0,(counts['صفائح دموية']||0)-count); }catch(e){}
     }catch(e){ if(/release_open|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))) window._roMissing=true; }
   }
   if(!ok){
@@ -209,7 +213,7 @@ async function loadPendingRelease(){
       bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').neq('component_type','دم كامل').eq('is_deleted',false)),
       bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').eq('not_separated',true).eq('component_type','دم كامل').eq('is_deleted',false)).catch(()=>[])
     ]);
-    _prAllRows=[...(d1||[]),...(d2||[]),...(d3||[]),...d4].sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
+    _prAllRows=[...(d1||[]),...(d2||[]),...(d3||[]),...d4].filter(r=>!_prIsRPlt(r)).sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
     _prFull=true;
     _prAllRows.forEach(r=>{
       if(r.status==='rejected_positive'){ infectedCount++; return; }
