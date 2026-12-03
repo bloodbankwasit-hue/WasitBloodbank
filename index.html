@@ -5512,11 +5512,12 @@ async function openPltStock(keep){
   if(!m){ m=document.createElement('div'); m.className='overlay'; m.id='pltStockModal'; document.body.appendChild(m); }
   if(!keep) m.innerHTML='<div class="modal" style="width:min(640px,96vw)"><div class="modal-body"><div class="empty"><p>جاري التحميل...</p></div></div></div>';
   m.classList.add('on');
+  try{ await autoMarkExpiredDamaged(); }catch(e){}
   let rows=[]; try{ rows=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,blood_type,draw_date,expiry_date,pool_numbers').eq('status','in_stock').eq('component_type','صفائح دموية').eq('is_deleted',false)); }catch(e){ toast('تعذر تحميل الصفيحات: '+e.message,'error'); }
   rows.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||'')));
   const by={}; rows.forEach(r=>{ const k=bbBt(r.blood_type,'صفائح دموية')||'—'; by[k]=(by[k]||0)+1; });
   const today=new Date(); today.setHours(0,0,0,0);
-  const can=bbCanPlt();
+  const can=false;   // لا تلف يدوي: الصفيحة تنتقل تلقائياً لمخزن القناني التالفة عند انتهاء صلاحيتها
   const dl=r=>{ if(!r.expiry_date) return '—'; const d=Math.floor((new Date(r.expiry_date)-today)/86400000); return d<0?'منتهية':d===0?'اليوم':d+' يوم'; };
   m.innerHTML=`<div class="modal" style="width:min(640px,96vw)"><div class="modal-title"><i class="ti ti-droplet"></i> رصيد الصفيحات الدموية — ${rows.length}</div>
     <div class="modal-body">

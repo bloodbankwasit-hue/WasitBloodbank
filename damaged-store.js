@@ -6,7 +6,7 @@
 //   destroyed = status 'damaged' with destruction_report_id set (the bottle row is kept for history)
 // Needs: table destruction_reports + column blood_donations.destruction_report_id (SQL file).
 // ================================================================
-let _dstTab='wait', _dstRows=[], _dstKind='month', _dstToken=0;
+let _dstComp='', _dstTab='wait', _dstRows=[], _dstKind='month', _dstToken=0;
 const _DST_KINDS={day:'يومي',week:'أسبوعي',month:'شهري',half:'نصف سنوي',year:'سنوي',custom:'مخصص'};
 const _DST_METHODS=['حرق','إتلاف طبي'];
 
@@ -48,6 +48,7 @@ async function _dstFetchAll(build){
 
 async function loadDamagedStore(){
   window._dstAfter=null;
+  try{ if(typeof autoMarkExpiredDamaged==='function') await autoMarkExpiredDamaged(); }catch(e){}
   if(!_dstCanUse()){ toast('⛔ ما عندك صلاحية مخزن القناني التالفة','error'); return; }
   dstTab(_dstTab||'wait');
 }
@@ -72,10 +73,16 @@ function dstRenderWaiting(){
   const box=G('dst-wait');
   const q=(G('dstSrch')?.value||'').trim().toLowerCase(), rs=G('dstReason')?.value||'';
   const reasons=[...new Set(_dstRows.map(r=>r.damage_reason||'—'))];
-  let rows=_dstRows.filter(r=>(!rs||(r.damage_reason||'—')===rs) && (!q||[r.bottle_number,r.donors?.full_name,r.blood_type,r.component_type,r.bottle_note].join(' ').toLowerCase().includes(q)));
+  const compOf=r=>r.component_type||'دم كامل';
+  const compCnt={}; _dstRows.forEach(r=>{ const c=compOf(r); compCnt[c]=(compCnt[c]||0)+1; });
+  const compOrder=['دم كامل','دم مضغوط','دم مفلتر','بلازما','صفائح دموية','بروتين بارد'];
+  const comps=[...compOrder.filter(c=>compCnt[c]),...Object.keys(compCnt).filter(c=>!compOrder.includes(c))];
+  if(_dstComp && !compCnt[_dstComp]) _dstComp='';
+  let rows=_dstRows.filter(r=>(!_dstComp||compOf(r)===_dstComp) && (!rs||(r.damage_reason||'—')===rs) && (!q||[r.bottle_number,r.donors?.full_name,r.blood_type,r.component_type,r.bottle_note].join(' ').toLowerCase().includes(q)));
   const LIM=400, shown=rows.slice(0,LIM);
   box.innerHTML=`
     <div class="rr" style="padding:10px 12px;background:#FEF2F2;border-radius:10px;margin-bottom:10px"><span style="font-weight:700;color:#7F1D1D">بانتظار الإتلاف</span><span class="rv" style="font-size:20px;color:#7F1D1D">${fnum(_dstRows.length)}</span></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button class="btn ${_dstComp?'':'btn-p'}" onclick="dstSetComp('')">الكل (${_dstRows.length})</button>${comps.map(c=>`<button class="btn ${_dstComp===c?'btn-p':''}" onclick="dstSetComp(this.dataset.c)" data-c="${esc(c)}">${esc(c)} (${compCnt[c]})</button>`).join('')}</div>
     <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
       <input type="text" id="dstSrch" class="sinp" placeholder="🔍 رقم القنينة، المتبرع، الفصيلة..." style="flex:1;min-width:160px" oninput="dstRenderWaiting()" value="${esc(G('dstSrch')?.value||'')}">
       <select id="dstReason" class="sinp" style="flex:1;min-width:140px" onchange="dstRenderWaiting()"><option value="">كل الأسباب</option>${reasons.map(x=>`<option value="${esc(x)}" ${x===rs?'selected':''}>${esc(x)}</option>`).join('')}</select>
@@ -98,6 +105,7 @@ function dstRenderWaiting(){
     :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد قناني تالفة بانتظار الإتلاف</p></div>'}`;
   dstUpdateBar();
 }
+function dstSetComp(c){ _dstComp=c||''; dstRenderWaiting(); }
 function dstUpdateBar(){
   syncSelAll('dst-chk');
   const n=document.querySelectorAll('.dst-chk:checked').length, bar=G('dstBar'); if(!bar) return;
