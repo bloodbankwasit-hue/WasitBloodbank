@@ -2474,6 +2474,24 @@ function enableEnterAsTab(containerSelector){
       .observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); };
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
+// ترتيب النوافذ: آخر نافذة تُفتح تظهر دائماً فوق كل ما قبلها (بدل الاعتماد على ترتيبها في الصفحة)
+(function(){
+  let Z=7710;
+  const isVis=o=>o.classList.contains('on')||(o.style.display&&o.style.display!=='none');
+  function upd(o){
+    if(!o||o.nodeType!==1||!o.classList||!o.classList.contains('overlay')) return;
+    if(isVis(o)){
+      if(o._bbz) return;
+      if(!document.querySelector('.overlay.on,.overlay[style*="display: flex"],.overlay[style*="display:flex"],.overlay[style*="display: block"]')||Z>8800) Z=7710;
+      o._bbz=1; o._bbz0=o.style.zIndex; o.style.zIndex=String(++Z);
+    } else if(o._bbz){ o._bbz=0; o.style.zIndex=o._bbz0||''; }
+  }
+  function scan(r){ if(!r||r.nodeType!==1) return; upd(r); r.querySelectorAll&&r.querySelectorAll('.overlay').forEach(upd); }
+  const start=()=>{ scan(document.body);
+    new MutationObserver(ms=>ms.forEach(m=>{ if(m.type==='attributes') upd(m.target); else m.addedNodes.forEach(scan); }))
+      .observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']}); };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
 // A word-final «ة» is always written «ه» (the bank's convention): converted while typing in the donor forms,
 // and also applied when printing so older records print the same way.
 function bbTa(v){ return (typeof v==='string') ? v.replace(/\u0629(?=\s|$)/g,'\u0647') : v; }
