@@ -1479,6 +1479,11 @@ tbody tr:hover td{background:#fafafa}
             <div class="setc-t">مدة الصلاحية (الإكسباير) لكل نوع</div>
             <div class="setc-d">تحديد عدد أيام صلاحية كل نوع قنينة ومكوّن، وتُطبَّق على القناني الجديدة</div>
           </div>
+          <div class="setc" onclick="bbUsageOpen()">
+            <div class="setc-ico"><i class="ti ti-database"></i></div>
+            <div class="setc-t">حجم الذاكرة المستخدمة</div>
+            <div class="setc-d">يعرض حجم قاعدة بيانات Supabase وأكبر الجداول، وحجم مستودع GitHub (للمدير فقط)</div>
+          </div>
           <div class="setc" onclick="openPerfBtn()">
             <div class="setc-ico"><i class="ti ti-gauge"></i></div>
             <div class="setc-t">قياس الأداء</div>
@@ -4964,6 +4969,47 @@ async function computeSeqAlerts(){
   });
   for(const r of renew){ const x=await seqAutoRenew(r.type); if(!x) out.push({type:r.type, remaining:0, rung:seqRung(0)}); }
   return out.sort((a,b)=>a.remaining-b.remaining);
+}
+// حجم الذاكرة: قاعدة البيانات (عبر دالة bb_db_usage في Supabase) + مستودع GitHub (من واجهة GitHub العامة)
+function _bbMB(b){ b=Number(b)||0; return b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(1)+' MB'; }
+async function bbUsageOpen(){
+  if(UPROF?.role!=='admin'){ toast('⛔ للمدير فقط','error'); return; }
+  let ov=G('usageModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='usageModal';
+  ov.innerHTML='<div class="modal" style="width:min(720px,96vw)"><div class="modal-title"><i class="ti ti-database"></i> حجم الذاكرة المستخدمة</div><div class="modal-body" id="usageBody"><div class="empty"><p>جاري الفحص...</p></div></div><div class="modal-foot"><button class="btn btn-p" onclick="G(\'usageModal\').remove()">إغلاق</button></div></div>';
+  document.body.appendChild(ov);
+  const LIM=500*1048576;   // حد الخطة المجانية لقاعدة البيانات (500MB)
+  let h='';
+  try{
+    const r=await db.rpc('bb_db_usage');
+    if(r.error) throw r.error;
+    const d=r.data, used=Number(d.db_bytes), pct=Math.min(100,used/LIM*100);
+    const col=pct>85?'#DC2626':pct>60?'#D97706':'#16A34A';
+    h+=`<div style="font-weight:800;font-size:17px;margin-bottom:6px">🗄️ Supabase — قاعدة البيانات</div>
+      <div style="display:flex;justify-content:space-between;font-weight:800"><span>${_bbMB(used)}</span><span style="color:#6B7280">من 500 MB (الخطة المجانية) — ${pct.toFixed(1)}%</span></div>
+      <div style="height:14px;background:#F1F5F9;border-radius:8px;overflow:hidden;margin:6px 0 12px"><div style="height:100%;width:${pct}%;background:${col}"></div></div>
+      <div style="font-weight:700;color:#6B7280;margin-bottom:6px">أكبر الجداول</div>`
+      +(d.tables||[]).map(t=>`<div style="display:flex;justify-content:space-between;padding:6px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700">${esc(t.name)}</span><span style="color:#6B7280">${Number(t.rows).toLocaleString('en')} صف — <b style="color:#111">${_bbMB(t.bytes)}</b></span></div>`).join('');
+  }catch(e){
+    h+='<div style="color:#B91C1C;font-weight:700;margin-bottom:10px">تعذّر قراءة حجم القاعدة: '+esc(e.message||'')+'<br><small>شغّل SQL دالة bb_db_usage في Supabase مرة واحدة</small></div>';
+  }
+  let repo=''; try{ repo=localStorage.getItem('bb_gh_repo')||''; }catch(e){}
+  h+=`<div style="height:1px;background:#EEF2F6;margin:16px 0"></div><div style="font-weight:800;font-size:17px;margin-bottom:6px">🐙 GitHub — المستودع</div>
+    <div style="display:flex;gap:8px"><input id="usageRepo" placeholder="اسم_الحساب/اسم_المستودع" value="${esc(repo)}" style="flex:1;direction:ltr" onkeydown="if(event.key==='Enter')bbUsageGh()"><button class="btn btn-p" onclick="bbUsageGh()">فحص</button></div>
+    <div id="usageGh" style="margin-top:8px;font-weight:700"></div>`;
+  G('usageBody').innerHTML=h;
+  if(repo) bbUsageGh();
+}
+async function bbUsageGh(){
+  const v=(G('usageRepo').value||'').trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'');
+  const out=G('usageGh'); if(!/^[\w.-]+\/[\w.-]+$/.test(v)){ out.textContent='اكتب الاسم بصيغة: الحساب/المستودع'; return; }
+  try{ localStorage.setItem('bb_gh_repo',v); }catch(e){}
+  out.textContent='جاري الفحص...';
+  try{
+    const r=await fetch('https://api.github.com/repos/'+v); if(!r.ok) throw new Error(r.status===404?'غير موجود أو خاص (الفحص يعمل للمستودعات العامة فقط)':'خطأ '+r.status);
+    const j=await r.json(), b=j.size*1024, LIM=1073741824, pct=Math.min(100,b/LIM*100);
+    out.innerHTML=`<div style="display:flex;justify-content:space-between"><span>${_bbMB(b)}</span><span style="color:#6B7280">من 1 GB (الحد الموصى به) — ${pct.toFixed(1)}%</span></div><div style="height:14px;background:#F1F5F9;border-radius:8px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.max(pct,1)}%;background:#16A34A"></div></div>`;
+  }catch(e){ out.innerHTML='<span style="color:#B91C1C">تعذّر: '+esc(e.message||'')+'</span>'; }
 }
 async function openPerfBtn(){
   if(UPROF?.role!=='admin'){ toast('⛔ للمدير فقط','error'); return; }
