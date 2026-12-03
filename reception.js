@@ -494,8 +494,10 @@ async function saveReception(){
           if(claimed){ /* already consumed on the server */ }
           else if(payload.pool_id){
             // الحذف يجب أن ينجح وإلا يبقى الرقم بالمخزن ويُعرض لمتبرع ثانٍ: نتحقق من الخطأ ونعيد المحاولة مرة
-            let pe=(await db.from('bottle_number_pool').delete().eq('id', payload.pool_id)).error;
-            if(pe) pe=(await db.from('bottle_number_pool').delete().eq('id', payload.pool_id)).error;
+            // نطلب الصفوف المحذوفة: حذف صفر صفوف (صلاحية/RLS) لا يُرجع خطأ لكنه يترك الرقم بالمخزن
+            const _pd=async()=>{ const r=await db.from('bottle_number_pool').delete().eq('id', payload.pool_id).select('id'); if(r.error) return r.error; if(!r._queued && Array.isArray(r.data) && r.data.length===0) return {message:'لم يُحذف الصف'}; return null; };
+            let pe=await _pd();
+            if(pe) pe=await _pd();
             if(pe) toast('⚠️ الرقم '+bnum+' بقي بمخزن الأرقام المعادة — أبلغ المسؤول لتنظيفه','error',8000);
           } else if(payload.seq_id){
             await db.from('bottle_sequences')
