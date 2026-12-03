@@ -85,7 +85,7 @@ function openBulkClassificationModal(){
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   G('bcm-ids').value=ids.join(',');
   G('bcm-info').innerHTML=ids.length+' قنينة محددة'+bbNumsHtml(ids);
-  G('bcm-bt').value='';
+  G('bcm-bt').value=''; bbBtInit('bcm-bt');
   G('bulkCmModal').classList.add('on');
 }
 
@@ -113,7 +113,7 @@ async function openClassificationModal(id,name,bn,drawDate,curBt){
   G('cm-donor-name').textContent=name;
   G('cm-bnum-big').textContent=bn||'—';
   G('cm-draw-date').textContent=drawDate?fd(drawDate):'—';
-  G('cm-bt').value=curBt||'';
+  G('cm-bt').value=curBt||''; bbBtInit('cm-bt');
   G('cmModal').classList.add('on');
 }
 
@@ -232,4 +232,29 @@ async function saveClassification(){
     await FV.refresh('classification');
   }catch(e){ toast('خطأ: '+e.message,'error'); }
   finally{ load(false); }
+}
+
+
+// اختيار الفصيلة بأزرار: صف علوي للموجبة (A+ve ...) وصف سفلي للسالبة، و«ve» صغيرة أسفل يمين الفصيلة.
+// الـ<select> الأصلي يبقى مخفياً ويحمل القيمة، فباقي الكود لا يتغير.
+function bbBtInit(id){
+  const sel=G(id); if(!sel) return;
+  let w=G(id+'-pk');
+  if(!w){
+    sel.style.display='none';
+    w=document.createElement('div'); w.id=id+'-pk';
+    w.style.cssText='display:grid;gap:8px;direction:ltr';
+    const mk=(arr,neg)=>`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${arr.map(t=>`<button type="button" data-v="${t}" onclick="bbBtPick('${id}','${t}')" style="position:relative;min-height:54px;border-radius:12px;font-family:inherit;font-weight:800;font-size:22px;cursor:pointer;border:2px solid ${neg?'#2563EB':'#BE123C'};background:#fff;color:${neg?'#2563EB':'#BE123C'}">${t.replace(/[+-]/,'')}${neg?'−':'+'}<sub style="position:absolute;right:7px;bottom:5px;font-size:11px;font-weight:700;line-height:1">ve</sub></button>`).join('')}</div>`;
+    w.innerHTML=mk(['A+','B+','O+','AB+'],false)+mk(['A-','B-','O-','AB-'],true);
+    sel.parentNode.insertBefore(w,sel.nextSibling);
+  }
+  bbBtSync(id);
+}
+function bbBtPick(id,v){ const s=G(id); if(s) s.value=v; bbBtSync(id); }
+function bbBtSync(id){
+  const v=G(id)?.value||'', w=G(id+'-pk'); if(!w) return;
+  w.querySelectorAll('button').forEach(b=>{
+    const on=b.dataset.v===v, neg=b.dataset.v.endsWith('-'), c=neg?'#2563EB':'#BE123C';
+    b.style.background=on?c:'#fff'; b.style.color=on?'#fff':c;
+  });
 }
