@@ -172,7 +172,7 @@ let _prFull=false;   // true = كل الصفوف محمّلة مسبقاً (ال
 const _PR_SEL='id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,serology_result,serology_type,bottle_note,pool_numbers,donors(full_name)';
 // الطبقة الثانية: قناني فئة واحدة فقط (نفس شروط الاستعلامات الأربعة القديمة لكن مقيّدة بالفئة وتعمل معاً)
 // صفيحات الريفيوس غير المدموجة تُدار بـ«مخزن صفيحات الريفيوس المؤقت» داخل الفصل — لا تظهر بالمخزن المؤقت العام
-const _prIsRPlt=r=> (r.component_type==='صفائح دموية') && r.bottle_type==='ريفيوس' && !r.pool_numbers;
+const _prIsRPlt=r=> r.component_type==='صفائح دموية';   // كل الصفيحات خارج المخزن المؤقت العام
 async function _prFetchCat(cat){
   const nonSep=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!COMPONENT_RULES[t]);
   const sel=_PR_SEL;
@@ -200,7 +200,6 @@ async function loadPendingRelease(){
       if(r._cached) throw new Error('cached');   // بدون نت: نحسب من النسخة المحلية
       (r.data?.groups||[]).forEach(g=>{ counts[g.c]=(counts[g.c]||0)+(+g.n||0); });
       infectedCount=+r.data?.infected||0; ok=true; _prFull=false; _prAllRows=[];
-      // نخصم صفيحات الريفيوس (تُدار بمخزنها المؤقت داخل الفصل) من عدّاد الصفيحات هنا
       try{ const{count,error:ce}=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).eq('is_deleted',false); if(!ce && count) counts['صفائح دموية']=Math.max(0,(counts['صفائح دموية']||0)-count); }catch(e){}
     }catch(e){ if(/release_open|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))) window._roMissing=true; }
   }
@@ -223,7 +222,7 @@ async function loadPendingRelease(){
   }
   load(false);
   const catIcons={'دم كامل':BAG,'دم مضغوط':BAG,'دم مفلتر':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
-  const tiles = PR_CATEGORIES.map(c=>`
+  const tiles = PR_CATEGORIES.filter(c=>c!=='صفائح دموية').map(c=>`
     <div class="comp-stock-card ${counts[c]===0?'empty-bt':''}" onclick="loadPendingReleaseList('${c}')" style="cursor:pointer">
       <div class="comp-stock-icon">${catIcons[c]}</div>
       <div class="comp-stock-name">${c}</div>

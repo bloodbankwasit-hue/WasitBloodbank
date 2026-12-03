@@ -180,7 +180,7 @@ async function saveVirologyEdit(id,ser,serType,note){
     if(oldSer===ser && (oldType||null)===(serType||null)){ toast('لا يوجد تغيير في النتيجة','info'); return; }
     let rows=[main];
     if(main.donor_id && main.bottle_number){
-      const{data:rr,error:re}=await db.from('blood_donations').select('id,status,blood_type,bottle_note,serology_result,destruction_report_id')
+      const{data:rr,error:re}=await db.from('blood_donations').select('id,status,blood_type,bottle_note,serology_result,destruction_report_id,component_type,bottle_type')
         .eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number).eq('is_deleted',false);
       if(re) throw re;
       rows=(rr||[]).filter(r=>r.serology_result || r.id===id);
@@ -193,7 +193,7 @@ async function saveVirologyEdit(id,ser,serType,note){
       const upd={serology_result:ser, serology_type:serType, serology_date:labToday(), bottle_note:((ser==='Positive'&&note)?note+' | ':(r.bottle_note?r.bottle_note+' | ':''))+stamp};
       if(ser==='Positive' && oldSer!=='Positive' && ['pending_lab','pending_release','in_stock'].includes(r.status)) upd.status='rejected_positive';
       if(ser==='Negative' && oldSer==='Positive' && restore){
-        const back=r.blood_type?'pending_release':'pending_lab';
+        const back=r.blood_type?((r.component_type==='صفائح دموية'&&r.bottle_type!=='ريفيوس')?'in_stock':'pending_release'):'pending_lab';
         if(r.status==='rejected_positive') upd.status=back;
         else if(r.status==='damaged' && !r.destruction_report_id){ upd.status=back; upd.damage_reason=null; upd.damaged_date=null; }
       }
