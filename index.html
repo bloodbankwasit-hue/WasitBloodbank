@@ -4993,7 +4993,7 @@ async function bbUsageOpen(){
   }catch(e){
     h+='<div style="color:#B91C1C;font-weight:700;margin-bottom:10px">تعذّر قراءة حجم القاعدة: '+esc(e.message||'')+'<br><small>شغّل SQL دالة bb_db_usage في Supabase مرة واحدة</small></div>';
   }
-  let repo=''; try{ repo=localStorage.getItem('bb_gh_repo')||''; }catch(e){}
+  let repo='bloodbankwasit-hue/WasitBloodbank'; try{ repo=localStorage.getItem('bb_gh_repo')||repo; }catch(e){}   // المستودع مثبّت افتراضياً
   h+=`<div style="height:1px;background:#EEF2F6;margin:16px 0"></div><div style="font-weight:800;font-size:17px;margin-bottom:6px">🐙 GitHub — المستودع</div>
     <div style="display:flex;gap:8px"><input id="usageRepo" placeholder="اسم_الحساب/اسم_المستودع" value="${esc(repo)}" style="flex:1;direction:ltr" onkeydown="if(event.key==='Enter')bbUsageGh()"><button class="btn btn-p" onclick="bbUsageGh()">فحص</button></div>
     <div id="usageGh" style="margin-top:8px;font-weight:700"></div>`;
