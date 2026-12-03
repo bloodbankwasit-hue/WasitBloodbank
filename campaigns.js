@@ -980,7 +980,7 @@ function sepStatsExcel(){
 // ================================================================
 let _splRows=[];
 function _splCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('separation')); }
-async function sepPltOpen(){ await sepPltReload(); try{ G('sepBoardList').scrollIntoView({block:'start'}); }catch(e){} }
+async function sepPltOpen(){ _splAbo=null; await sepPltReload(); try{ G('sepBoardList').scrollIntoView({block:'start'}); }catch(e){} }
 function sepPltBack(){ FV.back('sep'); }
 async function sepPltReload(){
   const host=G('sepBoardList'); if(!host) return;
@@ -993,32 +993,38 @@ async function sepPltReload(){
   }catch(e){ host.innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+(/pool_numbers|pooled_into|column/i.test(e.message||'')?'<br>شغّل SQL الدمج في Supabase':'')+'</p></div>'; return; }
   sepPltRender();
 }
+let _splAbo=null;
+function sepPltAbo(k){ _splAbo=k; sepPltRender(); try{ G('sepBoardList').scrollIntoView({block:'start'}); }catch(e){} }
+function _splCard(r,can){
+  const ok=r.status==='pending_release';
+  let h=bloodBagCard(Object.assign({},r,{component_type:'صفائح دموية'}),`openBottleDetail('${r.id}')`,true);
+  const chk=(ok&&can)?`<input type="checkbox" class="spl-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="event.stopPropagation();sepPltBar()" style="position:absolute;top:6px;right:6px;width:20px;height:20px;z-index:2">`:'';
+  h=h.replace('<div class="bb-card-wrap">','<div class="bb-card-wrap"'+(ok?'':' style="opacity:.55" title="بانتظار اكتمال الفحص/التصنيف"')+'>'+chk);
+  return h;
+}
 function sepPltRender(){
   const host=G('sepBoardList'); if(!host) return;
   const abo=x=>String(x||'').replace(/[+-]/g,'')||'—';
-  const ready=_splRows.filter(r=>r.status==='pending_release'), wait=_splRows.filter(r=>r.status!=='pending_release');
-  const by={}; ready.forEach(r=>{ const k=abo(r.blood_type); by[k]=(by[k]||0)+1; });
-  const chips=['A','B','AB','O'].map(k=>`<div style="flex:1;min-width:64px;text-align:center;border:1.5px solid #FDE68A;background:#FFFBEB;border-radius:10px;padding:6px"><div style="font-weight:800;color:#92400E">${k}</div><div style="font-weight:800;font-size:18px">${by[k]||0}</div></div>`).join('');
   const can=_splCan();
-  const row=r=>{
-    const ok=r.status==='pending_release';
-    return `<div class="flow-card fv-m ${ok?'fv-ready':'fv-notready'}">
-      ${(ok&&can)?`<input type="checkbox" class="spl-chk" value="${r.id}" data-bn="${r.bottle_number||''}" data-abo="${abo(r.blood_type)}" onclick="sepPltBar()" style="width:18px;height:18px;flex-shrink:0">`:'<span style="width:18px;flex-shrink:0"></span>'}
-      <div class="fc-av">🟡</div>
-      <div style="flex:1;min-width:0"><div class="fc-name fc-bn">${esc(r.bottle_number||'—')}</div>
-        <div class="fc-sub fc-dn fv-nm">${esc(r.donors?.full_name||(r.campaign_name?'🚐 '+r.campaign_name:'—'))} — ${esc(r.blood_type||'الفصيلة غير محددة')}</div>
-        <div class="fv-st ${ok?'ready':'notready'}">${ok?'✅ سليمة — جاهزة للدمج':'⏳ بانتظار اكتمال الفحص/التصنيف'}${r.expiry_date?' | نفاد: '+fd(r.expiry_date):''}</div></div></div>`;
-  };
-  host.innerHTML=`<div class="fv-back" onclick="sepPltBack()"><i class="ti ti-arrow-right"></i> رجوع لاستمارات الفصل</div>
-    <div style="font-weight:800;font-size:18px;color:#92400E;margin-bottom:8px">🟡 مخزن صفيحات الريفيوس المؤقت</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chips}</div>
-    <div id="splBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  const head=`<div class="fv-back" onclick="${_splAbo?'sepPltAbo(null)':'sepPltBack()'}"><i class="ti ti-arrow-right"></i> ${_splAbo?'رجوع للفصائل':'رجوع لاستمارات الفصل'}</div>
+    <div style="font-weight:800;font-size:18px;color:#92400E;margin-bottom:10px">🟡 مخزن صفيحات الريفيوس المؤقت${_splAbo?' — فصيلة '+_splAbo:''}</div>`;
+  if(!_splAbo){   // الطبقة الأولى: الفصائل
+    const keys=['A','B','AB','O']; if(_splRows.some(r=>!keys.includes(abo(r.blood_type)))) keys.push('—');
+    host.innerHTML=head+(_splRows.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px">${keys.map(k=>{
+      const all=_splRows.filter(r=>abo(r.blood_type)===k), rd=all.filter(r=>r.status==='pending_release').length;
+      return `<div onclick="sepPltAbo('${k}')" style="cursor:pointer;text-align:center;border:2px solid #FDE68A;background:linear-gradient(180deg,#FFFBEB,#fff);border-radius:18px;padding:22px 10px;box-shadow:0 4px 14px rgba(180,83,9,.10);transition:transform .15s"><div style="font-weight:900;font-size:34px;color:#92400E">${k}</div><div style="font-weight:800;font-size:26px;margin-top:4px">${all.length}</div><div style="font-size:13.5px;color:#6B7280;font-weight:700;margin-top:2px">${rd} جاهزة${all.length-rd?' · '+(all.length-rd)+' بانتظار الفحص':''}</div></div>`;}).join('')}</div>`
+      :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات ريفيوس بالمخزن المؤقت</p></div>');
+    return;
+  }
+  const list=_splRows.filter(r=>abo(r.blood_type)===_splAbo);
+  const ready=list.filter(r=>r.status==='pending_release');
+  host.innerHTML=head+`<div id="splBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <span id="splCount">0 محدد</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn" style="background:#B45309;color:#fff;border:none" onclick="sepPltPool()"><i class="ti ti-layers-union"></i> دمج بقنينة واحدة (Bolling)</button>
         <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> نقل للرصيد بدون دمج</button>
       </div></div>
-    ${_splRows.length?(ready.length&&can?selAllRow('spl-chk','sepPltBar',true):'')+ready.map(row).join('')+(wait.length?'<div style="margin:12px 0 6px;font-weight:700;color:#6B7280">بانتظار الفحص</div>'+wait.map(row).join(''):''):'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات ريفيوس بالمخزن المؤقت</p></div>'}`;
+    ${list.length?(ready.length&&can?selAllRow('spl-chk','sepPltBar',true):'')+'<div class="bb-grid">'+list.map(r=>_splCard(r,can)).join('')+'</div>':'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات بهذه الفصيلة</p></div>'}`;
   sepPltBar();
 }
 function sepPltBar(){
