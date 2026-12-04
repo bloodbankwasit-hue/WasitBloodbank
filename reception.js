@@ -386,6 +386,7 @@ async function saveReception(){
       payload.local_id='local-'+_rnd();
       payload.local_donor_id = payload.existing_donor_id ? null : 'local-d-'+_rnd();
       payload.local_bn = G('rc-bnum')?.dataset?.local==='1' && bnum>0;
+      payload.renewed_cycle = G('rc-bnum')?.dataset?.renewed==='1' && bnum>0;
       const _donorNoShown = parseInt(G('rc-donornum')?.value)||null;
       payload.donor_number_shown=_donorNoShown;
       await enqueueOp('reception', payload);

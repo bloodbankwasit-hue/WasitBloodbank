@@ -371,6 +371,11 @@
       const c=await _rawDb.from('campaign_slots').select('bottle_number').not('bottle_number','is',null).range(p,p+999);
       if(c.error) break; st.camp=st.camp.concat((c.data||[]).map(x=>x.bottle_number)); if(!c.data||c.data.length<1000) break;
     }
+    try{ if(typeof seqTplGet==='function') st.tpl=await seqTplGet(); else{ const old=await metaGet('bn_state'); if(old&&old.tpl) st.tpl=old.tpl; } }catch(e){ try{ const old=await metaGet('bn_state'); if(old&&old.tpl) st.tpl=old.tpl; }catch(x){} }
+    // إذا جدّد السيرفر التسلسل (أحدث من تجديدنا المحلي) نترك التجديد المحلي ونعتمد تسلسل السيرفر
+    try{ const loc=(await metaGet('bn_local'))||{used:[],next:{}}; let ch=false;
+      for(const t of Object.keys(loc.renew||{})){ const s=st.seqs[t]; if(s&&s.created_at&&Date.parse(s.created_at)>=loc.renew[t].at){ delete loc.renew[t]; if(loc.next) delete loc.next[t]; ch=true; } }
+      if(ch) await metaSet('bn_local',loc); }catch(e){}
     await metaSet('bn_state',st);
   }
   // بعد تعديل/إضافة تسلسل: تحديث لقطة التسلسلات ونسيان «الرقم التالي» المحلي القديم حتى يبدأ الاقتراح من التسلسل الجديد
@@ -385,19 +390,30 @@
     return map;
   }
   // يقترح رقماً بنفس منطق الاستقبال: الأرقام المعادة أولاً ثم التسلسل، مع تخطي المستعمل وأرقام الحملات
-  async function allocBN(sqk){
+  async function allocBN(sqk,_again){
     const st=await metaGet('bn_state'); if(!st) return null;
     const loc=(await metaGet('bn_local'))||{used:[],next:{}};
+    loc.renew=loc.renew||{}; loc.next=loc.next||{};
     const used=await usedNumbers(), camp=new Set((st.camp||[]).map(Number)), locSet=new Set((loc.used||[]).map(Number));
-    const seqCreated=(st.seqs[sqk]&&st.seqs[sqk].created_at)?Date.parse(st.seqs[sqk].created_at):0;   // الأرقام المستخدمة قبل بدء التسلسل الحالي = دورة سابقة (لا تُتخطّى)
+    const ren=loc.renew[sqk]||null;   // تجديد محلي (بدون نت): تسلسل جديد من القالب بدأ الآن
+    const seqCreated=ren?ren.at:((st.seqs[sqk]&&st.seqs[sqk].created_at)?Date.parse(st.seqs[sqk].created_at):0);   // الأرقام المستخدمة قبل بدء التسلسل الحالي = دورة سابقة (لا تُتخطّى)
     const blocked=n=>(used.has(n)&&used.get(n)>=seqCreated)||camp.has(n)||locSet.has(n);
     const pool=(st.pool||[]).filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number))).sort((x,y)=>x.bottle_number-y.bottle_number);
     if(pool.length) return {number:Number(pool[0].bottle_number),poolId:pool[0].id};
-    const seq=st.seqs[sqk]; if(!seq) return null;
-    let n=Math.max(Number(seq.current_number),Number((loc.next||{})[sqk]||0));
+    const seq=ren?{id:null,current_number:ren.start,end_number:ren.end}:st.seqs[sqk]; if(!seq) return null;
+    let n=Math.max(Number(seq.current_number),Number(loc.next[sqk]||0));
     while(n<=Number(seq.end_number) && blocked(n)) n++;
-    if(n>Number(seq.end_number)) return {finished:true};
-    return {number:n,seqId:seq.id};
+    if(n>Number(seq.end_number)){
+      // انتهى التسلسل: نفس قاعدة الاتصال — يتجدد تلقائياً من القالب المعتمد (إن وُجد)، ويُثبَّت عند المزامنة
+      const T=(st.tpl||{})[sqk];
+      if(_again || !T || !T.start || !T.end) return {finished:true};
+      loc.renew[sqk]={start:Number(T.start),end:Number(T.end),at:Date.now()};
+      delete loc.next[sqk];
+      loc.used=(loc.used||[]).filter(x=>Number(x)<Number(T.start)||Number(x)>Number(T.end));
+      await metaSet('bn_local',loc);
+      return allocBN(sqk,true);
+    }
+    return ren?{number:n,seqId:null,renewed:true}:{number:n,seqId:seq.id};
   }
   async function commitBN(sqk,n){
     const loc=(await metaGet('bn_local'))||{used:[],next:{}};

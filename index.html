@@ -3447,7 +3447,10 @@ async function processQueuedOp(op){
     if(d.local_id && bbIdMap()[d.local_id]){ newDon={id:bbIdMap()[d.local_id]}; _adopted=true; _usedLocal=!!d.local_bn; }
     if(!_adopted && d.local_bn && d.bottle_number>0){
       const{data:dup}=await db.from('blood_donations').select('id,donor_id').eq('bottle_number',d.bottle_number).eq('is_deleted',false).order('created_at',{ascending:false}).limit(1);
-      if(!dup||!dup.length||!(await bbNumConflict(d.bottle_number))){ cl={number:d.bottle_number}; _usedLocal=true; }
+      let _conf=(dup&&dup.length)?await bbNumConflict(d.bottle_number):null;
+      // الرقم من تجديد محلي (بدون نت): نجدّد تسلسل السيرفر أولاً (يسجّل إعادة التسلسل) ثم نعيد فحص التكرار
+      if(_conf && d.renewed_cycle){ try{ const _rn=await seqAutoRenew(seqKey(d.bottle_type)); if(_rn&&_rn.renewed) _conf=await bbNumConflict(d.bottle_number); }catch(x){} }
+      if(!dup||!dup.length||!_conf){ cl={number:d.bottle_number}; _usedLocal=true; }
       else if(dup[0].donor_id===dn.id){ newDon={id:dup[0].id}; _adopted=true; _usedLocal=true; }
     }
     if(!_adopted){
@@ -3477,6 +3480,7 @@ async function processQueuedOp(op){
       try{
         if(d.pool_id) await db.from('bottle_number_pool').delete().eq('id',d.pool_id);
         else if(d.seq_id) await db.from('bottle_sequences').update({current_number:d.bottle_number+1}).eq('id',d.seq_id).lt('current_number',d.bottle_number+1);
+        else if(d.renewed_cycle){ const _q=await db.from('bottle_sequences').select('id').eq('bottle_type',seqKey(d.bottle_type)).eq('is_active',true).order('created_at',{ascending:false}).limit(1); const _sid=_q.data&&_q.data[0]&&_q.data[0].id; if(_sid) await db.from('bottle_sequences').update({current_number:d.bottle_number+1}).eq('id',_sid).lt('current_number',d.bottle_number+1); }
       }catch(x){}
     }
     if(newDon&&newDon.id){
@@ -6304,7 +6308,7 @@ async function fetchNextBN(){
     try{
       const a=await bbm.allocBN(sqk);
       if(a && a.finished){ inp.value=''; showSeqEndModal(sqk,true); return; }
-      if(a && a.number){ inp.value=a.number; inp.dataset.local='1'; if(a.poolId) inp.dataset.poolId=a.poolId; if(a.seqId) inp.dataset.seqId=a.seqId; return; }
+      if(a && a.number){ inp.value=a.number; inp.dataset.local='1'; inp.dataset.renewed=a.renewed?'1':''; if(a.poolId) inp.dataset.poolId=a.poolId; if(a.seqId) inp.dataset.seqId=a.seqId; if(a.renewed){ try{ toast('🔄 انتهى تسلسل «'+sqk+'» — بدأ تسلسل جديد من القالب المعتمد (يُثبَّت عند عودة الإنترنت)','info',8000); }catch(e){} } return; }
     }catch(e){}
   }
   // صمام أمان: أي رقم بالمخزن مستخدم فعلاً بقنينة دم كامل غير محذوفة هو صف عالق — يُحذف ويُتخطّى ولا يُعرض أبداً
@@ -6336,7 +6340,7 @@ async function fetchNextBN(){
       try{
         const a=window.bbm && await bbm.allocBN(sqk);
         if(a && a.finished){ inp.value=''; showSeqEndModal(sqk,true); return; }
-        if(a && a.number){ inp.value=a.number; inp.dataset.local='1'; if(a.poolId) inp.dataset.poolId=a.poolId; if(a.seqId) inp.dataset.seqId=a.seqId; return; }
+        if(a && a.number){ inp.value=a.number; inp.dataset.local='1'; inp.dataset.renewed=a.renewed?'1':''; if(a.poolId) inp.dataset.poolId=a.poolId; if(a.seqId) inp.dataset.seqId=a.seqId; if(a.renewed){ try{ toast('🔄 انتهى تسلسل «'+sqk+'» — بدأ تسلسل جديد من القالب المعتمد (يُثبَّت عند عودة الإنترنت)','info',8000); }catch(e){} } return; }
       }catch(e){}
       inp.value='يُحجز عند المزامنة'; inp.dataset.preview='1'; return;
     }
