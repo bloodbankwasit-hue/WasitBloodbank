@@ -985,6 +985,12 @@ tbody tr:hover td{background:#fafafa}
 #sh-rows button:hover,#shp-rows button:hover,#oa-rows button:hover{background:#FEE2E2!important}
 #sh-rows button:active,#shp-rows button:active,#oa-rows button:active{transform:scale(.94)}
 </style>
+<style id="bb-refresh-css">
+#bbRefreshBtn{width:36px;height:36px;border-radius:50%;border:1px solid #E5E7EB;background:#fff;color:#BE123C;font-size:20px;line-height:1;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex-shrink:0;-webkit-tap-highlight-color:transparent}
+#bbRefreshBtn:active{background:#FFF1F2}
+#bbRefreshBtn.spin{animation:bbspin .8s linear infinite;pointer-events:none;opacity:.7}
+@keyframes bbspin{to{transform:rotate(360deg)}}
+</style>
 </head>
 <body>
 
@@ -1122,7 +1128,7 @@ tbody tr:hover td{background:#fafafa}
             <div class="ah-sub">واسط — وزارة الصحة</div>
           </div>
         </div>
-        <div class="ah-online"><span></span> متصل</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><div class="ah-online"><span></span> متصل</div><button id="bbRefreshBtn" type="button" onclick="bbHardRefresh()" title="تحديث التطبيق للنسخة الأخيرة" aria-label="تحديث">↻</button></div>
       </div>
       <div class="ah-user">
         <div class="ah-user-l">
@@ -6502,6 +6508,28 @@ function applyMobileLayout(){
 }
 window.addEventListener('resize', applyMobileLayout);
 window.addEventListener('load', ()=>{ appInit().catch(e=>console.log('appInit err:',e)); setTimeout(applyMobileLayout,100); setTimeout(()=>{ try{ const lp=G('loginPage'); if(lp && lp.style.display!=='none' && !G('app').classList.contains('on')) bbLoginPrefill(); }catch(e){} },400); });
+
+
+// زر التحديث: يجلب آخر نسخة من التطبيق (يتجاوز الكاش) ثم يعيد التحميل — بدل الريفرش/F5. لا يمس البيانات المحفوظة (العمليات المعلّقة والمسودات تبقى محلياً)
+async function bbHardRefresh(){
+  const b=document.getElementById('bbRefreshBtn');
+  if(!navigator.onLine || (typeof IS_ONLINE!=='undefined' && !IS_ONLINE)){ try{ toast('لا يوجد اتصال — لا يمكن جلب نسخة جديدة الآن','error',5000); }catch(e){} return; }
+  if(b) b.classList.add('spin');
+  try{ toast('جاري البحث عن آخر نسخة…','info',3000); }catch(e){}
+  try{
+    if('serviceWorker' in navigator){
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(reg){
+        await reg.update();
+        const w=reg.installing||reg.waiting;
+        if(w && w.state!=='activated'){
+          await new Promise(res=>{ const t=setTimeout(res,10000); w.addEventListener('statechange',()=>{ if(w.state==='activated'){ clearTimeout(t); res(); } }); if(w.state==='activated'){ clearTimeout(t); res(); } });
+        }
+      }
+    }
+  }catch(e){}
+  location.reload();
+}
 
 // Service Worker — PWA offline support
 if('serviceWorker' in navigator){
