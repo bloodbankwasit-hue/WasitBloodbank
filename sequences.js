@@ -20,12 +20,16 @@ async function loadSeqGrid(){
     for(const s of cs){ const nxt=cs.filter(x=>String(x.created_at)>String(s.created_at)).map(x=>x.created_at).sort()[0]||null;
       campRes[s.id]=await campReservedCount(s.start_number,s.end_number,s.notes==='تجديد تلقائي'?s.created_at:null,nxt); } }
   let _tpl={}; try{ _tpl=await seqTplGet(); }catch(e){}
+  // الأرقام المعادة بالمخزن (تُخدم أولاً قبل العدّاد): تُحسب مع المتبقي حتى لا يظهر النقص وكأنه ضياع
+  const poolN={};
+  try{ const{data:pl}=await db.from('bottle_number_pool').select('bottle_type').limit(5000); (pl||[]).forEach(p=>{ poolN[p.bottle_type]=(poolN[p.bottle_type]||0)+1; }); }catch(e){}
   grid.innerHTML = data.map(s=>{
     const isCamp = s.bottle_type===SEQ_CAMP;
     const remain = isCamp ? Math.max(0,(s.end_number-s.start_number+1)-(campRes[s.id]||0)) : Math.max(0, s.end_number - s.current_number + 1);   // current_number is the NEXT unused number
     const span = s.end_number - s.start_number;
     const pct = isCamp ? ((s.end_number-s.start_number+1)>0 ? Math.min(100,(campRes[s.id]||0)/(s.end_number-s.start_number+1)*100).toFixed(0) : '0') : span>0 ? Math.min(100, Math.max(0, (s.current_number - s.start_number)/span*100)).toFixed(0) : '0';
-    const cls = remain > 500 ? 'ok' : remain > 100 ? 'warn' : 'danger';
+    const _pn = (!isCamp && s.is_active && inUse[s.bottle_type] && inUse[s.bottle_type].id===s.id) ? (poolN[s.bottle_type]||0) : 0;
+    const cls = (remain+_pn) > 500 ? 'ok' : (remain+_pn) > 100 ? 'warn' : 'danger';
     const retired = SEQ_SHARED.includes(s.bottle_type);   // تسلسل قديم لنوع صار ضمن التسلسل المشترك
     const ignored = !retired && s.is_active && inUse[s.bottle_type] && inUse[s.bottle_type].id!==s.id;
     return `<div class="seq-card ${s.is_active?'active':''}">
@@ -35,6 +39,7 @@ async function loadSeqGrid(){
       ${isCamp?'<div style="font-size:13.5px;color:#6B7280;font-weight:700">محجوز لحملات</div>':''}
       <div class="seq-range">${s.start_number} ← ${s.end_number}</div>
       <div class="seq-remain ${cls}">${isCamp?'غير محجوز':'متبقي'}: ${remain} قنينة (${pct}%${isCamp?' محجوز':''})</div>
+      ${_pn?'<div style="margin-top:4px;font-size:13.5px;font-weight:700;color:#0F766E">♻️ + '+_pn+' رقم معاد بالمخزن (يُستخدم أولاً) — المتاح فعلياً: '+(remain+_pn)+'</div>':''}
       ${(!retired&&seqKey(s.bottle_type)===s.bottle_type&&_tpl[s.bottle_type])?'<div style="margin-top:6px;font-size:13px;font-weight:700;color:#1D4ED8">🔄 عند الانتهاء: '+(isCamp?'يتجدد تلقائياً ':'يتجدد تلقائياً')+' من '+_tpl[s.bottle_type].start+' إلى '+_tpl[s.bottle_type].end+'</div>':''}
       ${retired?'<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#6B7280">متوقف — النوع صار ضمن «'+SEQ_SHARED_KEY+'» (يمكن حذفه)</div>':''}
       ${ignored?'<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#B45309">⚠ غير مستخدم — يوجد تسلسل أحدث لنفس النوع (احذفه من «تعديل»)</div>':''}
