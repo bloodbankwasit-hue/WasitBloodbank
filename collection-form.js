@@ -169,6 +169,17 @@ async function colEditMember(donationId){
 
 // فلتر الأرشيف: افتراضياً اليوم فقط؛ يمكن اختيار من/إلى لعرض أيام أو أشهر سابقة
 const _colLocalDay = v => { if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v).slice(0,10); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); };
+// فاصل يومي: «استمارات يوم DD/MM/YYYY» + خط، ثم استمارات ذلك اليوم (الأحدث أولاً)
+const _colDayOf = f => _colLocalDay(f.last_name_at||f.printed_at||f.waiting_print_at||f.created_at||'');
+function _colDayHdr(day,n){
+  const p=String(day||'').split('-'); const t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
+  return '<div style="display:flex;align-items:center;gap:8px;margin:16px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15px;color:#1E1B4B">📅 استمارات '+t+'</b><span style="font-size:12px;color:#6B7280">'+n+'</span></div>';
+}
+function _colGroupByDay(forms, render){
+  const m=new Map(); forms.forEach(f=>{ const d=_colDayOf(f); (m.get(d)||m.set(d,[]).get(d)).push(f); });
+  const days=[...m.keys()].sort((a,b)=>String(b).localeCompare(String(a)));
+  return days.map(d=>{ const fs=m.get(d).sort((a,b)=>(+b.form_no||0)-(+a.form_no||0)); return _colDayHdr(d,fs.length)+render(fs); });
+}
 let _colArcFrom='', _colArcTo='';
 function colArcSet(){ _colArcFrom=G('colArcFrom').value; _colArcTo=G('colArcTo').value; colRender(); }
 function colArcToday(){ _colArcFrom=_colArcTo=''; colRender(); }
@@ -213,7 +224,7 @@ async function colRender(){
       { const o=colOverlay(forms,by,[g]); forms=o.forms.filter(_pred); by=o.by; }
       forms.sort((a,b)=>(+b.form_no||0)-(+a.form_no||0));
       let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتغطي أرقام عشرة تنتهي بصفر (1 إلى 10). «ريفيوس» و«تريما»: تُقفل عند الصفر أو عند أمر الطباعة ولا يدخلها اسم جديد، وتبدأ استمارة جديدة بعد آخر رقم. «بقية الأنواع»: تبقى تمتلئ حتى لو طُبعت ناقصة. أي قنينة يرجع رقمها تدخل استمارتها حتى لو مقفلة وتعود للطباعة.</div>`;
-      h += forms.length ? forms.map(f=>_colFormBlock(f,by[f.id]||[],'print')).join('') : '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارة مفتوحة — تُفتح عند تسجيل أول متبرع</div>';
+      h += forms.length ? _colGroupByDay(forms,fs=>fs.map(f=>_colFormBlock(f,by[f.id]||[],'print')).join('')).join('') : '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارة مفتوحة — تُفتح عند تسجيل أول متبرع</div>';
       h += `<button class="btn" onclick="colPrintBlank()" style="width:100%;justify-content:center;margin-top:4px">📄 طباعة استمارة فارغة (معاينة)</button>`;
       box.innerHTML = h;
     } else {
@@ -232,9 +243,11 @@ async function colRender(){
         <button class="btn btn-p" onclick="colArcSet()" style="padding:8px 14px">عرض</button>
         <button class="btn" onclick="colArcToday()" style="padding:8px 14px">اليوم</button></div>
         <div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">${_isToday?'يُعرض أرشيف اليوم فقط — اختر تاريخاً لعرض الأيام السابقة':'الفترة: '+_colDate(_from)+' — '+_colDate(_to)}</div>`;
-      if(waiting.length) h += `<div style="font-weight:700;color:#B45309;margin-bottom:6px">⏳ بانتظار الطباعة (${waiting.length})</div>`+(await Promise.all(waiting.map(blk))).join('');
+      if(waiting.length){ const _bw=new Map(await Promise.all(waiting.map(async f=>[f.id,await blk(f)])));
+        h += `<div style="font-weight:700;color:#B45309;margin-bottom:6px">⏳ بانتظار الطباعة (${waiting.length})</div>`+_colGroupByDay(waiting,fs=>fs.map(f=>_bw.get(f.id)).join('')).join(''); }
       if(printed.length){
-        h += `<div style="font-weight:700;margin:6px 0">المطبوعة</div>`+(await Promise.all(printed.slice(0,40).map(blk))).join('');
+        { const _pr=printed.slice(0,40), _bl=new Map(await Promise.all(_pr.map(async f=>[f.id,await blk(f)])));
+          h += `<div style="font-weight:700;margin:6px 0">المطبوعة</div>`+_colGroupByDay(_pr,fs=>fs.map(f=>_bl.get(f.id)).join('')).join(''); }
         if(printed.length>40) h += `<div style="text-align:center;color:#6B7280;font-size:13px;padding:6px">يظهر آخر 40 استمارة مطبوعة — ضيّق الفترة لرؤية الباقي</div>`;
       } else if(!waiting.length) h += '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارات بالأرشيف بعد</div>';
       box.innerHTML = h;

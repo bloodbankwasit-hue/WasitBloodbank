@@ -128,6 +128,17 @@ const FV = (function(){
       <div class="fv-badges">${b.join('')}</div></div>`;
   }
 
+  // فاصل يومي بين الاستمارات: عنوان «استمارات + التاريخ» وخط تحته (الأحدث أولاً)
+  function dayKey(f){ const v=f.last_name_at||f.printed_at||f.created_at; if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v).slice(0,10); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
+  function dayGroups(list,cardFn,u){
+    const m=new Map(); list.forEach(f=>{ const k=dayKey(f); (m.get(k)||m.set(k,[]).get(k)).push(f); });
+    return [...m.keys()].sort((a,b)=>String(b).localeCompare(String(a))).map(k=>{
+      const fs=m.get(k).sort((x,y)=>(String(y.last_name_at||'').localeCompare(String(x.last_name_at||''))) || ((+y.form_no||0)-(+x.form_no||0)));
+      const p=k.split('-'), t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
+      return '<div style="display:flex;align-items:center;gap:8px;margin:16px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15px;color:#1E1B4B">📅 استمارات '+t+'</b><span style="font-size:12px;color:#6B7280">'+fs.length+'</span></div>'+fs.map(f=>cardFn(u,f)).join('');
+    }).join('');
+  }
+
   function memberCard(u,m,archive){
     const cfg=u.cfg, st=eff(u,m), k=st.k;
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
@@ -166,7 +177,7 @@ const FV = (function(){
     const top = `<div class="fv-top">
       <input class="fv-search" id="fv-q-${u.cfg.unit}" placeholder="🔍 ابحث بالاسم في كل الاستمارات" value="${esc2(u.q||'')}" oninput="FV.search('${u.cfg.unit}',this.value)">
       <div class="fv-tabs"><button class="btn ${arch?'':'btn-p'}" onclick="FV.tab('${u.cfg.unit}','active')">الاستمارات</button><button class="btn ${arch?'btn-p':''}" onclick="FV.tab('${u.cfg.unit}','archive')">الأرشيف</button>${u.cfg.extra?`<button class="btn" style="border-color:#B91C1C;color:#B91C1C;font-weight:800" onclick="${u.cfg.extra.fn}">${u.cfg.extra.label}</button>`:''}</div></div>`;
-    let body = list.length ? list.map(f=>card(u,f)).join('') : `<div class="empty"><i class="ti ti-check"></i><p>${arch?'لا توجد استمارات في الأرشيف':'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
+    let body = list.length ? dayGroups(list,card,u) : `<div class="empty"><i class="ti ti-check"></i><p>${arch?'لا توجد استمارات في الأرشيف':'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
     let legacy='';
     if(!arch && u.cfg.legacy){
       const lp=u._lp; u._lp=null;
