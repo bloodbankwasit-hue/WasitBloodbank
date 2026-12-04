@@ -16,7 +16,10 @@ async function loadSeqGrid(){
     if(!c || String(s.created_at)>String(c.created_at)) inUse[s.bottle_type]=s;
   });
   const campRes={};
-  for(const s of data.filter(x=>x.bottle_type===SEQ_CAMP)) campRes[s.id]=await campReservedCount(s.start_number,s.end_number);
+  { const cs=data.filter(x=>x.bottle_type===SEQ_CAMP);
+    for(const s of cs){ const nxt=cs.filter(x=>String(x.created_at)>String(s.created_at)).map(x=>x.created_at).sort()[0]||null;
+      campRes[s.id]=await campReservedCount(s.start_number,s.end_number,s.notes==='تجديد تلقائي'?s.created_at:null,nxt); } }
+  let _tpl={}; try{ _tpl=await seqTplGet(); }catch(e){}
   grid.innerHTML = data.map(s=>{
     const isCamp = s.bottle_type===SEQ_CAMP;
     const remain = isCamp ? Math.max(0,(s.end_number-s.start_number+1)-(campRes[s.id]||0)) : Math.max(0, s.end_number - s.current_number + 1);   // current_number is the NEXT unused number
@@ -32,6 +35,7 @@ async function loadSeqGrid(){
       ${isCamp?'<div style="font-size:13.5px;color:#6B7280;font-weight:700">محجوز لحملات</div>':''}
       <div class="seq-range">${s.start_number} ← ${s.end_number}</div>
       <div class="seq-remain ${cls}">${isCamp?'غير محجوز':'متبقي'}: ${remain} قنينة (${pct}%${isCamp?' محجوز':''})</div>
+      ${(!retired&&seqKey(s.bottle_type)===s.bottle_type&&_tpl[s.bottle_type])?'<div style="margin-top:6px;font-size:13px;font-weight:700;color:#1D4ED8">🔄 عند الانتهاء: '+(isCamp?'يتجدد تلقائياً ':'يتجدد تلقائياً')+' من '+_tpl[s.bottle_type].start+' إلى '+_tpl[s.bottle_type].end+'</div>':''}
       ${retired?'<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#6B7280">متوقف — النوع صار ضمن «'+SEQ_SHARED_KEY+'» (يمكن حذفه)</div>':''}
       ${ignored?'<div style="margin-top:6px;font-size:13.5px;font-weight:700;color:#B45309">⚠ غير مستخدم — يوجد تسلسل أحدث لنفس النوع (احذفه من «تعديل»)</div>':''}
     </div>`;
@@ -161,4 +165,35 @@ async function runIntegrityCheck(){
       : rep.issues.map(i=>'<div style="padding:8px 10px;margin-bottom:6px;border-radius:8px;font-weight:600;background:'+(i.level==='error'?'#FEE2E2;color:#991B1B':'#FEF3C7;color:#92400E')+'">'+(i.level==='error'?'⛔ ':'⚠️ ')+esc(i.msg)+'</div>').join(''));
   ov.innerHTML='<div class="modal" style="width:min(640px,96vw)"><div class="modal-title"><i class="ti ti-shield-check"></i> فحص سلامة النظام</div><div class="modal-body">'+rows+'</div><div class="modal-foot"><button class="btn btn-p" onclick="G(\'integrityModal\').remove()">إغلاق</button></div></div>';
   document.body.appendChild(ov);
+}
+
+
+// ───────── قوالب التجديد التلقائي (المدى الذي يتكرر عند انتهاء التسلسل) ─────────
+async function seqTplOpen(){
+  if(!(UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('settings')))){ toast('⛔ ما عندك صلاحية','error'); return; }
+  const t=await seqTplGet();
+  const rows=[[SEQ_SHARED_KEY,'بقية الأنواع (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)'],['تريما','تريما'],['ريفيوس','ريفيوس'],['الحملات','الحملات (تتجدد لما تنحجز كل أرقامها)']];
+  let ov=G('seqTplModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='seqTplModal';
+  ov.innerHTML='<div class="modal" style="width:min(640px,96vw)"><div class="modal-title"><i class="ti ti-refresh"></i> قوالب التجديد التلقائي</div><div class="modal-body">'
+    +'<div style="font-size:14.5px;color:#6B7280;margin-bottom:10px">عند انتهاء التسلسل الفعّال لأي نوع، يبدأ تسلسل جديد تلقائياً بهذا المدى. لا تتأثر التسلسلات الحالية.</div>'
+    +rows.map((r,i)=>`<div style="padding:10px;border:1px solid #E5E7EB;border-radius:12px;margin-bottom:8px"><div style="font-weight:800;margin-bottom:6px">${esc(r[1])}</div><div style="display:flex;gap:8px"><div class="fgrp" style="flex:1"><label>من</label><input type="number" id="tpl-f${i}" value="${t[r[0]]?t[r[0]].start:''}"></div><div class="fgrp" style="flex:1"><label>إلى</label><input type="number" id="tpl-t${i}" value="${t[r[0]]?t[r[0]].end:''}"></div></div></div>`).join('')
+    +'</div><div class="modal-foot"><button class="btn btn-p" onclick="seqTplSave()">💾 حفظ</button><button class="btn" onclick="G(\'seqTplModal\').remove()">إلغاء</button></div></div>';
+  document.body.appendChild(ov);
+  window._tplKeys=rows.map(r=>r[0]);
+}
+async function seqTplSave(){
+  const keys=window._tplKeys||[], v={};
+  for(let i=0;i<keys.length;i++){
+    const a=parseInt(G('tpl-f'+i).value), b=parseInt(G('tpl-t'+i).value);
+    if(!a||!b||a>=b){ toast('تحقق من أرقام «'+keys[i]+'»: من يجب أن يكون أصغر من إلى','error',6000); return; }
+    v[keys[i]]={start:a,end:b};
+  }
+  for(let i=0;i<keys.length;i++) for(let j=i+1;j<keys.length;j++) if(v[keys[i]].start<=v[keys[j]].end && v[keys[j]].start<=v[keys[i]].end){ toast('⛔ مدى «'+keys[i]+'» يتداخل مع «'+keys[j]+'»','error',7000); return; }
+  load(true);
+  const{error}=await db.from('app_settings').upsert({key:'seq_templates',value:v,updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'});
+  load(false);
+  if(error){ toast('خطأ: '+error.message+(/app_settings|relation/i.test(error.message||'')?' — شغّل SQL جدول الإعدادات':''),'error',8000); return; }
+  toast('✅ حُفظت قوالب التجديد','success');
+  G('seqTplModal').remove(); await loadSeqGrid();
 }
