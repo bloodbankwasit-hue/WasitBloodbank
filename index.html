@@ -2402,7 +2402,7 @@ async function bbRangeClash(from,to,opt){
   opt=opt||{};
   const m=[];
   const _since=await campCycleSince(from,to);
-  let dq=db.from('blood_donations').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).eq('component_type','دم كامل').eq('is_deleted',false); if(_since) dq=dq.gte('created_at',_since);
+  let dq=db.from('blood_donations').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).eq('component_type','دم كامل').eq('is_deleted',false); dq=dq.not('status','in','(dispatched,damaged,rejected_positive,separated)'); if(_since) dq=dq.gte('created_at',_since);
   const d=await dq.limit(4);   // المحذوفة (حذف ناعم) لا تُعدّ مسجّلة
   if(d.data&&d.data.length) m.push('قناني مسجّلة مسبقاً (مثل '+d.data.map(r=>r.bottle_number).join('، ')+')');
   let cq=db.from('campaign_slots').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to); if(_since) cq=cq.gte('created_at',_since);
@@ -6222,7 +6222,7 @@ async function fetchNextBN(){
       .select('id,bottle_number').eq('bottle_type',sqk)
       .order('bottle_number',{ascending:true}).limit(1);
     if(!_p||!_p.length) break;
-    let q=db.from('blood_donations').select('id').eq('bottle_number',_p[0].bottle_number).eq('component_type','دم كامل').eq('is_deleted',false);
+    let q=db.from('blood_donations').select('id').eq('bottle_number',_p[0].bottle_number).eq('component_type','دم كامل').eq('is_deleted',false).not('status','in','(dispatched,damaged,rejected_positive,separated)');
     q = sqk==='تريما' ? q.eq('bottle_type','تريما') : q.neq('bottle_type','تريما');
     const{data:_u}=await q.limit(1);
     if(_u&&_u.length){ try{ await db.from('bottle_number_pool').delete().eq('id',_p[0].id); }catch(e){} continue; }
