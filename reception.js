@@ -550,7 +550,7 @@ async function saveReception(){
       toast('✅ تم الحفظ — رقم القنينة: '+bnum,'success',4000);
       if(formInfo && typeof colSchedulePopup==='function') colSchedulePopup(formInfo, bbFormGroup(btype));
     }
-  }catch(e){toast('خطأ: '+e.message,'error');}
+  }catch(e){toast('خطأ: '+e.message,'error',/مشكلة/.test(e.message||'')?14000:undefined);}
   finally{load(false);}
 }
 

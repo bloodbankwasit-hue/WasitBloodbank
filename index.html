@@ -2620,8 +2620,8 @@ const _BB_ST={in_stock:'بالمخزن',separated:'مفصولة',dispatched:'م�
 async function bbDupWarn(num,exceptId){
   try{
     if(num==null) return;
-    const q=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,donation_date,expiry_date,created_at,donors(full_name)').eq('bottle_number',num).eq('is_deleted',false).order('created_at',{ascending:true});
-    const rows=(q.data||[]).filter(r=>r.id!==exceptId && !['damaged','rejected_positive','dispatched'].includes(r.status)); if(!rows.length) return;
+    const q=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,donation_date,expiry_date,created_at,destruction_report_id,serology_result,donors(full_name)').eq('bottle_number',num).eq('is_deleted',false).order('created_at',{ascending:true});
+    const rows=(q.data||[]).filter(r=>r.id!==exceptId && !['damaged','rejected_positive','dispatched'].includes(r.status) && !r.destruction_report_id && r.serology_result!=='Positive'); if(!rows.length) return;   // مخازن الإتلاف (التالفة/المصابة) والمنصرفة لا يُنبَّه عنها
     let b=document.getElementById('bbDupBanner'); if(b) b.remove();
     b=document.createElement('div'); b.id='bbDupBanner';
     b.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;width:min(720px,94vw);max-height:60vh;overflow:auto;background:#FFFBEB;border:2px solid #F59E0B;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.25);padding:14px 16px;direction:rtl';

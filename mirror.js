@@ -380,7 +380,7 @@
   }
   async function usedNumbers(){
     const rows=await loadAll('blood_donations'); const map=new Map();   // رقم → أحدث تاريخ تسجيل (للتمييز بين الدورة الحالية والسابقة)
-    for(const r of rows){ if(r.bottle_number==null || r.is_deleted || r.status==='damaged' || r.status==='rejected_positive') continue;
+    for(const r of rows){ if(r.bottle_number==null || r.is_deleted || r.status==='damaged' || r.status==='rejected_positive' || r.destruction_report_id || r.serology_result==='Positive') continue;
       const n=Number(r.bottle_number), t=r.created_at?Date.parse(r.created_at):Infinity; if(!(map.has(n) && map.get(n)>=t)) map.set(n,t); }
     return map;
   }
