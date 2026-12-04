@@ -6641,12 +6641,13 @@ if('serviceWorker' in navigator){
   <div class="modal">
     <div class="modal-title">✏️ تعديل التسلسل</div>
     <div class="modal-body">
-      <input type="hidden" id="esq-id"><input type="hidden" id="esq-start">
+      <input type="hidden" id="esq-id">
       <div style="background:#F8FAFC;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:16px">
         <strong id="esq-type-lbl"></strong>
         <div style="color:#94A3B8;font-size:14px;margin-top:3px" id="esq-current-lbl"></div>
       </div>
       <div class="fgrid">
+        <div class="fgrp" style="grid-column:1/-1"><label>من رقم (بداية التسلسل)</label><input type="text" inputmode="numeric" id="esq-start" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
         <div class="fgrp"><label>الرقم الحالي</label><input type="text" inputmode="numeric" id="esq-current" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
         <div class="fgrp"><label>إلى رقم (النهاية)</label><input type="text" inputmode="numeric" id="esq-to" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
       </div>

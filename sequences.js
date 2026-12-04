@@ -123,13 +123,15 @@ async function saveEditSeq(){
   const current=parseInt(G('esq-current').value);
   const to=parseInt(G('esq-to').value);
   if(!current||!to||current>to){toast('تحقق من الأرقام','error');return;}
+  const _st=parseInt(G('esq-start').value);
+  if(_st && _st>current){toast('«من رقم» لا يمكن أن يكون أكبر من الرقم الحالي','error');return;}
   load(true);
   // If the current number is moved BELOW the original start (refilling with older numbers), the start
   // follows it, otherwise the card's progress percentage would be meaningless.
   { const _m=await bbRangeClash(current,to,{skipSeq:id}); if(_m){ load(false); toast('⛔ '+_m+'. غيّر الأرقام','error',9000); return; } }
-  const oldStart=parseInt(G('esq-start').value);
+  const newStart=parseInt(G('esq-start').value);
   const upd={current_number:current,end_number:to};
-  if(oldStart && current<oldStart) upd.start_number=current;
+  if(newStart) upd.start_number=newStart;   // «من رقم» يُعدَّل صراحةً (البطاقة تعرض من–إلى منه)
   const{error}=await db.from('bottle_sequences').update(upd).eq('id',id);
   let _dropped=0;
   if(!error){ try{ const{data:_sq}=await db.from('bottle_sequences').select('bottle_type').eq('id',id).limit(1); if(_sq&&_sq[0]) _dropped=await seqDropPool(_sq[0].bottle_type); }catch(e){} }
