@@ -99,7 +99,7 @@ async function colPrintForm(formId, formNo, dateStr, alreadyPrinted){
     if(ok && !alreadyPrinted){
       if(lf){
         const s=bbofLoad(), x=s.forms.find(y=>y.lid===lf.lid);
-        if(x){ x.printed_at=new Date().toISOString(); x.waiting_print_at=null; if(x.status==='open') x.status='closed'; bbofSave(s); }
+        if(x){ const _was=!!(x.printed_at||x.waiting_print_at); x.printed_at=new Date().toISOString(); x.waiting_print_at=null; if(x.status==='open') x.status='closed'; if(!_was){ try{ bbofApplyCut(x); }catch(e){} } bbofSave(s); }
         if(lf.guessed) toast('⚠️ رقم الاستمارة '+(lf.form_no!=null?lf.form_no:'—')+' مؤقت (طُبعت بدون نت) — يُؤكَّد عند عودة الإنترنت','warning',7000);
         if(IS_ONLINE){ try{ await bbofFinalize(); }catch(e){} }
       } else await _colRpc('form_set_state',{p_form:formId,p_action:'printed'});
@@ -135,7 +135,7 @@ async function colPreviewForm(formId, formNo, dateStr, printed){
 async function colMoveWaiting(formId){
   try{
     const _lf=colOffFind(formId);
-    if(_lf){ const st=bbofLoad(), x=st.forms.find(y=>y.lid===_lf.lid); if(x){ x.waiting_print_at=new Date().toISOString(); if(x.status==='open') x.status='closed'; bbofSave(st); } if(IS_ONLINE){ try{ await bbofFinalize(); }catch(e){} } }
+    if(_lf){ const st=bbofLoad(), x=st.forms.find(y=>y.lid===_lf.lid); if(x){ const _was=!!(x.printed_at||x.waiting_print_at); x.waiting_print_at=new Date().toISOString(); if(x.status==='open') x.status='closed'; if(!_was){ try{ bbofApplyCut(x); }catch(e){} } bbofSave(st); } if(IS_ONLINE){ try{ await bbofFinalize(); }catch(e){} } }
     else await _colRpc('form_set_state',{p_form:formId,p_action:'waiting'});
     toast('⏳ نُقلت الاستمارة للانتظار — تجدها بالأرشيف وسيصلك تنبيه','success',4000);
     try{ refreshExpiryNotifications(); }catch(e){}

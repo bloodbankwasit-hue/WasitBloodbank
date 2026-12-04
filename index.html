@@ -2182,7 +2182,7 @@ async function bbfMembers(ids){
 function bbfOverlayForms(base,groups){
   const forms=(base||[]).map(f=>{ const x={...f}; delete x.c; return x; });
   bbofLoad().forms.filter(lf=>!groups.length||groups.includes(lf.group)).forEach(lf=>{
-    const id=lf.server_id||('lf:'+lf.lid), cnt=(lf.base||[]).length+lf.members.length;
+    const id=lf.server_id||('lf:'+lf.lid), cnt=Math.max((lf.base||[]).length,lf.base_n||0)+lf.members.length;
     const flags={status:lf.status,printed_at:lf.printed_at||null,waiting_print_at:lf.waiting_print_at||null,last_name_at:lf.last_name_at,names_count:cnt};
     const f=forms.find(x=>x.id===id);
     if(f) Object.assign(f,flags); else forms.unshift(Object.assign({id,form_no:lf.form_no,form_group:lf.group},flags));
@@ -5912,14 +5912,83 @@ async function bbofSnapRefresh(){
       const m=await db.rpc('form_members',{p_forms:[open.id]}); if(m.error) return;
       mem=(m.data||[]).map(x=>({full_name:x.full_name,bottle_number:x.bottle_number,bottle_type:x.bottle_type,hospital_name:x.hospital_name,patient_name:x.patient_name,exit_reason:x.exit_reason||null}));
     }
-    snap[g]={open:open?{id:open.id,form_no:open.form_no,last_name_at:open.last_name_at}:null,last_no:last,members:mem};
+    // مدى كل استمارة (من/إلى/مقطوعة) لتطبيق قواعد السيرفر محلياً بدون نت؛ إن تعذّرت القراءة تبقى null فيعمل المنطق القديم (10 أسماء)
+    let rng=null;
+    try{ const q=await db.from('collection_forms').select('id,form_no,status,range_lo,range_hi,cut,printed_at,waiting_print_at,names_count').eq('form_group',g).gt('form_no',0).order('form_no',{ascending:false}).limit(40); if(!q.error&&Array.isArray(q.data)) rng=q.data; }catch(e){}
+    snap[g]={open:open?{id:open.id,form_no:open.form_no,last_name_at:open.last_name_at}:null,last_no:last,members:mem,forms:rng};
   }
   snap.at=Date.now();
   try{ localStorage.setItem(BBOF_SNAP,JSON.stringify(snap)); }catch(e){}
 }
 // إضافة اسم لاستمارة محلية (بدون نت). يرجع {closed,form_no,guessed}
+// ── قواعد الاستمارات بدون نت = نفس قواعد السيرفر (assign_donation_to_form / recount_collection_form / trg_cf_close_on_print) ──
+// الاستمارة تغطي عشرة أرقام تنتهي بصفر؛ تُقفل إذا امتلأ مداها أو دخل رقمها الأعلى؛ الرقم يدخل الاستمارة التي يقع بمداها (حتى لو مقفلة)؛ طباعة الاستمارة (ريفيوس/تريما) تقطع مداها عند أعلى رقم فيها.
+function bbofCount(f){ return Math.max((f.base||[]).length, f.base_n||0)+(f.members||[]).length; }
+function bbofRecount(f){
+  const n=bbofCount(f), lo=f.range_lo, hi=f.range_hi;
+  let closed;
+  if(!n) closed=false;
+  else if(hi==null || lo==null) closed=n>=10;
+  else { const top=(f.base||[]).concat(f.members||[]).some(x=>Number(x.bottle_number)===Number(hi)); closed = n>=(hi-lo+1) || top; }
+  if(f.printed_at||f.waiting_print_at||f.cut) closed=true;
+  f.status=closed?'closed':'open';
+}
+function bbofApplyCut(f){
+  try{
+    if(!f||f.cut||f.range_hi==null) return;
+    if(f.group!=='R' && f.group!=='T') return;
+    const nums=(f.base||[]).concat(f.members||[]).map(x=>Number(x.bottle_number)).filter(x=>x>0);
+    const m=nums.length?Math.max.apply(null,nums):null;
+    if(m!=null && m<f.range_hi) f.range_hi=m;
+    f.cut=true; f.status='closed';
+  }catch(e){}
+}
+function bbofAssignRanged(localId,bt,m,g,s,sg,b){
+  const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const locals=s.forms.filter(x=>x.group===g);
+  // كل الاستمارات المعروفة لهذه المجموعة: من لقطة السيرفر (يُفضَّل ما عُدّل محلياً) + المحلية الجديدة
+  const known=[];
+  (sg.forms||[]).forEach(sf=>{
+    const lf=locals.find(x=>x.server_id===sf.id);
+    if(lf) known.push({kind:'l',f:lf,form_no:lf.form_no,lo:lf.range_lo,hi:lf.range_hi});
+    else known.push({kind:'s',sf:sf,form_no:+sf.form_no,lo:sf.range_lo,hi:sf.range_hi});
+  });
+  locals.filter(x=>!x.server_id).forEach(lf=>known.push({kind:'l',f:lf,form_no:lf.form_no,lo:lf.range_lo,hi:lf.range_hi}));
+  const withRange=known.filter(k=>k.lo!=null&&k.hi!=null);
+  let cand=withRange.filter(k=>b>=k.lo&&b<=k.hi).sort((x,y)=>(+y.form_no||0)-(+x.form_no||0))[0]||null;
+  let f;
+  if(cand){
+    if(cand.kind==='l') f=cand.f;
+    else {
+      const sf=cand.sf, isOpen=sg.open&&sg.open.id===sf.id;
+      f={lid:rid(),group:g,status:sf.status,server_id:sf.id,form_no:sf.form_no,guessed:false,
+         base:isOpen?(sg.members||[]):[], base_n:isOpen?0:(+sf.names_count||0), members:[],
+         range_lo:sf.range_lo,range_hi:sf.range_hi,cut:!!sf.cut,printed_at:sf.printed_at||null,waiting_print_at:sf.waiting_print_at||null};
+      s.forms.push(f);
+    }
+  } else {
+    const band_lo=Math.floor((b-1)/10)*10+1, band_hi=band_lo+9;
+    const prevs=withRange.filter(k=>k.hi<b).map(k=>k.hi), nxts=withRange.filter(k=>k.lo>b).map(k=>k.lo);
+    const prev=prevs.length?Math.max.apply(null,prevs):null;
+    const lo=(prev==null)?b:Math.max(band_lo,prev+1);
+    let hi=band_hi; if(nxts.length) hi=Math.min(hi,Math.min.apply(null,nxts)-1);
+    const snapAll=bbofSnap(); let gl=0;
+    ['T','R','B'].forEach(x=>{ if(snapAll[x]) gl=Math.max(gl,+snapAll[x].last_no||0); });
+    s.forms.forEach(x=>{ gl=Math.max(gl,+x.form_no||0); });
+    f={lid:rid(),group:g,status:'open',server_id:null,form_no:gl+1,guessed:true,base:[],members:[],range_lo:lo,range_hi:hi,cut:false};
+    s.forms.push(f);
+  }
+  f.members.push({did:localId,full_name:m.full_name||'',bottle_number:m.bottle_number||'',bottle_type:bt||'',hospital_name:m.hospital_name||'',patient_name:m.patient_name||'',synced:false});
+  f.last_name_at=new Date().toISOString();
+  f.printed_at=null; f.waiting_print_at=null;   // مثل السيرفر: إضافة اسم تُعيد الاستمارة لغير مطبوعة
+  bbofRecount(f);
+  bbofSave(s);
+  try{ if(window.bbm && bbm.applyWrite) bbm.applyWrite('blood_donations',[['update',[{collection_form_id:f.server_id||('lf:'+f.lid)}]],['eq',['id',localId]]]); }catch(e){}
+  return {closed:f.status==='closed',form_no:f.form_no,guessed:!!f.guessed,local:true};
+}
 function bbofAssign(localId,bt,m){
   const g=bbFormGroup(bt), s=bbofLoad(), sg=bbofSnap()[g]||null;
+  { const _b=Number(m.bottle_number)||0; if(sg && Array.isArray(sg.forms) && _b>0){ try{ return bbofAssignRanged(localId,bt,m,g,s,sg,_b); }catch(e){ console.log('ranged offline assign failed → fallback',e); } } }
   let f=s.forms.find(x=>x.group===g && x.status==='open');
   if(!f){
     const lastLocal=s.forms.filter(x=>x.group===g).reduce((a,x)=>Math.max(a,+x.form_no||0),0);
