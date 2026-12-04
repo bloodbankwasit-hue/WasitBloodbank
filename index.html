@@ -3463,7 +3463,7 @@ async function processQueuedOp(op){
       blood_pressure:d.blood_pressure||null,pulse:d.pulse||null,temperature:d.temperature||null,weight:d.weight||null,hemoglobin:d.hemoglobin||null,
       status:'pending_draw',created_by:d.created_by
     }).select('id').single();
-    if(doe){ if(!_usedLocal){ try{ await releaseBottleNumber(d.bottle_type,cl.number); }catch(x){} } throw doe; }
+    if(doe){ if(!_usedLocal){ try{ await releaseBottleNumber(d.bottle_type,cl.number); }catch(x){ try{ toast('⚠️ تعذر إرجاع الرقم '+cl.number+' للمخزن: '+(x.message||x),'error',12000); }catch(e){} } } throw doe; }
       newDon=_nd; if(newDon&&newDon.id&&d.local_id) bbIdMapSet(d.local_id,newDon.id);
       try{ bbDupWarn(cl.number,newDon&&newDon.id); }catch(e){}
     }

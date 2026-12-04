@@ -482,7 +482,7 @@ async function saveReception(){
         hemoglobin:parseFloat(G('rc-hgb').value)||null,
         status:'pending_draw', created_by:payload.created_by
       }).select().single();
-      if(doe){ if(claimed){ try{ await releaseBottleNumber(btype,bnum); }catch(x){} } throw doe; }
+      if(doe){ if(claimed){ try{ await releaseBottleNumber(btype,bnum); }catch(x){ toast('⚠️ تعذر إرجاع الرقم '+bnum+' للمخزن (قد يُفقد من التسلسل): '+(x.message||x),'error',12000); } } setTimeout(()=>{ try{ db.rpc('bb_heal_numbers').then(()=>{},()=>{}); }catch(x){} },60000); throw doe; }
       try{ bbDupWarn(bnum,don.id); }catch(x){}
       // the donation joins the open collection form of its group (a new form opens automatically after 10 names)
       const formInfo = await bbAssignForm(don.id, btype);
@@ -632,3 +632,6 @@ function bbAddrRemember(a){
   });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape'||e.key==='Enter') hide(); });
 })();
+
+// ترميم تلقائي: أي رقم ضاع بين أرقام مستخدمة (حفظ فاشل) يرجع للمخزن (الدالة bb_heal_numbers بالسيرفر؛ تتجاهل الخطأ لو غير منشأة)
+try{ setTimeout(()=>{ try{ db.rpc('bb_heal_numbers').then(()=>{},()=>{}); }catch(x){} },8000); }catch(x){}
