@@ -586,9 +586,17 @@ async function bbAddrLoad(force){
   if(BB_ADDR.loading) return BB_ADDR.loading;
   BB_ADDR.loading=(async()=>{
     const cnt=new Map();
+    // 1) النسخة المحلية للمتبرعين (فورية، وتعمل بدون نت) — هي المصدر الأول
     try{
-      for(let from=0; from<20000; from+=1000){
-        const r=await db.from('donors').select('address').eq('is_deleted',false).range(from,from+999);
+      if(window.bbm && bbm.donorAddresses){
+        const loc=await bbm.donorAddresses();
+        if(loc && loc.length){ loc.forEach(x=>{ const k=_addrNorm(x.a); const o=cnt.get(k); if(o) o.n+=x.n; else cnt.set(k,{a:x.a,n:x.n,k}); }); BB_ADDR.rows=[...cnt.values()]; BB_ADDR.ts=Date.now(); BB_ADDR.loading=null; return BB_ADDR.rows; }
+      }
+    }catch(e){}
+    // 2) لا توجد نسخة محلية بعد: من السيرفر مرتّبة (ترتيب ثابت حتى لا تتكرر/تضيع صفوف بين الدفعات)
+    try{
+      for(let from=0; from<60000; from+=1000){
+        const r=await db.from('donors').select('address').eq('is_deleted',false).order('id',{ascending:true}).range(from,from+999);
         if(r.error||!r.data) break;
         r.data.forEach(x=>{ const a=String(x.address||'').replace(/\s+/g,' ').trim(); if(a.length<2) return; const k=_addrNorm(a); const o=cnt.get(k); if(o) o.n++; else cnt.set(k,{a,n:1,k}); });
         if(r.data.length<1000) break;

@@ -463,7 +463,16 @@
     setInterval(render,30000); render();
   }
   async function reset(){ for(const k in TB) delete TB[k]; const d=await open(); for(const s of ['donors','donations','meta']){ const tx=d.transaction(s,'readwrite'); tx.objectStore(s).clear(); } D=null; LAST=null; return sync(); }
-  window.bbm={start,sync,applyWrite,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
+  // عناوين المتبرعين من النسخة المحلية (فورية وتعمل بدون نت): [{a:العنوان, n:عدد مرات الاستعمال}]
+  async function donorAddresses(){
+    try{
+      if(!(await metaGet('lastSync'))) return null;
+      const rows=await loadAll('donors'); const cnt=new Map();
+      for(const r of (rows||[])){ if(r.is_deleted) continue; const a=String(r.address||'').replace(/\s+/g,' ').trim(); if(a.length<2) continue; const o=cnt.get(a); if(o) o.n++; else cnt.set(a,{a,n:1}); }
+      return [...cnt.values()];
+    }catch(e){ return null; }
+  }
+  window.bbm={start,sync,applyWrite,donorAddresses,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
     ready:async()=>!!(await metaGet('lastSync'))};
   window.bbmStart=start; window.bbmSync=sync;
 })();
