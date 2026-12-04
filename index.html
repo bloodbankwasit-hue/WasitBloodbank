@@ -988,7 +988,7 @@ tbody tr:hover td{background:#fafafa}
 <style id="bb-refresh-css">
 #bbRefreshBtn{width:36px;height:36px;border-radius:50%;border:1px solid #E5E7EB;background:#fff;color:#BE123C;font-size:20px;line-height:1;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex-shrink:0;-webkit-tap-highlight-color:transparent}
 #bbRefreshBtn:active{background:#FFF1F2}
-#bbRefreshBtn.spin{animation:bbspin .8s linear infinite;pointer-events:none;opacity:.7}
+#bbRefreshBtn.spin,.btn-out.spin{animation:bbspin .8s linear infinite;pointer-events:none;opacity:.7}
 @keyframes bbspin{to{transform:rotate(360deg)}}
 </style>
 </head>
@@ -1106,6 +1106,7 @@ tbody tr:hover td{background:#fafafa}
         <div class="sf-av" id="sfAv">م</div>
         <div><div class="sf-name" id="sfName">...</div><div class="sf-role" id="sfRole">...</div></div>
       </div>
+      <button class="btn-out" data-bbrefresh="1" onclick="bbHardRefresh()" style="margin-bottom:6px" title="تحديث التطبيق للنسخة الأخيرة"><i class="ti ti-refresh"></i> تحديث النسخة</button>
       <button class="btn-out" id="opsBtn" onclick="bbOpsOpen()" style="margin-bottom:6px"><i class="ti ti-clock-up"></i> العمليات المعلّقة <span id="opsBadge" style="display:none;background:#DC2626;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-right:4px"></span></button>
       <button class="btn-out" onclick="doLogout()"><i class="ti ti-logout"></i> تسجيل الخروج</button>
     </div>
@@ -1128,7 +1129,7 @@ tbody tr:hover td{background:#fafafa}
             <div class="ah-sub">واسط — وزارة الصحة</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><div class="ah-online"><span></span> متصل</div><button id="bbRefreshBtn" type="button" onclick="bbHardRefresh()" title="تحديث التطبيق للنسخة الأخيرة" aria-label="تحديث">↻</button></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><div class="ah-online"><span></span> متصل</div><button id="bbRefreshBtn" data-bbrefresh="1" type="button" onclick="bbHardRefresh()" title="تحديث التطبيق للنسخة الأخيرة" aria-label="تحديث">↻</button></div>
       </div>
       <div class="ah-user">
         <div class="ah-user-l">
@@ -6600,9 +6601,9 @@ window.addEventListener('load', ()=>{ appInit().catch(e=>console.log('appInit er
 
 // زر التحديث: يجلب آخر نسخة من التطبيق (يتجاوز الكاش) ثم يعيد التحميل — بدل الريفرش/F5. لا يمس البيانات المحفوظة (العمليات المعلّقة والمسودات تبقى محلياً)
 async function bbHardRefresh(){
-  const b=document.getElementById('bbRefreshBtn');
+  const _bs=Array.from(document.querySelectorAll('[data-bbrefresh]'));
   if(!navigator.onLine || (typeof IS_ONLINE!=='undefined' && !IS_ONLINE)){ try{ toast('لا يوجد اتصال — لا يمكن جلب نسخة جديدة الآن','error',5000); }catch(e){} return; }
-  if(b) b.classList.add('spin');
+  _bs.forEach(x=>x.classList.add('spin'));
   try{ toast('جاري البحث عن آخر نسخة…','info',3000); }catch(e){}
   try{
     if('serviceWorker' in navigator){
