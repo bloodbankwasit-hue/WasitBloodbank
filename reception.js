@@ -483,6 +483,7 @@ async function saveReception(){
         status:'pending_draw', created_by:payload.created_by
       }).select().single();
       if(doe){ if(claimed){ try{ await releaseBottleNumber(btype,bnum); }catch(x){} } throw doe; }
+      try{ bbDupWarn(bnum,don.id); }catch(x){}
       // the donation joins the open collection form of its group (a new form opens automatically after 10 names)
       const formInfo = await bbAssignForm(don.id, btype);
       // بعد حفظ التبرع هذه الخطوات مستقلة عن بعضها (وكانت تُنفَّذ بالتسلسل) → تُنفَّذ معاً: التدقيق + استهلاك الرقم + جلب رقم الاستمارة

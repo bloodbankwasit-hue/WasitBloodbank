@@ -379,16 +379,18 @@
     try{ await syncBN(); }catch(e){}
   }
   async function usedNumbers(){
-    const rows=await loadAll('blood_donations'); const set=new Set();
-    for(const r of rows) if(r.bottle_number!=null) set.add(Number(r.bottle_number));
-    return set;
+    const rows=await loadAll('blood_donations'); const map=new Map();   // رقم → أحدث تاريخ تسجيل (للتمييز بين الدورة الحالية والسابقة)
+    for(const r of rows){ if(r.bottle_number==null || r.is_deleted || r.status==='damaged' || r.status==='rejected_positive') continue;
+      const n=Number(r.bottle_number), t=r.created_at?Date.parse(r.created_at):Infinity; if(!(map.has(n) && map.get(n)>=t)) map.set(n,t); }
+    return map;
   }
   // يقترح رقماً بنفس منطق الاستقبال: الأرقام المعادة أولاً ثم التسلسل، مع تخطي المستعمل وأرقام الحملات
   async function allocBN(sqk){
     const st=await metaGet('bn_state'); if(!st) return null;
     const loc=(await metaGet('bn_local'))||{used:[],next:{}};
     const used=await usedNumbers(), camp=new Set((st.camp||[]).map(Number)), locSet=new Set((loc.used||[]).map(Number));
-    const blocked=n=>used.has(n)||camp.has(n)||locSet.has(n);
+    const seqCreated=(st.seqs[sqk]&&st.seqs[sqk].created_at)?Date.parse(st.seqs[sqk].created_at):0;   // الأرقام المستخدمة قبل بدء التسلسل الحالي = دورة سابقة (لا تُتخطّى)
+    const blocked=n=>(used.has(n)&&used.get(n)>=seqCreated)||camp.has(n)||locSet.has(n);
     const pool=(st.pool||[]).filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number))).sort((x,y)=>x.bottle_number-y.bottle_number);
     if(pool.length) return {number:Number(pool[0].bottle_number),poolId:pool[0].id};
     const seq=st.seqs[sqk]; if(!seq) return null;

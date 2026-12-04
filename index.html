@@ -2401,10 +2401,7 @@ function bbIdLenError(el){
 async function bbRangeClash(from,to,opt){
   opt=opt||{};
   const m=[];
-  const _since=await campCycleSince(from,to);
-  let dq=db.from('blood_donations').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to).eq('component_type','دم كامل').eq('is_deleted',false); dq=dq.not('status','in','(dispatched,damaged,rejected_positive,separated)'); if(_since) dq=dq.gte('created_at',_since);
-  const d=await dq.limit(4);   // المحذوفة (حذف ناعم) لا تُعدّ مسجّلة
-  if(d.data&&d.data.length) m.push('قناني مسجّلة مسبقاً (مثل '+d.data.map(r=>r.bottle_number).join('، ')+')');
+  const _since=await campCycleSince(from,to);   // قناني الدورات السابقة لا تمنع إضافة/تعديل التسلسل (إعادة التسلسل مشروعة)
   let cq=db.from('campaign_slots').select('bottle_number').gte('bottle_number',from).lte('bottle_number',to); if(_since) cq=cq.gte('created_at',_since);
   const c=await cq.limit(4);
   if(c.data&&c.data.length) m.push('أرقام محجوزة لحملة (مثل '+c.data.map(r=>r.bottle_number).join('، ')+')');
@@ -2616,6 +2613,25 @@ async function bbFetchAll(build,size){
 const SEQ_SHARED=['أحادي','ثنائي','رباعي','رباعي SAG','مفلتر'];
 const SEQ_SHARED_KEY='تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)';
 function seqKey(t){ return SEQ_SHARED.includes(t) ? SEQ_SHARED_KEY : t; }
+// تكرار رقم القنينة: المشروع = تسلسل أُعيد/عُدّل (يسجّله السيرفر)، وغير المشروع (بدون إعادة تسلسل) يوقفه السيرفر.
+// القناني التالفة/المرفوضة (مخزن الإتلاف) لا تُعدّ ولا ينبَّه عنها.
+async function bbNumConflict(n){ try{ const r=await db.rpc('bb_num_conflict',{p_num:n,p_comp:'دم كامل',p_excl:null}); return (r&&!r.error&&r.data)?r.data:null; }catch(e){ return null; } }
+const _BB_ST={in_stock:'بالمخزن',separated:'مفصولة',dispatched:'منصرفة',damaged:'تالفة',rejected_positive:'مرفوضة (موجبة)',pending_draw:'بانتظار السحب',pending_lab:'بانتظار الفحص',pending_release:'بانتظار الإطلاق'};
+async function bbDupWarn(num,exceptId){
+  try{
+    if(num==null) return;
+    const q=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,donation_date,expiry_date,created_at,donors(full_name)').eq('bottle_number',num).eq('is_deleted',false).order('created_at',{ascending:true});
+    const rows=(q.data||[]).filter(r=>r.id!==exceptId && !['damaged','rejected_positive','dispatched'].includes(r.status)); if(!rows.length) return;
+    let b=document.getElementById('bbDupBanner'); if(b) b.remove();
+    b=document.createElement('div'); b.id='bbDupBanner';
+    b.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;width:min(720px,94vw);max-height:60vh;overflow:auto;background:#FFFBEB;border:2px solid #F59E0B;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.25);padding:14px 16px;direction:rtl';
+    b.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="font-weight:800;font-size:17px;color:#92400E">⚠️ تنبيه: الرقم '+esc(num)+' مستخدم سابقاً (أُعيد التسلسل) — لا يعيق العمل</div><button onclick="this.closest(\'#bbDupBanner\').remove()" style="border:none;background:#FDE68A;border-radius:50%;width:30px;height:30px;font-size:16px;cursor:pointer">✕</button></div>'
+      +'<div style="font-size:14px;color:#78350F;margin:6px 0">تفاصيل القنينة الموجودة (وكل مكوّناتها إن كانت مفصولة):</div>'
+      +rows.map(r=>`<div style="background:#fff;border:1px solid #FDE68A;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:15px;line-height:1.7"><b>${esc(r.donors?.full_name||'—')}</b> — فصيلة ${esc(r.blood_type||'—')} — نوع القنينة: ${esc(r.bottle_type||'—')}<br>المكوّن: ${esc(r.component_type||'دم كامل')} — الحالة: ${esc(_BB_ST[r.status]||r.status||'—')} — سحب: ${fd(r.draw_date||r.donation_date)}${r.expiry_date?' — نفاد: '+fd(r.expiry_date):''}</div>`).join('');
+    document.body.appendChild(b);
+    setTimeout(()=>{ try{ b.remove(); }catch(e){} },45000);
+  }catch(e){}
+}
 // Return a bottle number to the reuse pool — never twice (a double click / retry used to add the same
 // number again, and the pool then offered it to two donors).
 async function releaseBottleNumber(type,num){
@@ -3424,8 +3440,8 @@ async function processQueuedOp(op){
     // تكرار المحاولة (انقطع الاتصال بعد نجاح الإدخال): لا ننشئ قنينة ثانية، بل نتبنّى المُدخلة سابقاً
     if(d.local_id && bbIdMap()[d.local_id]){ newDon={id:bbIdMap()[d.local_id]}; _adopted=true; _usedLocal=!!d.local_bn; }
     if(!_adopted && d.local_bn && d.bottle_number>0){
-      const{data:dup}=await db.from('blood_donations').select('id,donor_id').eq('bottle_number',d.bottle_number).limit(1);
-      if(!dup||!dup.length){ cl={number:d.bottle_number}; _usedLocal=true; }
+      const{data:dup}=await db.from('blood_donations').select('id,donor_id').eq('bottle_number',d.bottle_number).eq('is_deleted',false).order('created_at',{ascending:false}).limit(1);
+      if(!dup||!dup.length||!(await bbNumConflict(d.bottle_number))){ cl={number:d.bottle_number}; _usedLocal=true; }
       else if(dup[0].donor_id===dn.id){ newDon={id:dup[0].id}; _adopted=true; _usedLocal=true; }
     }
     if(!_adopted){
@@ -3434,7 +3450,7 @@ async function processQueuedOp(op){
         if(r.error && /لا يوجد تسلسل/.test(r.error.message||'') && d.bottle_number>0){
           // الدالة لا ترى التسلسل: نعتمد الرقم المطبوع، فإن كان مأخوذاً (اسمان أخذا نفس الرقم) نأخذ أول رقم حر بعده وننبّه
           let n=d.bottle_number;
-          for(let k=0;k<60;k++){ const{data:u}=await db.from('blood_donations').select('id').eq('bottle_number',n).eq('is_deleted',false).limit(1); if(!u||!u.length) break; n++; }
+          for(let k=0;k<60;k++){ if(!(await bbNumConflict(n))) break; n++; }
           cl={number:n,_fb:true}; _usedLocal=true;
         }
         else { if(r.error||!r.data||!r.data.number) throw new Error('تعذر حجز رقم قنينة: '+((r.error&&r.error.message)||'')); cl=r.data; }
@@ -3449,6 +3465,7 @@ async function processQueuedOp(op){
     }).select('id').single();
     if(doe){ if(!_usedLocal){ try{ await releaseBottleNumber(d.bottle_type,cl.number); }catch(x){} } throw doe; }
       newDon=_nd; if(newDon&&newDon.id&&d.local_id) bbIdMapSet(d.local_id,newDon.id);
+      try{ bbDupWarn(cl.number,newDon&&newDon.id); }catch(e){}
     }
     if(_usedLocal){ // نُقدّم عدّاد السيرفر بعد الرقم المحلي، أو نحذفه من مخزن الأرقام المعادة
       try{
@@ -6222,9 +6239,7 @@ async function fetchNextBN(){
       .select('id,bottle_number').eq('bottle_type',sqk)
       .order('bottle_number',{ascending:true}).limit(1);
     if(!_p||!_p.length) break;
-    let q=db.from('blood_donations').select('id').eq('bottle_number',_p[0].bottle_number).eq('component_type','دم كامل').eq('is_deleted',false).not('status','in','(dispatched,damaged,rejected_positive,separated)');
-    q = sqk==='تريما' ? q.eq('bottle_type','تريما') : q.neq('bottle_type','تريما');
-    const{data:_u}=await q.limit(1);
+    const _u=(await bbNumConflict(_p[0].bottle_number))?[1]:[];
     if(_u&&_u.length){ try{ await db.from('bottle_number_pool').delete().eq('id',_p[0].id); }catch(e){} continue; }
     pooled=_p; break;
   }
