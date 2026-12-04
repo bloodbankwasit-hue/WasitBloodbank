@@ -466,7 +466,9 @@ async function saveReception(){
       // show the same number; the server hands each save a different one and skips numbers already in use).
       let claimed=false;
       { const shown=bnum;
-        const{data:cl,error:cle}=await db.rpc('claim_bottle_number',{p_type:btype});
+        let{data:cl,error:cle}=await db.rpc('claim_bottle_number',{p_type:btype});
+        // انتهى التسلسل لحظة الحفظ (مثلاً جهاز آخر أخذ الرقم الأخير): نجدّده تلقائياً من القالب ونعيد المحاولة مرة واحدة بدل أن يفشل الحفظ
+        if(cle && /انتهى تسلسل/.test(cle.message||'')){ try{ const _rn=await seqAutoRenew(seqKey(btype)); if(_rn){ const _r2=await db.rpc('claim_bottle_number',{p_type:btype}); cl=_r2.data; cle=_r2.error; } }catch(x){} }
         if(!cle && cl && cl.number){ bnum=cl.number; claimed=true;
           if(bnum!==shown) toast('ℹ️ رقم القنينة صار '+bnum+' (الرقم '+shown+' كان مستخدماً)','info',6000); }
         else if(cle && /لا يوجد تسلسل/.test(cle.message||'') && bnum>0){ /* الدالة لا ترى التسلسل: نعتمد الرقم الظاهر ويُقدَّم العدّاد بعد الحفظ */ }

@@ -3455,7 +3455,8 @@ async function processQueuedOp(op){
     }
     if(!_adopted){
       if(!cl){
-        const r=await db.rpc('claim_bottle_number',{p_type:d.bottle_type});
+        let r=await db.rpc('claim_bottle_number',{p_type:d.bottle_type});
+        if(r.error && /انتهى تسلسل/.test(r.error.message||'')){ try{ const _rn=await seqAutoRenew(seqKey(d.bottle_type)); if(_rn) r=await db.rpc('claim_bottle_number',{p_type:d.bottle_type}); }catch(x){} }
         if(r.error && /لا يوجد تسلسل/.test(r.error.message||'') && d.bottle_number>0){
           // الدالة لا ترى التسلسل: نعتمد الرقم المطبوع، فإن كان مأخوذاً (اسمان أخذا نفس الرقم) نأخذ أول رقم حر بعده وننبّه
           let n=d.bottle_number;
