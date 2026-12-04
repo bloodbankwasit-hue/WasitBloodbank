@@ -2592,7 +2592,7 @@ async function markDonationExit(ids, reason){
   // the soft_delete_donations() database function (security definer). If that function has not been
   // created yet, fall back to the old direct update so nothing else changes.
   const rp=await db.rpc('soft_delete_donations',{p_ids:ids,p_reason:reason||null});
-  if(!rp.error) return {error:null};
+  if(!rp.error){ try{ bbofRemove(ids); }catch(e){} return {error:null}; }
   if(!(rp.error.code==='PGRST202' || /could not find the function|soft_delete_donations/i.test(rp.error.message||''))) return {error:rp.error};
   let r=await db.from('blood_donations').update({is_deleted:true, exit_reason:reason}).in('id',ids);
   if(r.error && /exit_reason/i.test(r.error.message||'')) r=await db.from('blood_donations').update({is_deleted:true}).in('id',ids);
@@ -5914,7 +5914,7 @@ async function bbofSnapRefresh(){
     let mem=[];
     if(open){
       const m=await db.rpc('form_members',{p_forms:[open.id]}); if(m.error) return;
-      mem=(m.data||[]).map(x=>({full_name:x.full_name,bottle_number:x.bottle_number,bottle_type:x.bottle_type,hospital_name:x.hospital_name,patient_name:x.patient_name,exit_reason:x.exit_reason||null}));
+      mem=(m.data||[]).map(x=>({id:x.id,full_name:x.full_name,bottle_number:x.bottle_number,bottle_type:x.bottle_type,hospital_name:x.hospital_name,patient_name:x.patient_name,exit_reason:x.exit_reason||null}));
     }
     // مدى كل استمارة (من/إلى/مقطوعة) لتطبيق قواعد السيرفر محلياً بدون نت؛ إن تعذّرت القراءة تبقى null فيعمل المنطق القديم (10 أسماء)
     let rng=null;
@@ -6011,6 +6011,20 @@ function bbofAssign(localId,bt,m){
   bbofSave(s);
   try{ if(window.bbm && bbm.applyWrite) bbm.applyWrite('blood_donations',[['update',[{collection_form_id:f.server_id||('lf:'+f.lid)}]],['eq',['id',localId]]]); }catch(e){}
   return {closed:f.status==='closed',form_no:f.form_no,guessed:!!f.guessed,local:true};
+}
+// انسحاب/حذف اسم (بدون نت أو بعده): يُزال من الاستمارة المحلية ويُعاد حساب إغلاقها كما يفعل السيرفر (recount_collection_form)
+function bbofRemove(ids){
+  try{
+    ids=[].concat(ids||[]).map(String); if(!ids.length) return;
+    const s=bbofLoad(), map=(typeof bbIdMap==='function')?bbIdMap():{}; let hit=false;
+    s.forms.forEach(f=>{
+      const hadM=f.members.length, hadB=(f.base||[]).length;
+      f.members=f.members.filter(x=>!(ids.includes(String(x.did))||ids.includes(String(map[x.did]))));
+      f.base=(f.base||[]).filter(x=>!(x&&x.id!=null&&ids.includes(String(x.id))));
+      if(f.members.length!==hadM||(f.base||[]).length!==hadB){ hit=true; if(f.base_n) f.base_n=Math.max(0,f.base_n-(hadB-(f.base||[]).length)-0); bbofRecount(f); }
+    });
+    if(hit) bbofSave(s);
+  }catch(e){}
 }
 // استقبال محلي فشل بالمزامنة → يُزال اسمه من الاستمارة المحلية
 function bbofDrop(localId){

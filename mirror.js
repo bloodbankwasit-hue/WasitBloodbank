@@ -398,8 +398,13 @@
     const ren=loc.renew[sqk]||null;   // تجديد محلي (بدون نت): تسلسل جديد من القالب بدأ الآن
     const seqCreated=ren?ren.at:((st.seqs[sqk]&&st.seqs[sqk].created_at)?Date.parse(st.seqs[sqk].created_at):0);   // الأرقام المستخدمة قبل بدء التسلسل الحالي = دورة سابقة (لا تُتخطّى)
     const blocked=n=>(used.has(n)&&used.get(n)>=seqCreated)||camp.has(n)||locSet.has(n);
-    const pool=(st.pool||[]).filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number))).sort((x,y)=>x.bottle_number-y.bottle_number);
-    if(pool.length) return {number:Number(pool[0].bottle_number),poolId:pool[0].id};
+    // الأرقام المعادة: لقطة السيرفر + ما أُعيد محلياً بدون نت (انسحاب/حذف/تغيير نوع) حتى يُستعمل فوراً
+    const _srvIds=new Set((st.pool||[]).map(x=>String(x.id)));
+    let _loc=[]; try{ _loc=(await loadAll('bottle_number_pool'))||[]; }catch(e){}
+    const _seen=new Set((st.pool||[]).map(x=>x.bottle_type+'|'+Number(x.bottle_number)));
+    const poolAll=(st.pool||[]).concat(_loc.filter(x=>x&&x.bottle_type===sqk&&x.bottle_number!=null&&!_seen.has(x.bottle_type+'|'+Number(x.bottle_number))));
+    const pool=poolAll.filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number))).sort((x,y)=>x.bottle_number-y.bottle_number);
+    if(pool.length) return {number:Number(pool[0].bottle_number),poolId:_srvIds.has(String(pool[0].id))?pool[0].id:null};
     const seq=ren?{id:null,current_number:ren.start,end_number:ren.end}:st.seqs[sqk]; if(!seq) return null;
     let n=Math.max(Number(seq.current_number),Number(loc.next[sqk]||0));
     while(n<=Number(seq.end_number) && blocked(n)) n++;
