@@ -988,7 +988,7 @@ tbody tr:hover td{background:#fafafa}
 <style id="bb-refresh-css">
 #bbRefreshBtn{width:36px;height:36px;border-radius:50%;border:1px solid #E5E7EB;background:#fff;color:#BE123C;font-size:20px;line-height:1;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex-shrink:0;-webkit-tap-highlight-color:transparent}
 #bbRefreshBtn:active{background:#FFF1F2}
-#bbRefreshBtn.spin,.btn-out.spin{animation:bbspin .8s linear infinite;pointer-events:none;opacity:.7}
+#bbRefreshBtn.spin,.btn-out.spin,.dt-logout.spin{animation:bbspin .8s linear infinite;pointer-events:none;opacity:.7}
 @keyframes bbspin{to{transform:rotate(360deg)}}
 </style>
 </head>
@@ -1157,6 +1157,7 @@ tbody tr:hover td{background:#fafafa}
       <button class="dt-logout" id="secStatsBtn" style="display:none" onclick="openSecStats(window._secStatsKey)" title="إحصائيات عمل هذا القسم">📊 إحصائيات القسم</button>
       <span class="tb-date" id="tbDate"></span>
       <button class="dt-logout" id="dtPrinterBtn" style="display:none" onclick="openPrinterSettings()" title="إعدادات الطابعات">🖨️ الطابعات</button>
+      <button class="dt-logout" data-bbrefresh="1" onclick="bbHardRefresh()" title="تحديث التطبيق للنسخة الأخيرة (بدل F5)">↻ تحديث</button>
       <button class="dt-logout" onclick="bbAskLogout()" title="تسجيل الخروج"><i class="ti ti-logout"></i> <span id="dtUserName"></span> · خروج</button>
     </div>
     <div class="page">
