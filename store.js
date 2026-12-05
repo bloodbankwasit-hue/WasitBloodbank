@@ -1,3 +1,9 @@
+// تجميع بالأيام: عنوان التاريخ + خط ثم عمليات اليوم (الأحدث أولاً)
+window.bbDayList=window.bbDayList||function(list,dateOf,card){
+  const m=new Map(); (list||[]).forEach(x=>{ const d=String(dateOf(x)||'').slice(0,10); (m.get(d)||m.set(d,[]).get(d)).push(x); });
+  return [...m.keys()].sort().reverse().map(d=>{ const p=d.split('-'); const t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
+    return '<div style="display:flex;align-items:center;gap:8px;margin:18px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15.5px;color:#1E1B4B">📅 '+t+'</b><span style="font-size:12px;color:#6B7280;background:#F3F4F6;border-radius:10px;padding:1px 8px">'+m.get(d).length+'</span></div>'+m.get(d).map(card).join(''); }).join('');
+};
 // ================================================================
 // المخزن — مواد المصرف (ككل): الاسم، العدد، الإكسباير. إضافة مواد، سحب مواد، وأرشيف بفترة محددة.
 //  • كل إضافة = «دفعة» لها إكسباير يُدخَل يدوياً (اختياري). السحب يأخذ من أقرب إكسباير أولاً (ولا يأخذ المنتهي تلقائياً).
@@ -209,8 +215,14 @@ function stDrawArchive(){
       ${_stArcKind==='device'?`<div style="flex:1;text-align:center;border:1.5px solid #FDE68A;background:#FFFBEB;border-radius:12px;padding:10px"><div style="font-size:26px;font-weight:900;color:#92400E">${fnum(tscr)}</div><div style="color:#92400E;font-weight:700">إجمالي المُتلَف</div></div>`:''}</div>`
    +(rows.length?`<div style="font-weight:800;margin:6px 0">ملخص كل مادة</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F3F4F6"><th style="padding:6px;text-align:right">المادة</th><th>المُضاف</th><th>المسحوب</th>${_stArcKind==='device'?'<th>المُتلَف</th>':''}</tr></thead><tbody>`
      +Object.entries(sum).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,v])=>`<tr style="border-top:1px solid #F1F5F9;text-align:center"><td style="padding:6px;text-align:right;font-weight:700">${esc(n)}</td><td style="color:#166534;font-weight:800">${fnum(v.in)}</td><td style="color:#B91C1C;font-weight:800">${fnum(v.out)}</td>${_stArcKind==='device'?`<td style="color:#92400E;font-weight:800">${fnum(v.scrap)}</td>`:''}</tr>`).join('')+'</tbody></table></div>'
-     +`<div style="font-weight:800;margin:14px 0 6px">الحركات (${fnum(rows.length)})</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14.5px"><thead><tr style="background:#F3F4F6"><th style="padding:6px">التاريخ</th><th>المادة</th><th>الحركة</th><th>العدد</th><th>الإكسباير</th><th>ملاحظة</th><th>بواسطة</th></tr></thead><tbody>`
-     +rows.map(m=>`<tr style="border-top:1px solid #F1F5F9;text-align:center"><td style="padding:6px">${fd(m.move_date)}</td><td style="font-weight:700">${esc(m.store_items?.name||'')}</td><td style="color:${m._k==='in'?'#166534':m._k==='scrap'?'#92400E':'#B91C1C'};font-weight:800">${m._k==='in'?'إضافة':m._k==='scrap'?'إتلاف':'سحب'}</td><td style="font-weight:800">${fnum(m.qty)}</td><td>${m.expiry_date?fd(m.expiry_date):'—'}</td><td style="font-size:13px;color:#475569">${esc(m.note||'')}</td><td style="font-size:13px">${esc(m.created_by_name||'')}</td></tr>`).join('')+'</tbody></table></div>'
+     +`<div style="font-weight:800;margin:14px 0 2px">الحركات (${fnum(rows.length)})</div>`
+     +bbDayList(rows,m=>m.move_date,m=>{
+       const k=m._k, col=k==='in'?['#DCFCE7','#166534','＋','إضافة']:k==='scrap'?['#FEF3C7','#92400E','🗑','إتلاف']:['#FEE2E2','#B91C1C','－','سحب'];
+       return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #E5E7EB;border-radius:14px;background:#fff;margin-bottom:8px;padding:10px 14px;box-shadow:0 1px 3px rgba(0,0,0,.04)">
+         <div style="width:44px;height:44px;border-radius:12px;background:${col[0]};color:${col[1]};display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900">${col[2]}</div>
+         <div><div style="font-weight:800;font-size:16px">${esc(m.store_items?.name||'')}</div>
+           <div style="font-size:13px;color:#6B7280;margin-top:2px;display:flex;gap:10px;flex-wrap:wrap">${m.expiry_date?'<span>إكسباير: '+fd(m.expiry_date)+'</span>':''}${m.note?'<span>📝 '+esc(m.note)+'</span>':''}${m.created_by_name?'<span>👤 '+esc(m.created_by_name)+'</span>':''}</div></div>
+         <div style="text-align:center"><div style="font-size:22px;font-weight:900;color:${col[1]}">${fnum(m.qty)}</div><div style="font-size:12.5px;font-weight:800;color:${col[1]}">${col[3]}</div></div></div>`; })
     :'<div class="empty"><p>لا توجد حركات بهذه الفترة</p></div>');
 }
 function stExport(fmt){

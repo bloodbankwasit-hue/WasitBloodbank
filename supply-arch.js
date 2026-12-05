@@ -58,7 +58,7 @@ function saEnsure(){
     #supplyArchModal .sa2-act .btn{padding:6px 10px;font-size:13px}
     #supplyArchModal .sa2-chev{color:#9CA3AF;font-size:18px;transition:transform .15s} #supplyArchModal .sa2-card.open .sa2-chev{transform:rotate(180deg)}
     #supplyArchModal .sa2-body{border-top:1px solid #F3F4F6;padding:12px 14px;background:#FAFAFB}
-    #supplyArchModal .sa2-grp{margin-bottom:10px} #supplyArchModal .sa2-gh{font-size:13.5px;margin-bottom:5px;display:flex;gap:8px;align-items:center}
+    #supplyArchModal .sa2-grp{margin-bottom:10px} #supplyArchModal .sa2-grp+.sa2-grp{border-top:2px solid #E5E7EB;padding-top:12px;margin-top:12px} #supplyArchModal .sa2-gh{font-size:13.5px;margin-bottom:5px;display:flex;gap:8px;align-items:center}
     #supplyArchModal .sa2-bt{background:#FEE2E2;color:#991B1B;border-radius:8px;padding:0 8px;font-weight:800} #supplyArchModal .sa2-n{color:#6B7280;font-weight:700}
     #supplyArchModal .sa2-chips{display:flex;flex-wrap:wrap;gap:6px}
     #supplyArchModal .sa2-chip{background:#fff;border:1px solid #D1D5DB;border-radius:8px;padding:3px 10px;font-weight:800;font-size:15px;color:#111827;display:inline-flex;gap:6px;align-items:center}
@@ -140,7 +140,7 @@ async function saLoadBookRecs(from,to,q){
 const SA_EXT_KIND={hospital:'تجهيز مستشفى',hand:'تجهيز باي هاند',destroy:'إتلاف'};
 async function saLoadExt(from,to,q){
   try{
-    let r=db.from('opening_dispatch').select('kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
+    let r=db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
     if(from) r=r.gte('dispatch_date',from); if(to) r=r.lte('dispatch_date',to);
     const{data,error}=await r; if(error) return [];
     let list=data||[]; const t=(q||'').toLowerCase();
@@ -179,7 +179,7 @@ function saExtHtml(){
       return '<div class="sa2-card'+(open?' open':'')+'"><div class="sa2-head" onclick="saExtToggle('+i+')"><div class="sa2-ic">'+(ICON[o.kind]||'📦')+'</div>'
         +'<div><div class="sa2-t">'+saEsc(who)+'</div><div class="sa2-s"><span>'+saEsc(SA_EXT_KIND[o.kind]||o.kind)+'</span>'+(o.book?'<span>كتاب رقم <b>'+saEsc(o.book)+'</b></span>':'')+(o.kind==='hand'&&o.hosp?'<span>'+saEsc(o.hosp)+'</span>':'')+(p.label&&o.kind!=='destroy'?'<span>'+saEsc(p.label)+'</span>':'')+'</div>'
         +'<div class="sa2-badges"><span class="sa2-b '+(CLS[o.kind]||'')+'">'+o.qty+' وحدة</span>'+Object.entries(comps).map(([k,v])=>'<span class="sa2-b">'+saEsc(k)+' '+v+'</span>').join('')+'</div></div>'
-        +'<div class="sa2-act"><i class="ti ti-chevron-down sa2-chev"></i></div></div>'
+        +'<div class="sa2-act" onclick="event.stopPropagation()"><button class="btn" onclick="saExtEdit('+i+')"><i class="ti ti-edit"></i> تعديل</button><i class="ti ti-chevron-down sa2-chev" onclick="saExtToggle('+i+')"></i></div></div>'
         +(open?'<div class="sa2-body">'+(p.bottles.length?saChips(p.bottles,false):'<div style="color:#6B7280">'+(o.items.map(r=>saEsc(saLbl(r.component_type||'—'))+' '+saX(r.blood_type||'—')+' × '+r.qty).join(' · ')||'لا تفاصيل')+'</div>')+(!p.bottles.length&&p.label?'':'')+'</div>':'')
         +'</div>'; });
 }
@@ -188,7 +188,7 @@ const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستش
 function saBookRecsHtml(list){
   if(!list.length) return '';
   return '<div class="sa2-sec">🧾 تجهيز بكتاب — قيد فقط <small>'+list.length+' قيد — لا تُسحب قناني من الرصيد</small></div>'
-    +saDays(list,r=>r.record_date,r=>'<div class="sa2-card"><div class="sa2-head" style="cursor:default"><div class="sa2-ic" style="background:#EDE9FE;color:#5B21B6">🧾</div><div><div class="sa2-t">'+saEsc(r.patient||'—')+'</div><div class="sa2-s"><span>'+saEsc(r.hospital||'—')+'</span></div></div><div class="sa2-badges" style="margin:0"><span class="sa2-b p">'+((r.comp&&r.comp!=='تجهيز بكتاب')?saEsc(r.comp):'تجهيز بكتاب')+'</span></div></div></div>');
+    +saDays(list,r=>r.record_date,r=>'<div class="sa2-card"><div class="sa2-head" style="cursor:default"><div class="sa2-ic" style="background:#EDE9FE;color:#5B21B6">🧾</div><div><div class="sa2-t">'+saEsc(r.patient||'—')+'</div><div class="sa2-s"><span>'+saEsc(r.hospital||'—')+'</span></div></div><div class="sa2-act"><span class="sa2-b p">'+((r.comp&&r.comp!=='تجهيز بكتاب')?saEsc(r.comp):'تجهيز بكتاب')+'</span><button class="btn" onclick="saBookRecEdit(\''+r.id+'\')"><i class="ti ti-edit"></i> تعديل</button><button class="btn" style="color:#B91C1C" onclick="saBookRecDel(\''+r.id+'\')"><i class="ti ti-trash"></i> حذف</button></div></div></div>');
 }
 
 // ---------- الأرشيف ----------
@@ -223,6 +223,74 @@ function saChips(bottles,removable,batch){
       +arr.map(x=>'<span class="sa2-chip">'+saEsc(x.num)+(removable&&x.id?'<button title="إرجاع القنينة للرصيد" onclick="event.stopPropagation();saRemove(\''+x.id+'\',\''+batch+'\','+x.num+')">×</button>':'')+'</span>').join('')+'</div></div>'; }).join('');
 }
 const saCompBadges=(bottles)=>saCompCount(bottles).map(c=>'<span class="sa2-b">'+saEsc(saLbl(c.ct))+' '+c.n+'</span>').join('');
+
+// ===== أدوات تعديل مشتركة =====
+const SA_COMPS=['عوض','بثمن','مجاني (الإدارة)'];
+function saCompSelect(id,cur){
+  const isOther=cur && !SA_COMPS.includes(cur), oth=isOther?String(cur).replace(/^أخرى\s*—\s*/,''):'';
+  return `<select id="${id}" onchange="G('${id}-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${SA_COMPS.map(x=>`<option value="${x}" ${x===cur?'selected':''}>${x}</option>`).join('')}<option value="أخرى" ${isOther?'selected':''}>أخرى</option></select><input type="text" id="${id}-o" placeholder="اكتب النوع" value="${saEsc(oth)}" style="display:${isOther?'block':'none'};margin-top:5px">`;
+}
+function saCompVal(id){ const v=G(id)?.value||''; if(v==='أخرى'){ const o=(G(id+'-o')?.value||'').trim(); return o?('أخرى — '+o):''; } return v; }
+function saModal(title,bodyHtml,saveFn,w){
+  let m=G('supplyArchEdit'); if(m) m.remove();
+  m=document.createElement('div'); m.className='overlay'; m.id='supplyArchEdit'; m.style.zIndex=9100;
+  window._saFormSave=saveFn;
+  m.innerHTML=`<div class="modal" style="width:min(${w||520}px,96vw)"><div class="modal-title"><i class="ti ti-edit"></i> ${title}</div><div class="modal-body">${bodyHtml}</div><div class="modal-foot"><button class="btn" onclick="G('supplyArchEdit').remove()">إلغاء</button><button class="btn btn-p" onclick="window._saFormSave()"><i class="ti ti-check"></i> حفظ التعديل</button></div></div>`;
+  document.body.appendChild(m); m.classList.add('on');
+}
+const saHospIn=(id,val)=>`<div class="fgrp"><label>اسم المستشفى *</label><input type="text" id="${id}" list="sa-hosp-dl" value="${saEsc(val||'')}"></div>`;
+// تعديل قيد «تجهيز بكتاب»
+function saBookRecEdit(id){
+  const r=_saBookRecs.find(x=>x.id===id); if(!r) return;
+  const cur=(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'';
+  saModal('تعديل قيد «تجهيز بكتاب»',`<div class="fgrp"><label>اسم المريض *</label><input type="text" id="sbe-pat" value="${saEsc(r.patient||'')}"></div>${saHospIn('sbe-hosp',r.hospital)}
+    <div class="fgrp"><label>نوع التعويض *</label>${saCompSelect('sbe-comp',cur)}</div><div class="fgrp"><label>التاريخ *</label><input type="date" id="sbe-date" value="${String(r.record_date||'').slice(0,10)}"></div>`,
+  async()=>{
+    if(_saBusy) return; const v=i=>(G(i)?.value||'').trim(), comp=saCompVal('sbe-comp');
+    if(!v('sbe-pat')||!v('sbe-hosp')||!comp||!v('sbe-date')){ toast('أكمل المريض والمستشفى ونوع التعويض والتاريخ','error'); return; }
+    _saBusy=true; load(true);
+    try{ const upd={patient:v('sbe-pat'),hospital:v('sbe-hosp'),comp,record_date:v('sbe-date')};
+      const{error}=await db.from('dispatch_book_records').update(upd).eq('id',id); if(error) throw error;
+      await saAudit('edit_book_record',{before:{patient:r.patient,hospital:r.hospital,comp:r.comp,date:r.record_date},after:upd},null);
+      G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل','success'); await saLoad();
+    }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+  });
+}
+async function saBookRecDel(id){
+  if(_saBusy) return; const r=_saBookRecs.find(x=>x.id===id); if(!r) return;
+  if(!(await bbConfirm('حذف قيد «تجهيز بكتاب» للمريض «'+(r.patient||'')+'» — '+(r.hospital||'')+'؟\n(قيد فقط، لا يؤثر على أي رصيد)'))) return;
+  _saBusy=true; load(true);
+  try{ const{error}=await db.from('dispatch_book_records').update({is_deleted:true}).eq('id',id); if(error) throw error;
+    await saAudit('delete_book_record',{patient:r.patient,hospital:r.hospital,comp:r.comp,date:r.record_date},null);
+    toast('✅ تم حذف القيد','success'); await saLoad();
+  }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+}
+// تعديل عملية من الرصيد الخارجي: البيانات التعريفية فقط (المستشفى/المريض/الكتاب/الوصف/التاريخ). الكميات لا تُعدَّل لأنها تمس الرصيد الخارجي.
+function saExtEdit(i){
+  const o=(window._saExtOps||[])[i]; if(!o) return; const p=saExtParse(o.note), h=o.kind==='hospital', hand=o.kind==='hand';
+  saModal('تعديل عملية من الرصيد الخارجي',`${(h||hand)?saHospIn('sxe-hosp',o.hosp):''}
+    ${hand?`<div class="fgrp"><label>اسم المريض *</label><input type="text" id="sxe-pat" value="${saEsc(o.patient||'')}"></div>`:''}
+    ${h?`<div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="sxe-book" value="${saEsc(o.book||'')}"></div>`:''}
+    <div class="fgrp"><label>${o.kind==='destroy'?'سبب الإتلاف':'الوصف / نوع التجهيز'}</label><input type="text" id="sxe-label" value="${saEsc(p.label||'')}"></div>
+    <div class="fgrp"><label>التاريخ *</label><input type="date" id="sxe-date" value="${String(o.date||'').slice(0,10)}"></div>
+    <div style="font-size:13px;color:#6B7280">الكميات وأرقام القناني لا تُعدَّل هنا لأنها تخص الرصيد الخارجي.</div>`,
+  async()=>{
+    if(_saBusy) return; const v=x=>(G(x)?.value||'').trim();
+    if((h||hand)&&!v('sxe-hosp')){ toast('اسم المستشفى مطلوب','error'); return; }
+    if(hand&&!v('sxe-pat')){ toast('اسم المريض مطلوب','error'); return; }
+    if(h&&!v('sxe-book')){ toast('رقم الكتاب مطلوب','error'); return; }
+    if(!v('sxe-date')){ toast('التاريخ مطلوب','error'); return; }
+    const numPart=String(o.note||'').split('|').map(x=>x.trim()).find(x=>/^أرقام القناني\s*:/.test(x));
+    const upd={dispatch_date:v('sxe-date'),note:[v('sxe-label'),numPart].filter(Boolean).join(' | ')};
+    if(h||hand) upd.hospital_name=v('sxe-hosp'); if(hand) upd.patient=v('sxe-pat'); if(h) upd.book_no=v('sxe-book');
+    const ids=o.items.map(r=>r.id).filter(Boolean); if(!ids.length){ toast('لا يمكن التعديل: السجل بدون معرّف','error'); return; }
+    _saBusy=true; load(true);
+    try{ const{error}=await db.from('opening_dispatch').update(upd).in('id',ids); if(error) throw error;
+      await saAudit('edit_external',{kind:o.kind,before:{hospital:o.hosp,patient:o.patient,book:o.book,date:o.date},after:upd},null);
+      G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل','success'); await saLoad();
+    }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+  });
+}
 function saRenderList(){ saRenderListMain(); if(_saTab==='hospital') G('sa-body').insertAdjacentHTML('beforeend',saExtHtml()); }
 function saRenderListMain(){
   const body=G('sa-body');
@@ -353,7 +421,7 @@ function saEdit(batch){
     ${h?`<div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="sae-book" value="${saEsc(b.book_no||'')}"></div>
          <div class="fgrp"><label>تاريخ الكتاب *</label><input type="date" id="sae-bdate" value="${b.book_date||''}"></div>`
        :`<div class="fgrp"><label>اسم المريض *</label><input type="text" id="sae-pat" value="${saEsc(b.patient||'')}"></div>
-         <div class="fgrp"><label>نوع التعويض *</label><input type="text" id="sae-comp" list="sa-comp-dl" value="${saEsc(b.comp||'')}"></div>
+         <div class="fgrp"><label>نوع التعويض *</label>${saCompSelect('sae-comp',b.comp||'')}</div>
          <div class="fgrp"><label>ملاحظة</label><input type="text" id="sae-note" value="${saEsc(b.note||'')}"></div>`}
     <div class="fgrp"><label>تاريخ التجهيز</label><input type="date" id="sae-date" value="${b.date||''}"></div>
     <div style="font-size:13px;color:#6B7280">لإضافة قناني أو تبديلها: ألغِ التجهيز (أو أرجع القنينة) ثم جهّز من جديد.</div>
@@ -366,8 +434,8 @@ async function saEditSave(){
   const v=id=>G(id)?G(id).value.trim():'';
   if(!v('sae-hosp')){ toast('اسم المستشفى مطلوب','error'); return; }
   if(h && (!v('sae-book')||!v('sae-bdate'))){ toast('رقم الكتاب وتاريخه مطلوبان','error'); return; }
-  if(!h && (!v('sae-pat')||!v('sae-comp'))){ toast('اسم المريض ونوع التعويض مطلوبان','error'); return; }
-  const args={p_batch:batch,p_hospital:v('sae-hosp'),p_patient:h?null:v('sae-pat'),p_comp:h?null:v('sae-comp'),p_note:h?null:v('sae-note'),p_book:h?v('sae-book'):null,p_bdate:h?v('sae-bdate'):null,p_date:v('sae-date')||null};
+  if(!h && (!v('sae-pat')||!saCompVal('sae-comp'))){ toast('اسم المريض ونوع التعويض مطلوبان','error'); return; }
+  const args={p_batch:batch,p_hospital:v('sae-hosp'),p_patient:h?null:v('sae-pat'),p_comp:h?null:saCompVal('sae-comp'),p_note:h?null:v('sae-note'),p_book:h?v('sae-book'):null,p_bdate:h?v('sae-bdate'):null,p_date:v('sae-date')||null};
   _saBusy=true; load(true);
   try{ const{error}=await db.rpc('dispatch_update',args); if(error) throw error;
     await saAudit('edit_batch',{before:{hospital:b.hospital,patient:b.patient,book_no:b.book_no,book_date:b.book_date,comp:b.comp,date:b.date},after:args},b.bottles?.[0]?.id);

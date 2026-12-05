@@ -1,3 +1,9 @@
+// تجميع بالأيام: عنوان التاريخ + خط ثم عمليات اليوم (الأحدث أولاً)
+window.bbDayList=window.bbDayList||function(list,dateOf,card){
+  const m=new Map(); (list||[]).forEach(x=>{ const d=String(dateOf(x)||'').slice(0,10); (m.get(d)||m.set(d,[]).get(d)).push(x); });
+  return [...m.keys()].sort().reverse().map(d=>{ const p=d.split('-'); const t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
+    return '<div style="display:flex;align-items:center;gap:8px;margin:18px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15.5px;color:#1E1B4B">📅 '+t+'</b><span style="font-size:12px;color:#6B7280;background:#F3F4F6;border-radius:10px;padding:1px 8px">'+m.get(d).length+'</span></div>'+m.get(d).map(card).join(''); }).join('');
+};
 // ================================================================
 // WORKFLOW — SEPARATION BOARD (الفصل) — 2-level drill-down: bottle type (مفلتر/رباعي/...) →
 // list of that type's bottles. Going back a level is handled by the top "رجوع" button (goBack()).
@@ -397,7 +403,7 @@ async function loadCampaigns(){
     G('campArchiveList').innerHTML='<div class="empty"><i class="ti ti-bus"></i><p>لا توجد حملات مسجّلة بعد</p></div>';
     return;
   }
-  G('campArchiveList').innerHTML=list.map(c=>{
+  G('campArchiveList').innerHTML=bbDayList(list,c=>c.campaign_date,c=>{
     const cnt=counts[c.id]||{reserved:0,drawn:0,damaged:0,returned:0};
     const total=cnt.reserved+cnt.drawn+cnt.damaged+cnt.returned;
     return `<div class="flow-card" onclick="openCampaignTracking('${c.id}','${sq(c.name)}')" style="cursor:pointer">
@@ -407,7 +413,7 @@ async function loadCampaigns(){
         <div class="fc-sub">${fd(c.campaign_date)} ${c.location?'| '+esc(c.location):''} | إجمالي: ${total} — بانتظار: ${cnt.reserved} — نجح: ${cnt.drawn} — تالف: ${cnt.damaged}${cnt.returned?' — مرجّع: '+cnt.returned:''}</div>
       </div>
     </div>`;
-  }).join('');
+  });
 }
 
 function showAddCampaignForm(){

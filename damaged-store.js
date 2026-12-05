@@ -1,3 +1,9 @@
+// تجميع بالأيام: عنوان التاريخ + خط ثم عمليات اليوم (الأحدث أولاً)
+window.bbDayList=window.bbDayList||function(list,dateOf,card){
+  const m=new Map(); (list||[]).forEach(x=>{ const d=String(dateOf(x)||'').slice(0,10); (m.get(d)||m.set(d,[]).get(d)).push(x); });
+  return [...m.keys()].sort().reverse().map(d=>{ const p=d.split('-'); const t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
+    return '<div style="display:flex;align-items:center;gap:8px;margin:18px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15.5px;color:#1E1B4B">📅 '+t+'</b><span style="font-size:12px;color:#6B7280;background:#F3F4F6;border-radius:10px;padding:1px 8px">'+m.get(d).length+'</span></div>'+m.get(d).map(card).join(''); }).join('');
+};
 // ================================================================
 // مخزن القناني التالفة — every damaged bottle from every section (draw, separation, manual,
 // expiry...) lands here. One responsible employee destroys them under a medical destruction
@@ -171,17 +177,17 @@ async function dstLoadArchive(){
   const box=G('dst-archive'); box.innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
   try{
     const reps=await _dstFetchAll(()=>db.from('destruction_reports').select('*').order('report_no',{ascending:false}));
-    box.innerHTML = reps.length ? reps.map(r=>`<div class="flow-card">
+    box.innerHTML = reps.length ? bbDayList(reps,r=>r.report_date,r=>`<div class="flow-card">
       <div class="fc-av" style="font-size:26px">📄</div>
       <div style="flex:1"><div class="fc-name">محضر رقم ${r.report_no} — ${esc(r.method)}</div>
         <div class="fc-sub">${fd(r.report_date)} | ${fnum(r.bottle_count)} قنينة | ${esc(r.officer_name)}</div>${r.notes?`<div class="fc-sub">📝 ${esc(r.notes)}</div>`:''}</div>
       <div class="fc-act" style="display:flex;gap:4px"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="dstShowReport('${r.id}')"><i class="ti ti-list"></i> القناني</button>
-      <button class="btn" style="font-size:14px;padding:6px 10px" onclick="dstPrintReport('${r.id}')"><i class="ti ti-printer"></i></button></div></div>`).join('')
+      <button class="btn" style="font-size:14px;padding:6px 10px" onclick="dstPrintReport('${r.id}')"><i class="ti ti-printer"></i></button></div></div>`)
       : '<div class="empty"><i class="ti ti-archive"></i><p>لا توجد محاضر إتلاف بعد</p></div>';
     // إتلاف الرصيد الخارجي (يُسجَّل من «الرصيد الخارجي» بلا قناني فردية)
     try{
       const ex=await _dstFetchAll(()=>db.from('opening_dispatch').select('id,component_type,blood_type,qty,note,dispatch_date').eq('kind','destroy').order('dispatch_date',{ascending:false}));
-      if(ex.length) box.innerHTML+=`<h4 style="margin:14px 0 6px">📦 إتلاف من الرصيد الخارجي (${ex.length} عملية — ${fnum(ex.reduce((n,x)=>n+(+x.qty||0),0))} وحدة)</h4>`+ex.map(r=>`<div class="flow-card"><div class="fc-av" style="font-size:24px">🗑️</div><div style="flex:1"><div class="fc-name">${esc(r.component_type||'—')} ${esc(r.blood_type||'')} × ${fnum(r.qty)}</div><div class="fc-sub">${fd(r.dispatch_date)}${r.note?' | 📝 '+esc(r.note):''}</div></div></div>`).join('');
+      if(ex.length) box.innerHTML+=`<h4 style="margin:14px 0 6px">📦 إتلاف من الرصيد الخارجي (${ex.length} عملية — ${fnum(ex.reduce((n,x)=>n+(+x.qty||0),0))} وحدة)</h4>`+bbDayList(ex,r=>r.dispatch_date,r=>`<div class="flow-card"><div class="fc-av" style="font-size:24px">🗑️</div><div style="flex:1"><div class="fc-name">${esc(r.component_type||'—')} ${esc(r.blood_type||'')} × ${fnum(r.qty)}</div><div class="fc-sub">${fd(r.dispatch_date)}${r.note?' | 📝 '+esc(r.note):''}</div></div></div>`);
     }catch(e){}
   }catch(e){ box.innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+'</p></div>'; }
 }
