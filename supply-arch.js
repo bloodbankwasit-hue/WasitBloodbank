@@ -128,8 +128,8 @@ function saExtHtml(){
   const tot=l.reduce((s,r)=>s+(+r.qty||0),0);
   return `<h4>📦 من الرصيد الخارجي (${l.length} عملية — ${tot} وحدة)</h4>`+saTable({headers:SA_EXT_HEADS,rows:saExtRows(l)});
 }
-function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.hospital||'—','تجهيز بكتاب']); }
-const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستشفى','النوع'];
+function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.hospital||'—','تجهيز بكتاب',(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'—']); }
+const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستشفى','النوع','نوع التعويض'];
 function saBookRecsHtml(list){
   if(!list.length) return '';
   return `<h4>🧾 تجهيز بكتاب — قيد فقط (${list.length}) — لا تُسحب منه قناني من الرصيد</h4>`+saTable({headers:SA_BOOKREC_HEADS,rows:saBookRecsRows(list)});
@@ -334,7 +334,9 @@ function saBuildStats(){
   const out={cards:[],sections:[]};
   const tH=sum(R,r=>r.kind==='hospital'), tD=sum(R,r=>r.kind==='hand');
   out.cards=[['إجمالي القناني المجهّزة',tH+tD],['تجهيز مستشفيات (قنينة)',tH],['تجهيز باي هاند (قنينة)',tD]];
-  if(_saBookRecs.length) out.cards.push(['تجهيز بكتاب (قيد فقط)',_saBookRecs.length]);
+  if(_saBookRecs.length){ out.cards.push(['تجهيز بكتاب (قيد فقط)',_saBookRecs.length]);
+    const bk={}; _saBookRecs.forEach(r=>{ const k=(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp.replace(/^أخرى — .*/,'أخرى'):'بدون تحديد'; bk[k]=(bk[k]||0)+1; });
+    Object.entries(bk).forEach(([k,v])=>out.cards.push(['بكتاب — '+k,v])); }
   const eq=k=>_saExt.filter(r=>r.kind===k).reduce((s,r)=>s+(+r.qty||0),0);
   if(_saExt.length) out.cards.push(['رصيد خارجي: مستشفيات',eq('hospital')],['رصيد خارجي: باي هاند',eq('hand')],['رصيد خارجي: إتلاف',eq('destroy')]);
   // 1) جدول المستشفيات

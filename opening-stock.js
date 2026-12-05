@@ -225,7 +225,7 @@ function osEnsureAct(){
 }
 
 const OS_BOOK='تجهيز بكتاب';
-const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?`<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط)</option>`:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
+const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?``:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
 // «تجهيز بكتاب» (by hand): قيد فقط — يُسجَّل بالإحصائيات بدون قناني وبدون سحب من الرصيد الخارجي
 function osCompChg(){
   const v=G('oa-hcomp').value, book=v===OS_BOOK;
@@ -259,7 +259,7 @@ function osAddRow(noFocus){
   d.innerHTML=`<div><label>رقم القنينة</label><input type="text" inputmode="numeric" id="oaq-${id}" class="oa-no" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osRowChg(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();osNextRow(${id})}"></div>
     <div><label>الفصيلة</label><select id="oab-${id}" onchange="osRowChg(${id})"></select></div>
     <div><label>النوع</label><select id="oac-${id}" onchange="osRowComp(${id})">${OS_COMPS.map(c=>`<option value="${c}" ${c===c0?'selected':''}>${OS_LBL[c]||c}</option>`).join('')}</select></div>
-    ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="${OS_BOOK}">تجهيز بكتاب (قيد فقط)</option><option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
+    ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
     <button class="btn" title="حذف" onclick="osDelRow(${id})" style="color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>`;
   if(_oaKind==='hand') d.classList.add('hand');
   G('oa-rows').appendChild(d); osRowComp(id);

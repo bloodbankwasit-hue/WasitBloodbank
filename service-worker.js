@@ -1,5 +1,5 @@
 // مصرف الدم الرئيسي — واسط | Service Worker v4
-const CACHE = 'bloodbank-wasit-v260';
+const CACHE = 'bloodbank-wasit-v261';
 
 const CRITICAL = [
   './',
@@ -36,7 +36,7 @@ const OPTIONAL = [
   './perf.js',
   './store.js',
   './rare.js',
-  './receipt-template.js','./label-template.js','./collection-template.js','./collection-form.js','./forms-view.js','./backup-auto.js','./supply-hand.js','./supply-hosp.js','./opening-stock.js','./mirror.js','./supply-arch.js','./section-stats.js','./tabler/tabler-icons.min.css','./tabler/fonts/tabler-icons.woff2','./tabler/fonts/tabler-icons.woff',
+  './receipt-template.js','./label-template.js','./collection-template.js','./collection-form.js','./forms-view.js','./backup-auto.js','./supply-hand.js','./supply-hosp.js','./supply-book.js','./opening-stock.js','./mirror.js','./supply-arch.js','./section-stats.js','./tabler/tabler-icons.min.css','./tabler/fonts/tabler-icons.woff2','./tabler/fonts/tabler-icons.woff',
   './reception.js',
   './search.js',
   './sequences.js',
