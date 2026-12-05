@@ -91,6 +91,7 @@ async function shLookup(id,enter){
   if(num && num===r.looked){ if(enter){ if(r.pick) shAddRowIfLast(id); else G('shs-'+id)?.focus(); } return; }
   r.looked=num||0;
   r.num=num||''; r.opts=[]; r.pick='';
+  shCompVis(id);
   const sel=G('shs-'+id), info=G('shi-'+id), msg=G('shm-'+id);
   sel.innerHTML='<option value="">—</option>'; sel.disabled=true; info.textContent='—'; msg.textContent=''; msg.style.color='';
   if(!num){ shSummary(); return; }
@@ -125,9 +126,18 @@ function shRefreshOptions(){
   const taken=new Set(_shRows.map(r=>r.pick).filter(Boolean));
   _shRows.forEach(r=>{ const sel=G('shs-'+r.id); if(!sel) return; [...sel.options].forEach(o=>{ if(o.value) o.disabled = taken.has(o.value) && o.value!==r.pick; }); });
 }
+// الصفيحات / البلازما / Cryo: لا يُسأل عن نوع التعويض (يختفي الحقل بمجرد اختيار المكوّن)
+const SH_NOCOMP=['صفائح دموية','بلازما','بروتين بارد'];
+function shNoComp(r){ const o=(r.opts||[]).find(x=>x.id===r.pick); return !!(o && SH_NOCOMP.includes(o.component_type)); }
+function shCompVis(id){
+  const r=_shRows.find(x=>x.id===id); if(!r) return;
+  const sel=G('shc-'+id); const grp=sel&&sel.closest('.fgrp'); if(!grp) return;
+  const no=shNoComp(r); grp.style.display=no?'none':'';
+  if(no){ sel.value=''; const o=G('shco-'+id); if(o){ o.value=''; o.style.display='none'; } }
+}
 function shPick(id){
   const r=_shRows.find(x=>x.id===id); r.pick=G('shs-'+id).value;
-  shRefreshOptions(); shSummary();
+  shRefreshOptions(); shCompVis(id); shSummary();
 }
 
 function shSummary(){
@@ -146,7 +156,7 @@ async function shSubmit(){
   let hosp=G('sh-hosp').value; if(hosp==='أخرى') hosp=G('sh-hosp-o').value.trim();
   if(!pat){ toast('اكتب اسم المريض','error'); G('sh-pat').focus(); return; }
   if(!hosp){ toast('اختر المستشفى','error'); return; }
-  const rowType=r=>G('shc-'+r.id)?.value||'';
+  const rowType=r=>shNoComp(r)?'':(G('shc-'+r.id)?.value||'');
   const bookRows=_shRows.filter(r=>rowType(r)===SH_BOOK);
   const normRows=_shRows.filter(r=>rowType(r)!==SH_BOOK);
   const empty=normRows.find(r=>!r.pick && (r.num || (_shRows.length===1 && !bookRows.length)));
@@ -157,7 +167,7 @@ async function shSubmit(){
   // نوع التعويض لكل قنينة على حدة
   for(const r of _picked){
     const h=rowType(r), ho=(G('shco-'+r.id)?.value||'').trim();
-    if(!h){ toast('اختر نوع التعويض للقنينة '+(r.num||''),'error'); G('shc-'+r.id)?.focus(); return; }
+    if(!h && !shNoComp(r)){ toast('اختر نوع التعويض للقنينة '+(r.num||''),'error'); G('shc-'+r.id)?.focus(); return; }
     if(h==='أخرى' && !ho){ toast('اكتب نوع التعويض للقنينة '+(r.num||''),'error'); G('shco-'+r.id)?.focus(); return; }
   }
   const _groups={}; _picked.forEach(r=>{ const h=rowType(r), ho=(G('shco-'+r.id)?.value||'').trim(); const k=h==='أخرى'?('أخرى|'+ho):h; (_groups[k]=_groups[k]||{comp:h,note:h==='أخرى'?ho:'',ids:[]}).ids.push(r.pick); });
