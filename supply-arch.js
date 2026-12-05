@@ -140,7 +140,7 @@ async function saLoadBookRecs(from,to,q){
 const SA_EXT_KIND={hospital:'تجهيز مستشفى',hand:'تجهيز باي هاند',destroy:'إتلاف'};
 async function saLoadExt(from,to,q){
   try{
-    let r=db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name,patient,book_no,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
+    let r=db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name,patient,book_no,book_date,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
     if(from) r=r.gte('dispatch_date',from); if(to) r=r.lte('dispatch_date',to);
     const{data,error}=await r; if(error) return [];
     let list=data||[]; const t=(q||'').toLowerCase();
@@ -162,7 +162,7 @@ function saExtParse(note){
 }
 function saExtOps(l){
   const m=new Map();
-  l.forEach(r=>{ const k=[r.dispatch_date,r.kind,r.hospital_name||'',r.patient||'',r.book_no||'',r.note||''].join('\u0001'); if(!m.has(k)) m.set(k,{date:r.dispatch_date,kind:r.kind,hosp:r.hospital_name||'',patient:r.patient||'',book:r.book_no||'',note:r.note||'',items:[],qty:0}); const g=m.get(k); g.items.push(r); g.qty+=(+r.qty||0); });
+  l.forEach(r=>{ const k=[r.dispatch_date,r.kind,r.hospital_name||'',r.patient||'',r.book_no||'',r.book_date||'',r.note||''].join('\u0001'); if(!m.has(k)) m.set(k,{date:r.dispatch_date,kind:r.kind,hosp:r.hospital_name||'',patient:r.patient||'',book:r.book_no||'',bdate:r.book_date||'',note:r.note||'',items:[],qty:0}); const g=m.get(k); g.items.push(r); g.qty+=(+r.qty||0); });
   return [...m.values()];
 }
 function saExtToggle(k){ const id='ext:'+k; _saOpen.has(id)?_saOpen.delete(id):_saOpen.add(id); saRenderList(); }
@@ -277,9 +277,9 @@ function saExtEdit(i){
   _saEx={o,items:o.items.map(r=>({c:r.component_type,b:r.blood_type,n:+r.qty||0})),nums:p.bottles.map(x=>({...x}))};
   saModal('تعديل عملية من الرصيد الخارجي',`${(h||hand)?saHospIn('sxe-hosp',o.hosp):''}
     ${hand?`<div class="fgrp"><label>اسم المريض *</label><input type="text" id="sxe-pat" value="${saEsc(o.patient||'')}"></div>`:''}
-    ${h?`<div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="sxe-book" value="${saEsc(o.book||'')}"></div>`:''}
+    ${h?`<div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="sxe-book" value="${saEsc(o.book||'')}"></div><div class="fgrp"><label>تاريخ الكتاب</label><input type="date" id="sxe-bdate" value="${String(o.bdate||'').slice(0,10)}"></div>`:''}
     <div class="fgrp"><label>${o.kind==='destroy'?'سبب الإتلاف':'الوصف / نوع التجهيز'}</label><input type="text" id="sxe-label" value="${saEsc(p.label||'')}"></div>
-    <div class="fgrp"><label>التاريخ *</label><input type="date" id="sxe-date" value="${String(o.date||'').slice(0,10)}"></div>
+    <div class="fgrp"><label>تاريخ التجهيز *</label><input type="date" id="sxe-date" value="${String(o.date||'').slice(0,10)}"></div>
     <div style="margin:14px 0 6px;font-weight:800">الكميات (تُصحَّح من الرصيد الخارجي تلقائياً)</div><div id="sxe-items"></div>
     <button class="btn" onclick="saExAddItem()" style="margin-top:4px"><i class="ti ti-plus"></i> إضافة سطر</button>
     <div style="margin:16px 0 6px;font-weight:800">أرقام القناني</div><div id="sxe-nums"></div>
@@ -324,7 +324,7 @@ async function saExSave(){
   const ids=o.items.map(r=>String(r.id)).filter(x=>x&&x!=='undefined'); if(ids.length!==o.items.length){ toast('لا يمكن التعديل: بعض السجلات بدون معرّف — حدّث الصفحة','error'); return; }
   _saBusy=true; load(true);
   try{
-    const{error}=await db.rpc('opening_dispatch_edit',{p_ids:ids,p_items:items,p_hosp:(h||hand)?v('sxe-hosp'):'',p_book:h?v('sxe-book'):'',p_patient:hand?v('sxe-pat'):'',p_note:note,p_date:v('sxe-date')});
+    const{error}=await db.rpc('opening_dispatch_edit',{p_ids:ids,p_items:items,p_hosp:(h||hand)?v('sxe-hosp'):'',p_book:h?v('sxe-book'):'',p_bdate:h?v('sxe-bdate'):'',p_patient:hand?v('sxe-pat'):'',p_note:note,p_date:v('sxe-date')});
     if(error) throw error;
     await saAudit(tot===0?'cancel_external':'edit_external',{kind:o.kind,before:{hospital:o.hosp,patient:o.patient,book:o.book,date:o.date,qty:o.qty,items:o.items.map(r=>r.component_type+' '+r.blood_type+'×'+r.qty)},after:{items:items.map(r=>r.c+' '+r.b+'×'+r.n),qty:tot,date:v('sxe-date')}},null);
     G('supplyArchEdit').remove(); toast(tot===0?'✅ أُلغيت العملية وأُرجعت للرصيد الخارجي':'✅ تم حفظ التعديل وصُحّح الرصيد الخارجي','success',5000);
