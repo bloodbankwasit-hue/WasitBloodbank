@@ -200,6 +200,10 @@ function colPrintMember(id){
   if(typeof printDonorFromList!=='function'||typeof storeDonorForPrint!=='function'){ toast('تعذّر فتح الطباعة','error'); return; }
   printDonorFromList(storeDonorForPrint(Object.assign({},m,{id:m.id,donor_name:m.full_name,bottle_number:m.bottle_number,bottle_type:m.bottle_type})));
 }
+function _colRangeTxt(ms){
+  const n=(ms||[]).map(m=>parseInt(m&&m.bottle_number)).filter(x=>x>0); if(!n.length) return '';
+  const lo=Math.min(...n), hi=Math.max(...n); return lo===hi?('رقم '+lo):('من '+lo+' إلى '+hi);
+}
 function _colFormBlock(f, members, mode){
   members.forEach(m=>{ if(m&&m.id) _colMem.set(String(m.id),m); });
   const act = members;
@@ -207,7 +211,7 @@ function _colFormBlock(f, members, mode){
   const dt = _colDate(f.last_name_at);
   const full = f.status==='closed';
   const pill = f.printed_at ? '<span style="background:#DBEAFE;color:#1E40AF;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مطبوعة</span>' : (f.waiting_print_at ? '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">بانتظار الطباعة</span>' : f.status==='open' ? '<span style="background:#DCFCE7;color:#166534;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مفتوحة</span>' : '<span style="background:#FEF3C7;color:#92400E;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700">مكتملة</span>');
-  const head = `<summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 12px;list-style:none"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px">📅 ${esc(dt||'—')}</b><span style="color:#6B7280;font-size:13.5px">استمارة #${f.form_no}</span>${pill}</span><span style="font-size:13.5px;color:#374151;font-weight:700">${members.length} ${members.length===1?'اسم':'أسماء'} <span style="color:#9CA3AF">▾</span></span></summary>`;
+  const head = `<summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 12px;list-style:none"><span style="display:flex;flex-direction:column;gap:3px"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px">استمارة رقم (${f.form_no})</b>${_colRangeTxt(members)?'<span style="font-size:14px;font-weight:700;color:#374151">'+_colRangeTxt(members)+'</span>':''}${pill}</span><span style="color:#9CA3AF;font-size:11.5px">${esc(dt||'—')}</span></span><span style="font-size:13.5px;color:#374151;font-weight:700">${members.length} ${members.length===1?'اسم':'أسماء'} <span style="color:#9CA3AF">▾</span></span></summary>`;
   const args = `'${f.id}',${f.form_no},'${dt}',${f.printed_at?'true':'false'}`;
   const btns = `<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:1;justify-content:center" ${act.length?'':'disabled'} onclick="colPreviewForm('${f.id}',${f.form_no},'${dt}',${f.printed_at?'true':'false'})">👁 معاينة</button><button class="btn btn-p" style="flex:1;justify-content:center" ${act.length?'':'disabled'} onclick="colPrintForm(${args})">🖨️ طباعة (${act.length})</button>`
     + (mode==='print' && !f.printed_at && !f.waiting_print_at ? `<button class="btn" style="flex:1;justify-content:center" onclick="colMoveWaiting('${f.id}')">⏳ نقل للانتظار</button>` : '') + `</div>`;

@@ -113,6 +113,10 @@ const FV = (function(){
   }
   const isActive = (u,f)=>{ const c=counts(u,f); return f.status==='open' || c.ready+c.notready>0; };
 
+  function rng(u,f){
+    const ms=u.by[f.id]; const n=(ms||[]).map(m=>parseInt(m.bottle_number)).filter(x=>x>0);
+    if(!n.length) return ''; const lo=Math.min(...n), hi=Math.max(...n); return lo===hi?('رقم '+lo):('من '+lo+' إلى '+hi);
+  }
   function card(u,f){
     const c=counts(u,f);
     const b=[];
@@ -123,8 +127,7 @@ const FV = (function(){
     if(c.excl) b.push(`<span class="fv-b x">${c.excl} خرج</span>`);
     if(c.inf) b.push(`<span class="fv-b inf">🦠 ${c.inf} مصابة</span>`);
     return `<div class="fv-card" onclick="FV.open('${u.cfg.unit}','${f.id}')">
-      <div class="fv-no">#${f.form_no}</div>
-      <div class="fv-mid"><b>استمارة ${GN[f.form_group]||''}</b><div class="fv-sub">${dfmt(f.last_name_at)} — ${c.total} أسماء</div></div>
+      <div class="fv-mid"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>استمارة رقم (${f.form_no})</b>${rng(u,f)?'<span style="font-size:14px;font-weight:700;color:#374151">'+rng(u,f)+'</span>':''}</div><div class="fv-sub" style="font-size:11.5px;color:#9CA3AF">${dfmt(f.last_name_at)} — ${c.total} أسماء</div></div>
       <div class="fv-badges">${b.join('')}</div></div>`;
   }
 
