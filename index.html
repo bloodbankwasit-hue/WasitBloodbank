@@ -2560,9 +2560,9 @@ async function openOpeningStock(){
   try{ await loadOneScript('opening-stock.js'); }catch(e){ toast('تعذر تحميل شاشة الرصيد القديم','error'); return; }
   osOpen();
 }
-async function openSupplyHosp(){
+async function openSupplyHosp(nums){
   try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة تجهيز المستشفيات','error'); return; }
-  shpOpen();
+  shpOpen(Array.isArray(nums)?nums:null);
 }
 async function openSecStats(key){
   try{ await loadOneScript('section-stats.js'); }catch(e){ toast('تعذر تحميل الإحصائيات','error'); return; }
@@ -5510,7 +5510,7 @@ function bulkDispatch(){
 }
 async function bulkDispGo(kind){
   const m=G('bulkDispChoose'); const nums=(m&&m._nums)||[]; if(m) m.remove();
-  if(kind==='hosp'){ await openSupplyHosp(); return; }
+  if(kind==='hosp'){ await openSupplyHosp(nums); return; }
   await openSupplyHand();
   try{
     nums.forEach((n,i)=>{ if(i>0) shAddRow(true); const r=_shRows[i]; const el=G('shn-'+r.id); if(el) el.value=n; });

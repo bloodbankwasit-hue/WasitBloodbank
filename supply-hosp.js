@@ -22,7 +22,7 @@ function shpEnsureModal(){
     #supplyHospModal .shp-info{font-size:22px}
     #supplyHospModal .shp-row{grid-template-columns:44px 230px minmax(0,1fr) 44px}
     #supplyHospModal .modal-body{overflow-x:hidden;min-width:0}
-    #supplyHospModal .shp-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);gap:10px;align-items:start;direction:rtl}
+    #supplyHospModal .shp-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr);gap:10px;align-items:start;direction:rtl}
     #supplyHospModal .shp-head>*{min-width:0}
     #supplyHospModal .shp-head input,#supplyHospModal .shp-head select{width:100%;box-sizing:border-box;min-width:0}
     #supplyHospModal .shp-row{display:grid;grid-template-columns:34px 130px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:7px 10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:7px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
@@ -49,8 +49,6 @@ function shpEnsureModal(){
           <input type="text" id="shp-book" placeholder="رقم الكتاب" oninput="shpBuild()"></div>
         <div class="fgrp"><label>تاريخ الكتاب *</label>
           <input type="date" id="shp-bdate" onchange="shpBuild()"></div>
-        <div class="fgrp"><label>نوع التجهيز *</label>
-          <select id="shp-comp" onchange="shpCompChanged()"><option value="">— اختر —</option>${SHP_COMPS.map(([k,l])=>`<option value="${k}">${shpEsc(l)}</option>`).join('')}</select></div>
       </div>
       <div id="shp-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
       <div id="shp-rows"></div>
@@ -62,27 +60,34 @@ function shpEnsureModal(){
   document.body.appendChild(m);
 }
 
-function shpOpen(){
+function shpOpen(nums){
   shpEnsureModal();
   ['shp-hosp-o','shp-cnt','shp-book','shp-bdate'].forEach(i=>G(i).value='');
-  G('shp-hosp').value=''; G('shp-comp').value=''; G('shp-hosp-o').style.display='none';
+  G('shp-hosp').value=''; G('shp-hosp-o').style.display='none';
   _shpRows=[]; G('shp-rows').innerHTML='';
   shpBuild();
   G('supplyHospModal').classList.add('on');
   setTimeout(()=>G('shp-hosp').focus(),50);
+  if(nums && nums.length){
+    G('shp-cnt').value=String(nums.length);
+    G('shp-rows').innerHTML='';
+    nums.forEach(n=>{ shpAddRow(); const r=_shpRows[_shpRows.length-1]; G('shpn-'+r.id).value=n; });
+    shpRenumber(); shpProgress();
+    _shpRows.slice().forEach(r=>shpLookup(r.id));
+  }
 }
 
 function shpHeader(){
   let hosp=G('shp-hosp').value; if(hosp==='أخرى') hosp=G('shp-hosp-o').value.trim();
-  const cnt=parseInt(G('shp-cnt').value)||0, book=G('shp-book').value.trim(), bdate=G('shp-bdate').value, comp=G('shp-comp').value;
-  return { hosp, cnt, book, bdate, comp, ok: !!(hosp && cnt>0 && cnt<=SHP_SANE && book && bdate && comp) };
+  const cnt=parseInt(G('shp-cnt').value)||0, book=G('shp-book').value.trim(), bdate=G('shp-bdate').value;
+  return { hosp, cnt, book, bdate, ok: !!(hosp && cnt>0 && cnt<=SHP_SANE && book && bdate) };
 }
 
 // (re)generate the rows to match the count — rows already filled are never thrown away by accident
 function shpBuild(){
   const h=shpHeader(), box=G('shp-rows');
   if(!h.ok){
-    const why = h.cnt>SHP_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'أكمل الحقول الخمسة (المستشفى، العدد، رقم الكتاب، تاريخه، نوع التجهيز) لتظهر أسطر القناني';
+    const why = h.cnt>SHP_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'أكمل الحقول الأربعة (المستشفى، العدد، رقم الكتاب، تاريخه) لتظهر أسطر القناني';
     if(!_shpRows.length) box.innerHTML='<div class="shp-hint"><i class="ti ti-list-numbers" style="font-size:26px;display:block;margin-bottom:6px"></i>'+why+'</div>';
     else { const hint=G('shp-hint2'); if(!hint){ const d=document.createElement('div'); d.id='shp-hint2'; d.style.cssText='color:#B45309;font-size:13.5px;font-weight:700;margin-bottom:6px'; box.prepend(d); } G('shp-hint2').textContent='⚠️ '+why; }
     shpProgress(); return;
@@ -121,27 +126,26 @@ function shpDelRow(id){
   shpRenumber(); shpApplyAll(); shpProgress();
 }
 
-// القنينة المدخلة (r.opts = مكوّناتها الجاهزة) + النوع المختار بالأعلى = المكوّن المعتمد للسطر
+// القنينة المدخلة (r.opts = مكوّناتها الجاهزة): إن كان لها مكوّن واحد جاهز يُعتمد تلقائياً، وإن كان أكثر يُختار من قائمة بالسطر
+function shpSel(id,v){ const r=_shpRows.find(x=>x.id===id); if(r){ r.sel=v; shpApplyAll(); } }
 function shpApply(r){
-  const comp=G('shp-comp').value, row=G('shpr-'+r.id), msg=G('shpm-'+r.id); if(!row) return;
+  const row=G('shpr-'+r.id), msg=G('shpm-'+r.id), info=G('shpi-'+r.id); if(!row) return;
   r.pick=''; r.state=''; r.real='';
   if(!r.num){ row.className='shp-row'; msg.textContent=''; return; }
   if(!r.opts.length) return;                                    // الخطأ (غير موجودة / غير جاهزة) يبقى كما كتبه البحث
   msg.style.color=''; msg.textContent='';
-  if(!comp){ row.className='shp-row'; return; }
-  const hit=r.opts.find(x=> comp==='__blood' ? shpIsBlood(x.component_type) : (x.component_type||'دم كامل')===comp);
-  if(!hit){
-    r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C';
-    const have=r.opts.map(x=>shpLbl(x.component_type||'دم كامل')).join('، ');
-    msg.textContent='⛔ القنينة '+r.num+' لا يتوفر منها «'+shpLbl(comp)+'» — المتوفر: '+have; return;
+  const hit = r.opts.length===1 ? r.opts[0] : r.opts.find(x=>x.id===r.sel);
+  if(info){
+    let h=shpEsc(r.infoTxt||'—');
+    if(r.opts.length>1) h+=' <select onchange="shpSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+r.opts.map(x=>'<option value="'+x.id+'"'+(r.sel===x.id?' selected':'')+'>'+shpEsc(shpLbl(x.component_type||'دم كامل'))+'</option>').join('')+'</select>';
+    info.innerHTML=h;
   }
+  if(!hit){ row.className='shp-row'; msg.style.color='#B45309'; msg.textContent='اختر المكوّن المراد تجهيزه للقنينة '+r.num; return; }
   const dup=_shpRows.find(x=>x.id!==r.id && x.pick===hit.id);
   if(dup){ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' مكررة بسطر آخر'; return; }
   r.pick=hit.id; r.state='ok'; row.className='shp-row ok'; r.real=hit.component_type||'دم كامل';
-  if(comp==='__blood'){ const inf=G('shpi-'+r.id); if(inf) inf.textContent=(bbBt(hit.blood_type,'دم')||'—')+'  —  '+(hit.bottle_type||'—')+'  —  '+r.real; }
 }
 function shpApplyAll(){ _shpRows.forEach(shpApply); shpProgress(); }
-function shpCompChanged(){ shpBuild(); shpApplyAll(); }
 
 async function shpLookup(id,enter){
   const r=_shpRows.find(x=>x.id===id); if(!r) return;
@@ -168,7 +172,7 @@ async function shpLookup(id,enter){
       return bad('⛔ القنينة '+num+' غير جاهزة للتجهيز — حالتها: '+st);
     }
     r.opts=ready;
-    info.textContent=(bbBt(ready[0].blood_type,G('shp-comp')?.value==='__blood'?'دم':G('shp-comp')?.value)||'—')+'  —  '+(ready[0].bottle_type||'—');   // الفصيلة + نوع القنينة تلقائياً
+    { const c0=ready[0].component_type||'دم كامل'; r.sel=''; r.infoTxt=(bbBt(ready[0].blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  —  '+(ready[0].bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
     shpApplyAll();
     if(enter && r.pick) shpNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
@@ -187,17 +191,17 @@ function shpProgress(){
 
 async function shpSubmit(){
   if(_shpBusy) return;
-  const h=shpHeader(); if(!h.ok){ toast('أكمل بيانات الكتاب والمستشفى ونوع التجهيز','error'); return; }
+  const h=shpHeader(); if(!h.ok){ toast('أكمل بيانات الكتاب والمستشفى','error'); return; }
   const ids=_shpRows.map(r=>r.pick).filter(Boolean);
   if(!ids.length || ids.length!==_shpRows.length || ids.length!==h.cnt){ toast('أكمل كل الأسطر ليتطابق العدد','error'); return; }
   if(new Set(ids).size!==ids.length){ toast('قنينة مكررة بأكثر من سطر','error'); return; }
-  if(!(await bbConfirm('تأكيد تجهيز '+ids.length+' قنينة ('+shpLbl(h.comp)+') إلى «'+h.hosp+'»\nكتاب رقم '+h.book+' بتاريخ '+bbDmy(h.bdate)+'؟ ستُسحب من الرصيد.'))) return;
+  if(!(await bbConfirm('تأكيد تجهيز '+ids.length+' قنينة إلى «'+h.hosp+'»\nكتاب رقم '+h.book+' بتاريخ '+bbDmy(h.bdate)+'؟ ستُسحب من الرصيد.'))) return;
   _shpBusy=true; shpProgress(); load(true);
   const _q0=bbqEnter();
   try{
     const{error,_queued}=await db.rpc('dispatch_hospital',{p_ids:ids,p_hospital:h.hosp,p_book:h.book,p_bdate:h.bdate});
     if(error) throw error;
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'dispatched',dispatch_count:ids.length,hospital:h.hosp,book_no:h.book,book_date:h.bdate,component:h.comp==='__blood'?[...new Set(_shpRows.map(r=>r.real).filter(Boolean))].join('، '):h.comp}}); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'dispatched',dispatch_count:ids.length,hospital:h.hosp,book_no:h.book,book_date:h.bdate,component:[...new Set(_shpRows.map(r=>r.real).filter(Boolean))].join('، ')}}); }catch(e){}
     if(!_queued) toast('✅ تم تجهيز '+ids.length+' قنينة لـ '+h.hosp+' وسُحبت من الرصيد','success',5000);
     G('supplyHospModal').classList.remove('on');
     if(typeof _supplyRefreshCurrentLevel==='function') await _supplyRefreshCurrentLevel();
