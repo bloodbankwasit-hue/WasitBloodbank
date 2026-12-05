@@ -178,7 +178,10 @@ function _colDayHdr(day,n){
 function _colGroupByDay(forms, render){
   const m=new Map(); forms.forEach(f=>{ const d=_colDayOf(f); (m.get(d)||m.set(d,[]).get(d)).push(f); });
   const days=[...m.keys()].sort((a,b)=>String(b).localeCompare(String(a)));
-  return days.map(d=>{ const fs=m.get(d).sort((a,b)=>(+b.form_no||0)-(+a.form_no||0)); return _colDayHdr(d,fs.length)+render(fs); });
+  const ORD={R:0,T:1,B:2,A:3};
+  return days.map(d=>{ const fs=m.get(d).sort((a,b)=>((ORD[a.form_group]??9)-(ORD[b.form_group]??9))||((+b.form_no||0)-(+a.form_no||0)));
+    const gs=[]; fs.forEach(f=>{ const l=gs[gs.length-1]; if(l&&l.g===f.form_group) l.f.push(f); else gs.push({g:f.form_group,f:[f]}); });
+    return _colDayHdr(d,fs.length)+gs.map(x=>'<div style="margin:10px 0 6px;font-weight:800;color:#BE123C;font-size:14px">🩸 '+((COL_GROUPS[x.g]||{}).name||'')+' <span style="color:#6B7280;font-weight:600">· '+x.f.length+'</span></div>'+render(x.f)).join(''); });
 }
 let _colArcFrom='', _colArcTo='';
 function colArcSet(){ _colArcFrom=G('colArcFrom').value; _colArcTo=G('colArcTo').value; colRender(); }

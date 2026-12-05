@@ -133,9 +133,11 @@ const FV = (function(){
   function dayGroups(list,cardFn,u){
     const m=new Map(); list.forEach(f=>{ const k=dayKey(f); (m.get(k)||m.set(k,[]).get(k)).push(f); });
     return [...m.keys()].sort((a,b)=>String(b).localeCompare(String(a))).map(k=>{
-      const fs=m.get(k).sort((x,y)=>(String(y.last_name_at||'').localeCompare(String(x.last_name_at||''))) || ((+y.form_no||0)-(+x.form_no||0)));
+      const ORD={R:0,T:1,B:2,A:3};
+      const fs=m.get(k).sort((x,y)=>((ORD[x.form_group]??9)-(ORD[y.form_group]??9)) || ((+y.form_no||0)-(+x.form_no||0)));
+      const gs=[]; fs.forEach(f=>{ const l=gs[gs.length-1]; if(l&&l.g===f.form_group) l.f.push(f); else gs.push({g:f.form_group,f:[f]}); });
       const p=k.split('-'), t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
-      return '<div style="display:flex;align-items:center;gap:8px;margin:16px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15px;color:#1E1B4B">📅 استمارات '+t+'</b><span style="font-size:12px;color:#6B7280">'+fs.length+'</span></div>'+fs.map(f=>cardFn(u,f)).join('');
+      return '<div style="display:flex;align-items:center;gap:8px;margin:16px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B"><b style="font-size:15px;color:#1E1B4B">📅 استمارات '+t+'</b><span style="font-size:12px;color:#6B7280">'+fs.length+'</span></div>'+gs.map(x=>'<div style="margin:10px 0 6px;font-weight:800;color:#BE123C;font-size:14px">🩸 '+(GN[x.g]||'')+' <span style="color:#6B7280;font-weight:600">· '+x.f.length+'</span></div>'+x.f.map(f=>cardFn(u,f)).join('')).join('');
     }).join('');
   }
 
