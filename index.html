@@ -5468,7 +5468,7 @@ async function loadSupplyList(bt){
       <span id="supplyBulkCount">0 محدد</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${(ct==='صفائح دموية' && !bbCanPlt())?'':'<button class="btn" style="background:#7F1D1D;color:#fff;border:none" onclick="bulkDamage()"><i class="ti ti-trash"></i> تلف</button>'}
-        <button class="btn" style="background:#0369A1;color:#fff;border:none" onclick="bulkSeparate()"><i class="ti ti-git-fork"></i> فصل</button>
+        <button class="btn" style="background:#15803D;color:#fff;border:none" onclick="bulkDispatch()"><i class="ti ti-truck-delivery"></i> تجهيز</button>
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="clearSupplyBulkSelection()">إلغاء التحديد</button>
       </div>
     </div>`;
@@ -5494,6 +5494,28 @@ function bulkDamage(){
   const ids=[...document.querySelectorAll('.sup-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   openDamageModal(ids);
+}
+// «تجهيز» من القناني المحددة: يسأل (باي هاند / مستشفيات) ثم يفتح نافذة التجهيز الاعتيادية (باي هاند تُملأ أرقام المحدد فيها)
+function bulkDispatch(){
+  const ids=[...document.querySelectorAll('.sup-chk:checked')].map(c=>c.value);
+  if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
+  const nums=bbSelNums(ids);
+  let m=G('bulkDispChoose'); if(m) m.remove();
+  m=document.createElement('div'); m.id='bulkDispChoose'; m.className='overlay on';
+  m.innerHTML='<div class="modal" style="width:min(420px,94vw)"><div class="modal-title">تجهيز '+ids.length+' قنينة</div><div class="modal-body" style="display:flex;flex-direction:column;gap:10px">'
+    +'<button class="btn btn-p" style="justify-content:center;font-size:18px;padding:14px" onclick="bulkDispGo(\'hand\')"><i class="ti ti-hand-grab"></i> تجهيز by hand</button>'
+    +'<button class="btn" style="justify-content:center;font-size:18px;padding:14px;background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC" onclick="bulkDispGo(\'hosp\')"><i class="ti ti-building-hospital"></i> تجهيز مستشفيات</button>'
+    +'<button class="btn" style="justify-content:center" onclick="G(\'bulkDispChoose\').remove()">إلغاء</button></div></div>';
+  m._nums=nums; document.body.appendChild(m);
+}
+async function bulkDispGo(kind){
+  const m=G('bulkDispChoose'); const nums=(m&&m._nums)||[]; if(m) m.remove();
+  if(kind==='hosp'){ await openSupplyHosp(); return; }
+  await openSupplyHand();
+  try{
+    nums.forEach((n,i)=>{ if(i>0) shAddRow(true); const r=_shRows[i]; const el=G('shn-'+r.id); if(el) el.value=n; });
+    for(const r of _shRows.slice()){ await shLookup(r.id); }
+  }catch(e){}
 }
 function bulkSeparate(){
   const checked=[...document.querySelectorAll('.sup-chk:checked')];
