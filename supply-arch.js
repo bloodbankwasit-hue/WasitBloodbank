@@ -37,6 +37,35 @@ function saEnsure(){
     #supplyArchModal .sa-card b{display:block;font-size:26px;color:#BE123C}
     #supplyArchModal h4{margin:16px 0 6px;color:#BE123C}
     #supplyArchModal .sa-sc{overflow-x:auto}
+    #supplyArchModal .sa-tabs{background:#F3F4F6;padding:4px;border-radius:14px;gap:4px;display:inline-flex;max-width:100%;overflow-x:auto}
+    #supplyArchModal .sa-tab{border:none;background:transparent;border-radius:10px;padding:9px 16px;color:#4B5563}
+    #supplyArchModal .sa-tab.on{background:#fff;color:#BE123C;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+    #supplyArchModal .sa-bar{background:#F9FAFB;border:1px solid #E5E7EB;border-radius:14px;padding:10px 12px}
+    #supplyArchModal .sa2-day{display:flex;align-items:center;gap:8px;margin:20px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B}
+    #supplyArchModal .sa2-day b{font-size:15.5px;color:#1E1B4B} #supplyArchModal .sa2-day span{font-size:12px;color:#6B7280;background:#F3F4F6;border-radius:10px;padding:1px 8px}
+    #supplyArchModal .sa2-sec{margin:24px 0 4px;font-size:17px;font-weight:800;color:#1E1B4B;display:flex;align-items:center;gap:8px}
+    #supplyArchModal .sa2-sec small{font-size:12.5px;font-weight:600;color:#6B7280}
+    #supplyArchModal .sa2-card{border:1px solid #E5E7EB;border-radius:14px;background:#fff;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);overflow:hidden}
+    #supplyArchModal .sa2-card.open{border-color:#BE123C55}
+    #supplyArchModal .sa2-head{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;cursor:pointer}
+    #supplyArchModal .sa2-ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#FFF1F2;color:#BE123C}
+    #supplyArchModal .sa2-t{font-weight:800;font-size:16px;color:#111827;overflow-wrap:anywhere}
+    #supplyArchModal .sa2-s{font-size:13px;color:#6B7280;margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+    #supplyArchModal .sa2-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+    #supplyArchModal .sa2-b{border-radius:20px;padding:2px 10px;font-size:12.5px;font-weight:800;background:#F3F4F6;color:#374151}
+    #supplyArchModal .sa2-b.n{background:#FCE7F3;color:#9D174D} #supplyArchModal .sa2-b.g{background:#DCFCE7;color:#166534} #supplyArchModal .sa2-b.p{background:#EDE9FE;color:#5B21B6} #supplyArchModal .sa2-b.o{background:#FEF3C7;color:#92400E} #supplyArchModal .sa2-b.b{background:#DBEAFE;color:#1E40AF}
+    #supplyArchModal .sa2-act{display:flex;gap:6px;align-items:center}
+    #supplyArchModal .sa2-act .btn{padding:6px 10px;font-size:13px}
+    #supplyArchModal .sa2-chev{color:#9CA3AF;font-size:18px;transition:transform .15s} #supplyArchModal .sa2-card.open .sa2-chev{transform:rotate(180deg)}
+    #supplyArchModal .sa2-body{border-top:1px solid #F3F4F6;padding:12px 14px;background:#FAFAFB}
+    #supplyArchModal .sa2-grp{margin-bottom:10px} #supplyArchModal .sa2-gh{font-size:13.5px;margin-bottom:5px;display:flex;gap:8px;align-items:center}
+    #supplyArchModal .sa2-bt{background:#FEE2E2;color:#991B1B;border-radius:8px;padding:0 8px;font-weight:800} #supplyArchModal .sa2-n{color:#6B7280;font-weight:700}
+    #supplyArchModal .sa2-chips{display:flex;flex-wrap:wrap;gap:6px}
+    #supplyArchModal .sa2-chip{background:#fff;border:1px solid #D1D5DB;border-radius:8px;padding:3px 10px;font-weight:800;font-size:15px;color:#111827;display:inline-flex;gap:6px;align-items:center}
+    #supplyArchModal .sa2-chip button{border:none;background:#FEE2E2;color:#B91C1C;border-radius:50%;width:18px;height:18px;line-height:16px;font-weight:900;cursor:pointer;padding:0}
+    #supplyArchModal .sa2-op{margin-top:12px;padding-top:10px;border-top:1px dashed #E5E7EB;font-weight:800;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+    #supplyArchModal .sa2-sumline{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-weight:700}
+    @media(max-width:640px){ #supplyArchModal .sa2-head{grid-template-columns:40px minmax(0,1fr)} #supplyArchModal .sa2-act{grid-column:1/-1;justify-content:flex-end} }
   </style>
   <div class="modal" style="width:min(1100px,97vw);max-height:94vh">
     <div class="modal-title"><i class="ti ti-archive"></i> أرشيف وإحصائيات التجهيز</div>
@@ -123,16 +152,43 @@ function saExtKinds(){ return _saTab==='hospital'?['hospital']:_saTab==='hand'?[
 const SA_EXT_HEADS=['#','التاريخ','النوع','المكوّن','الفصيلة','العدد','المستشفى','المريض','رقم الكتاب','ملاحظة'];
 function saExtRows(list){ return list.map((r,i)=>[i+1,saD(r.dispatch_date),SA_EXT_KIND[r.kind]||r.kind,r.component_type||'—',r.blood_type||'—',r.qty,r.hospital_name||'—',r.patient||'—',r.book_no||'—',r.note||'']); }
 function saExtList(){ const k=saExtKinds(); return _saExt.filter(r=>k.includes(r.kind)); }
+function saExtParse(note){
+  // الملاحظة: «<نوع/سبب> | أرقام القناني: دم مفلتر A+: 35567؛ دم مفلتر A+: 7898؛ ...»
+  const out={label:'',bottles:[]}; const t=String(note||'');
+  const p=t.split('|').map(x=>x.trim()); 
+  const numPart=p.find(x=>/^أرقام القناني\s*:/.test(x)); out.label=p.filter(x=>x!==numPart).join(' — ');
+  if(numPart){ numPart.replace(/^أرقام القناني\s*:/,'').split('؛').forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-])\s*:\s*(\d+)\s*$/.exec(seg); if(m) out.bottles.push({ct:m[1].trim(),bt:m[2],num:m[3]}); }); }
+  return out;
+}
+function saExtOps(l){
+  const m=new Map();
+  l.forEach(r=>{ const k=[r.dispatch_date,r.kind,r.hospital_name||'',r.patient||'',r.book_no||'',r.note||''].join('\u0001'); if(!m.has(k)) m.set(k,{date:r.dispatch_date,kind:r.kind,hosp:r.hospital_name||'',patient:r.patient||'',book:r.book_no||'',note:r.note||'',items:[],qty:0}); const g=m.get(k); g.items.push(r); g.qty+=(+r.qty||0); });
+  return [...m.values()];
+}
+function saExtToggle(k){ const id='ext:'+k; _saOpen.has(id)?_saOpen.delete(id):_saOpen.add(id); saRenderList(); }
 function saExtHtml(){
   const l=saExtList(); if(!l.length) return '';
-  const tot=l.reduce((s,r)=>s+(+r.qty||0),0);
-  return `<h4>📦 من الرصيد الخارجي (${l.length} عملية — ${tot} وحدة)</h4>`+saTable({headers:SA_EXT_HEADS,rows:saExtRows(l)});
+  const ops=saExtOps(l), tot=ops.reduce((s,o)=>s+o.qty,0);
+  const ICON={hospital:'🏥',hand:'🤝',destroy:'🗑️'}, CLS={hospital:'g',hand:'b',destroy:'o'};
+  window._saExtOps=ops;
+  return '<div class="sa2-sec">📦 من الرصيد الخارجي <small>'+ops.length+' عملية — '+tot+' وحدة</small></div>'
+    +saDays(ops,o=>o.date,(o,i)=>{
+      const open=_saOpen.has('ext:'+i), p=saExtParse(o.note);
+      const comps={}; o.items.forEach(r=>{ const k=saLbl(r.component_type||'—'); comps[k]=(comps[k]||0)+(+r.qty||0); });
+      const who=o.kind==='hospital'?o.hosp:o.kind==='hand'?(o.patient||'—'):(p.label||'إتلاف');
+      return '<div class="sa2-card'+(open?' open':'')+'"><div class="sa2-head" onclick="saExtToggle('+i+')"><div class="sa2-ic">'+(ICON[o.kind]||'📦')+'</div>'
+        +'<div><div class="sa2-t">'+saEsc(who)+'</div><div class="sa2-s"><span>'+saEsc(SA_EXT_KIND[o.kind]||o.kind)+'</span>'+(o.book?'<span>كتاب رقم <b>'+saEsc(o.book)+'</b></span>':'')+(o.kind==='hand'&&o.hosp?'<span>'+saEsc(o.hosp)+'</span>':'')+(p.label&&o.kind!=='destroy'?'<span>'+saEsc(p.label)+'</span>':'')+'</div>'
+        +'<div class="sa2-badges"><span class="sa2-b '+(CLS[o.kind]||'')+'">'+o.qty+' وحدة</span>'+Object.entries(comps).map(([k,v])=>'<span class="sa2-b">'+saEsc(k)+' '+v+'</span>').join('')+'</div></div>'
+        +'<div class="sa2-act"><i class="ti ti-chevron-down sa2-chev"></i></div></div>'
+        +(open?'<div class="sa2-body">'+(p.bottles.length?saChips(p.bottles,false):'<div style="color:#6B7280">'+(o.items.map(r=>saEsc(saLbl(r.component_type||'—'))+' '+saX(r.blood_type||'—')+' × '+r.qty).join(' · ')||'لا تفاصيل')+'</div>')+(!p.bottles.length&&p.label?'':'')+'</div>':'')
+        +'</div>'; });
 }
 function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.hospital||'—','تجهيز بكتاب',(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'—']); }
 const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستشفى','النوع','نوع التعويض'];
 function saBookRecsHtml(list){
   if(!list.length) return '';
-  return `<h4>🧾 تجهيز بكتاب — قيد فقط (${list.length}) — لا تُسحب منه قناني من الرصيد</h4>`+saTable({headers:SA_BOOKREC_HEADS,rows:saBookRecsRows(list)});
+  return '<div class="sa2-sec">🧾 تجهيز بكتاب — قيد فقط <small>'+list.length+' قيد — لا تُسحب قناني من الرصيد</small></div>'
+    +saDays(list,r=>r.record_date,r=>'<div class="sa2-card"><div class="sa2-head" style="cursor:default"><div class="sa2-ic" style="background:#EDE9FE;color:#5B21B6">🧾</div><div><div class="sa2-t">'+saEsc(r.patient||'—')+'</div><div class="sa2-s"><span>'+saEsc(r.hospital||'—')+'</span></div></div><div class="sa2-badges" style="margin:0"><span class="sa2-b p">'+((r.comp&&r.comp!=='تجهيز بكتاب')?saEsc(r.comp):'تجهيز بكتاب')+'</span></div></div></div>');
 }
 
 // ---------- الأرشيف ----------
@@ -153,6 +209,20 @@ function saBookDetailsTxt(g){
     const bt={}; bs.forEach(x=>{ const k=bbBt(x.bt,x.ct)||'—'; bt[k]=(bt[k]||0)+1; });
     return saLbl(ct)+': '+bs.length+' ('+Object.entries(bt).map(([k,n])=>k+' '+n).join('، ')+') — '+bs.map(x=>x.num).join('، '); }).filter(Boolean).join(' | ');
 }
+
+// ================== عرض حديث للأرشيف (بطاقات + تجميع يومي + أرقام القناني كأقراص مجمّعة) ==================
+function saDays(list,dateOf,card){
+  const m=new Map(); list.forEach(x=>{ const d=String(dateOf(x)||'').slice(0,10); (m.get(d)||m.set(d,[]).get(d)).push(x); });
+  return [...m.keys()].sort().reverse().map(d=>'<div class="sa2-day"><b>📅 '+(d?saD(d):'بدون تاريخ')+'</b><span>'+m.get(d).length+'</span></div>'+m.get(d).map(x=>card(x,list.indexOf(x))).join('')).join('');
+}
+function saChips(bottles,removable,batch){
+  const g=new Map(); (bottles||[]).forEach(x=>{ const k=x.ct+'\u0001'+(bbBt(x.bt,x.ct)||'—'); (g.get(k)||g.set(k,[]).get(k)).push(x); });
+  const keys=[...g.keys()].sort((a,b)=>{ const [ca,ba]=a.split('\u0001'),[cb,bb]=b.split('\u0001'); return (SA_CT.indexOf(ca)-SA_CT.indexOf(cb))||SA_BT.indexOf(ba)-SA_BT.indexOf(bb); });
+  return keys.map(k=>{ const [ct,bt]=k.split('\u0001'), arr=g.get(k).slice().sort((a,b)=>(+a.num)-(+b.num));
+    return '<div class="sa2-grp"><div class="sa2-gh"><b>'+saEsc(saLbl(ct))+'</b><span class="sa2-bt">'+saX(bt)+'</span><span class="sa2-n">'+arr.length+' قنينة</span></div><div class="sa2-chips">'
+      +arr.map(x=>'<span class="sa2-chip">'+saEsc(x.num)+(removable&&x.id?'<button title="إرجاع القنينة للرصيد" onclick="event.stopPropagation();saRemove(\''+x.id+'\',\''+batch+'\','+x.num+')">×</button>':'')+'</span>').join('')+'</div></div>'; }).join('');
+}
+const saCompBadges=(bottles)=>saCompCount(bottles).map(c=>'<span class="sa2-b">'+saEsc(saLbl(c.ct))+' '+c.n+'</span>').join('');
 function saRenderList(){ saRenderListMain(); if(_saTab==='hospital') G('sa-body').insertAdjacentHTML('beforeend',saExtHtml()); }
 function saRenderListMain(){
   const body=G('sa-body');
@@ -172,26 +242,24 @@ function saRenderListMain(){
     window._saHospList=arr.map(a=>a[0]); return;
   }
   const mine=books.filter(b=>b.hospital===_saHosp), tot=mine.reduce((s,b)=>s+b.count,0);
-  body.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" onclick="saPickHosp(-1)"><i class="ti ti-arrow-right"></i> كل المستشفيات</button>
-      <b style="font-size:17px;color:#BE123C">🏥 ${saEsc(_saHosp)}</b><span style="color:#6B7280">${mine.length} كتاب — ${tot} قنينة</span></div>`+mine.map((g,i)=>{
-    const open=_saOpen.has(g.key), cc=saCompCount(g.bottles);
-    return `<div class="sa-item"><div class="sa-sum" onclick="saToggleBook(${i})">
-        <div><div style="font-weight:800;font-size:15.5px">📅 ${saD(g.book_date)}</div><div style="color:#374151">كتاب رقم <b>${saEsc(g.book_no)}</b></div></div>
-        <span class="sa-pill">${g.count} قنينة</span><span style="font-size:13.5px;color:#374151">${cc.map(c=>saEsc(saLbl(c.ct))+' '+c.n).join(' · ')}</span>
-        <span style="margin-right:auto;display:flex;gap:6px" onclick="event.stopPropagation()">
-          <button class="btn" onclick="saEditBook(${i})"><i class="ti ti-edit"></i> تعديل الكتاب</button>
-          <button class="btn" style="color:#B91C1C" onclick="saCancelBook(${i})"><i class="ti ti-arrow-back-up"></i> إلغاء الكتاب</button></span></div>
-      ${open?saBookDetail(g):''}</div>`;
-  }).join('');
   window._saBookList=mine;
+  body.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap"><button class="btn" onclick="saPickHosp(-1)"><i class="ti ti-arrow-right"></i> كل المستشفيات</button>
+      <b style="font-size:18px;color:#BE123C">🏥 ${saEsc(_saHosp)}</b><span class="sa2-b n">${mine.length} كتاب</span><span class="sa2-b g">${tot} قنينة</span></div>`
+    +saDays(mine,g=>g.book_date,(g,i)=>{
+      const open=_saOpen.has(g.key);
+      return `<div class="sa2-card${open?' open':''}"><div class="sa2-head" onclick="saToggleBook(${i})"><div class="sa2-ic">📘</div>
+        <div><div class="sa2-t">كتاب رقم ${saEsc(g.book_no)}</div><div class="sa2-s"><span>${g.batches.length} ${g.batches.length>1?'عمليات تجهيز':'عملية تجهيز'}</span></div>
+          <div class="sa2-badges"><span class="sa2-b n">${g.count} قنينة</span>${saCompBadges(g.bottles)}</div></div>
+        <div class="sa2-act" onclick="event.stopPropagation()"><button class="btn" onclick="saEditBook(${i})"><i class="ti ti-edit"></i> تعديل</button><button class="btn" style="color:#B91C1C" onclick="saCancelBook(${i})"><i class="ti ti-arrow-back-up"></i> إلغاء الكتاب</button><i class="ti ti-chevron-down sa2-chev" onclick="saToggleBook(${i})"></i></div></div>
+        ${open?saBookDetail(g):''}</div>`; });
 }
 function saBookDetail(g){
   const bl=g.bottles.map(x=>({ct:x.ct,bt:x.bt||'—',n:1}));
   const tabs=SA_MODES.map(([md,ml])=>{ const m=saMatrix(bl,()=>true,md); return m.rows.length?`<div style="font-weight:800;margin:6px 0 4px">${saEsc(ml)}</div>`+saTable({headers:m.heads,rows:m.rows}):''; }).join('');
-  return `<div class="sa-det"><div class="sa-sc">${tabs}</div>
-    ${g.batches.map(b=>`<div style="margin-top:10px;font-weight:800">عملية تجهيز بتاريخ ${saD(b.date)} — ${b.count} قنينة
-      <button class="btn" style="color:#B91C1C;padding:2px 8px;margin-right:8px" onclick="saCancel('${b.batch}')"><i class="ti ti-arrow-back-up"></i> إلغاء هذه العملية</button></div>
-      <table class="sa-t" style="margin-top:4px"><thead><tr><th>رقم القنينة</th><th>الفصيلة</th><th>نوع القنينة</th><th>المكوّن</th><th></th></tr></thead><tbody>${(b.bottles||[]).map(x=>`<tr><td><b>${x.num}</b></td><td>${saX(bbBt(x.bt,x.ct)||'—')}</td><td>${saEsc(x.btype||'—')}</td><td>${saEsc(saLbl(x.ct))}</td><td><button class="btn" style="color:#B91C1C;padding:2px 8px" onclick="saRemove('${x.id}','${b.batch}',${x.num})" title="إرجاع هذه القنينة للرصيد"><i class="ti ti-arrow-back-up"></i> إرجاع</button></td></tr>`).join('')}</tbody></table>`).join('')}</div>`;
+  return `<div class="sa2-body"><details style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:800;color:#374151">📊 ملخص الكتاب حسب الفصيلة</summary><div class="sa-sc" style="margin-top:6px">${tabs}</div></details>
+    ${g.batches.map(b=>`<div class="sa2-op"><span>عملية تجهيز بتاريخ ${saD(b.date)}</span><span class="sa2-b n">${b.count} قنينة</span>
+      <button class="btn" style="color:#B91C1C;padding:3px 10px;margin-right:auto" onclick="saCancel('${b.batch}')"><i class="ti ti-arrow-back-up"></i> إلغاء هذه العملية</button></div>
+      ${saChips((b.bottles||[]).map(x=>({...x,num:x.num})),true,b.batch)}`).join('')}</div>`;
 }
 function saPickHosp(i){ _saHosp = i<0 ? null : (window._saHospList||[])[i]; _saOpen.clear(); saRenderList(); }
 function saToggleBook(i){ const g=(window._saBookList||[])[i]; if(!g) return; _saOpen.has(g.key)?_saOpen.delete(g.key):_saOpen.add(g.key); saRenderList(); }
@@ -236,17 +304,15 @@ function saRenderHandMain(){
   if(!list.length && _saBookRecs.length){ body.innerHTML=saBookRecsHtml(_saBookRecs); return; }
   if(!list.length){ body.innerHTML='<div class="empty"><i class="ti ti-archive"></i><p>لا توجد عمليات تجهيز'+(G('sa-q').value||G('sa-from').value||G('sa-to').value?' مطابقة للفلتر':' محفوظة')+'</p></div>'; return; }
   const tot=list.reduce((s,b)=>s+b.count,0);
-  body.innerHTML=`<div style="font-weight:700;margin-bottom:8px">${list.length} عملية — ${tot} قنينة${list.length>=500?' <span style="color:#B45309">(معروض أحدث 500)</span>':''}</div>`+list.map(b=>{
-    const open=_saOpen.has(b.batch), cts=[...new Set((b.bottles||[]).map(x=>saLbl(x.ct)))].join('، ');
-    return `<div class="sa-item"><div class="sa-sum" onclick="saToggle('${b.batch}')">
-        <span style="color:#6B7280">📅 ${saD(b.date)}</span><b>${saEsc(b.patient||'—')}</b><span>${saEsc(b.hospital||'—')}</span><span>${saEsc(b.comp||'')}${b.note?': '+saEsc(b.note):''}</span>
-        <span class="sa-pill">${b.count} قنينة${cts?' · '+saEsc(cts):''}</span>
-        <span style="margin-right:auto;display:flex;gap:6px" onclick="event.stopPropagation()">
-          <button class="btn" onclick="saEdit('${b.batch}')"><i class="ti ti-edit"></i> تعديل</button>
-          <button class="btn" style="color:#B91C1C" onclick="saCancel('${b.batch}')"><i class="ti ti-arrow-back-up"></i> إلغاء التجهيز</button></span></div>
-      ${open?`<div class="sa-det"><table class="sa-t"><thead><tr><th>رقم القنينة</th><th>الفصيلة</th><th>نوع القنينة</th><th>المكوّن</th><th></th></tr></thead><tbody>${(b.bottles||[]).map(x=>`<tr><td><b>${x.num}</b></td><td>${saX(bbBt(x.bt,x.ct)||'—')}</td><td>${saEsc(x.btype||'—')}</td><td>${saEsc(saLbl(x.ct))}</td><td><button class="btn" style="color:#B91C1C;padding:2px 8px" onclick="saRemove('${x.id}','${b.batch}',${x.num})" title="إرجاع هذه القنينة للرصيد"><i class="ti ti-arrow-back-up"></i> إرجاع</button></td></tr>`).join('')}</tbody></table></div>`:''}
-    </div>`;
-  }).join('')+saBookRecsHtml(_saBookRecs);
+  body.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><span class="sa2-b n">${list.length} عملية</span><span class="sa2-b g">${tot} قنينة</span>${list.length>=500?'<span class="sa2-b o">معروض أحدث 500</span>':''}</div>`
+    +saDays(list,b=>b.date,b=>{
+      const open=_saOpen.has(b.batch);
+      return `<div class="sa2-card${open?' open':''}"><div class="sa2-head" onclick="saToggle('${b.batch}')"><div class="sa2-ic">🤝</div>
+        <div><div class="sa2-t">${saEsc(b.patient||'—')}</div><div class="sa2-s"><span>🏥 ${saEsc(b.hospital||'—')}</span>${b.comp?'<span class="sa2-b p">'+saEsc(b.comp)+(b.note?': '+saEsc(b.note):'')+'</span>':''}</div>
+          <div class="sa2-badges"><span class="sa2-b n">${b.count} قنينة</span>${saCompBadges(b.bottles||[])}</div></div>
+        <div class="sa2-act" onclick="event.stopPropagation()"><button class="btn" onclick="saEdit('${b.batch}')"><i class="ti ti-edit"></i> تعديل</button><button class="btn" style="color:#B91C1C" onclick="saCancel('${b.batch}')"><i class="ti ti-arrow-back-up"></i> إلغاء</button><i class="ti ti-chevron-down sa2-chev" onclick="saToggle('${b.batch}')"></i></div></div>
+        ${open?'<div class="sa2-body">'+saChips(b.bottles||[],true,b.batch)+'</div>':''}</div>`; })
+    +saBookRecsHtml(_saBookRecs);
 }
 function saToggle(id){ _saOpen.has(id)?_saOpen.delete(id):_saOpen.add(id); saRenderHand(); }
 
