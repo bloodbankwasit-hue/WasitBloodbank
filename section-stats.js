@@ -65,7 +65,8 @@ async function ssRender(){
   body.innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
   const tok=++_ssTok;
   try{ const res=await b.load(r); if(tok!==_ssTok) return; _ssRes=res; _ssRng=r;
-    body.innerHTML=_hsBlockHtml(b,res);
+    body.innerHTML=_hsBlockHtml(b,res,null,true);
+    const dt=G('ss-detail'); if(dt&&res.src) hsListFill(res.src.slice(0,600),dt);
     const nm=body.querySelector('.hs-names'); if(nm) nm.open=false;
   }catch(e){ if(tok!==_ssTok) return; body.innerHTML=_hsBlockHtml(b,null,e.message||String(e)); }
 }

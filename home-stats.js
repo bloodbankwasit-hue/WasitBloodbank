@@ -70,10 +70,8 @@ const HS_BLOCKS=[
    const rows=await _hsFetchAll(()=>_hsBD().select('id,donation_type,blood_type,bottle_type,collection_form_id,parent_donation_id,donors(full_name,gender)')
      .gte('donation_date',r.from).lte('donation_date',r.to).eq('component_type','دم كامل').eq('is_deleted',false));
    const rej=await _hsFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date').gte('rejection_date',r.from).lte('rejection_date',r.to));
-   const rare=rows.filter(x=>x.blood_type==='O-'||x.blood_type==='AB-');
-   return {tiles:[['المتبرعون',rows.length,undefined,rows],['المرفوضون',rej.length,'warn',Object.assign(rej.slice(),{rej:true})],['فصائل نادرة',rare.length,'rare',rare]],
-     groups:[['نوع التبرع',hsCount(rows,x=>x.donation_type)],['الجنس',hsCount(rows,x=>x.donors?.gender)],['نوع الرفض',hsCount(rej,x=>x.rejection_type).map(p=>[p[0],p[1],Object.assign(p[2],{rej:true})])],
-             ['الفصائل النادرة',hsCount(rare,x=>x.blood_type)]],
+   return {tiles:[['المتبرعون',rows.length,undefined,rows],['المرفوضون',rej.length,'warn',Object.assign(rej.slice(),{rej:true})]],
+     groups:[['نوع التبرع',hsCount(rows,x=>x.donation_type)],['الجنس',hsCount(rows,x=>x.donors?.gender)],['نوع الرفض',hsCount(rej,x=>x.rejection_type).map(p=>[p[0],p[1],Object.assign(p[2],{rej:true})])]],
      src:rows};
  }},
  {perm:'draw', icon:'💉', title:'السحب', load: async (r)=>{
@@ -107,7 +105,8 @@ const HS_BLOCKS=[
    const rows=hsDistinctDraws(await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date,blood_type,collection_form_id,parent_donation_id')
      .gte('blood_type_date',r.from).lte('blood_type_date',r.to).not('blood_type','is',null).eq('is_deleted',false)));
    const waitRows=hsDistinctDraws(await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date').eq('status','pending_lab').is('blood_type',null).eq('is_deleted',false))), wait=waitRows.length;
-   return {tiles:[['تم تصنيفها',rows.length,undefined,rows],['بانتظار الآن',wait,undefined,waitRows]], groups:[['حسب الفصيلة',hsCount(rows,x=>x.blood_type)]], src:rows};
+   const rare=rows.filter(x=>x.blood_type==='O-'||x.blood_type==='AB-');
+   return {tiles:[['تم تصنيفها',rows.length,undefined,rows],['فصائل نادرة',rare.length,'rare',rare],['بانتظار الآن',wait,undefined,waitRows]], groups:[['حسب الفصيلة',hsCount(rows,x=>x.blood_type)],['الفصائل النادرة',hsCount(rare,x=>x.blood_type)]], src:rows};
  }},
  {perm:'separation', icon:'🧬', title:'الفصل', load: async (r)=>{
    const t0=new Date(_hsParse(r.from)).toISOString(), t1=new Date(_hsParse(hsShift('day',r.to,1))).toISOString();
@@ -121,12 +120,12 @@ const HS_BLOCKS=[
  }},
  {perm:'supply', icon:'📦', title:'التجهيز', load: async (r)=>{
    const rows=await _hsFetchAll(()=>_hsBD().select('id,component_type,hospital_name,collection_form_id,parent_donation_id').gte('dispatch_date',r.from).lte('dispatch_date',r.to));
-   const stock=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','in_stock').eq('is_deleted',false));
    let ext=[]; try{ ext=await _hsFetchAll(()=>db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name').gte('dispatch_date',r.from).lte('dispatch_date',r.to)); }catch(e){}
    const eN=k=>ext.filter(x=>x.kind===k).reduce((n,x)=>n+(+x.qty||0),0), extOut=eN('hospital')+eN('hand');
    const expand=(k,f)=>ext.filter(x=>x.kind===k).flatMap(x=>Array.from({length:+x.qty||0},()=>f(x)));
-   const tiles=[['وحدات مصروفة',rows.length,undefined,rows],['رصيد الخزين الآن',stock,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','in_stock').eq('is_deleted',false))]];
-   if(ext.length) tiles.splice(1,0,['مصروف من الرصيد الخارجي',extOut],['أُتلف من الرصيد الخارجي',eN('destroy'),'bad']);
+   const tiles=[['وحدات مصروفة',rows.length,undefined,rows]];
+   if(ext.length) tiles.push(['مصروف من الرصيد الخارجي',extOut]);
+   try{ const br=await _hsFetchAll(()=>db.from('dispatch_book_records').select('id,comp,hospital').gte('record_date',r.from).lte('record_date',r.to).eq('is_deleted',false)); if(br.length) tiles.push(['بكتاب (قيد فقط)',br.length]); }catch(e){}
    const comp=hsCount(rows,x=>x.component_type||'دم كامل'), hosp=hsCount(rows,x=>x.hospital_name).slice(0,8);
    const eh=ext.filter(x=>x.kind!=='destroy');
    return {tiles,
@@ -148,14 +147,23 @@ function hsVisibleBlocks(){
 }
 
 function _hsTone(t){ return t==='bad'?'#B91C1C':t==='warn'?'#B45309':t==='rare'?'#7C3AED':'#BE123C'; }
-function _hsBlockHtml(b,res,err){
+function _hsBlockHtml(b,res,err,full){
   if(err) return `<div style="color:#B91C1C;font-size:14px">تعذّر التحميل: ${esc(err)}</div>`;
   const lk=(list,title)=>{ const has=typeof list==='function'||(Array.isArray(list)&&list.length); if(!has) return ''; (window._hsLists=window._hsLists||[]).push({list,title}); return ` onclick="hsOpenList(${window._hsLists.length-1})" style="cursor:pointer" title="اضغط لعرض القائمة"`; };
+  // ١) الأرقام الإجمالية
   const tiles=res.tiles.map(([l,v,t,list])=>{ const a=lk(list,b.title+' — '+l); return `<div class="hs-tile"${a}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${a?' ›':''}</div></div>`; }).join('');
-  const groups=res.groups.filter(g=>g[1].length).map(([t,p])=>`<div class="hs-g"><span class="hs-gt">${t}:</span> ${p.map(([k,v,list])=>{ const a=lk(list,b.title+' — '+t+': '+k); return `<span class="pill py" style="margin:2px${a?';cursor:pointer;text-decoration:underline dotted':''}"${a?a.replace(' style="cursor:pointer"',''):''}>${esc(k)}: ${fnum(v)}</span>`; }).join('')}</div>`).join('');
+  // ٢) الأرقام التفصيلية: كل مجموعة بطاقة صفوف (البند — العدد — النسبة)
+  const groups=res.groups.filter(g=>g[1].length).map(([t,p])=>{
+    const tot=p.reduce((n,x)=>n+(+x[1]||0),0), pct=!/مواد/.test(t)&&tot>0;
+    return `<div class="hs-gc"><div class="hs-gct">${t}</div>${p.map(([k,v,list])=>{ const a=lk(list,b.title+' — '+t+': '+k), w=pct?Math.round((+v||0)*100/tot):0;
+      return `<div class="hs-gr"${a}><span class="hs-gk">${esc(k)}${a?' ›':''}</span><span class="hs-gv">${fnum(v)}</span>${pct?`<span class="hs-gp">${w}%</span><i class="hs-gb" style="width:${w}%"></i>`:''}</div>`; }).join('')}</div>`; }).join('');
   let names='';
   if(res.src&&res.src.length){ const i=window._hsSrc.push(res.src)-1; names=`<button class="btn hs-namesbtn" onclick="hsOpenForms(${i},'${b.title}')"><i class="ti ti-clipboard-list"></i> الاستمارات والأسماء (${fnum(res.src.length)})</button>`; }
-  return `<div class="hs-tiles">${tiles}</div>${groups}${names}`;
+  // ٣) التفاصيل: سجلات الفترة نفسها تحت الأرقام (تُحمَّل في نافذة الإحصائيات)
+  let det='';
+  if(full && res.src && res.src.length){ det=`<div class="hs-sec">التفاصيل — سجلات الفترة (${fnum(res.src.length)})</div><div id="ss-detail" class="hs-det"><div class="empty"><p>جاري التحميل...</p></div></div>`; }
+  return `<div class="hs-sec">الأرقام الإجمالية</div><div class="hs-tiles">${tiles}</div>`
+    +(groups?`<div class="hs-sec">الأرقام التفصيلية</div><div class="hs-gcs">${groups}</div>`:'')+names+det;
 }
 
 function hsSetKind(k){ _hsKind=k; _hsAnchor=_hsYmd(new Date()); loadRoleHome(); }
@@ -285,8 +293,13 @@ async function hsOpenList(i){
   o.innerHTML='<div class="modal" style="width:min(760px,97vw);max-height:92vh;display:flex;flex-direction:column"><div class="modal-title">'+esc(it.title)+'</div><div class="modal-body" id="hsListB" style="overflow:auto;flex:1;min-width:0"><div class="empty"><p>جاري التحميل...</p></div></div><div class="modal-foot"><button class="btn" onclick="G(\'hsListOv\').remove()"><i class="ti ti-x"></i> إغلاق</button></div></div>';
   document.body.appendChild(o);
   try{
-    let list=typeof it.list==='function' ? await it.list() : it.list;
-    const B=G('hsListB'); if(!B) return;
+    const list=typeof it.list==='function' ? await it.list() : it.list;
+    await hsListFill(list,G('hsListB'));
+  }catch(e){ const B=G('hsListB'); if(B) B.innerHTML='<div style="color:#B91C1C">تعذّر التحميل: '+esc(e.message||String(e))+'</div>'; }
+}
+async function hsListFill(list,B){
+  if(!B) return;
+  try{
     if(list.rej){ B.innerHTML=_hsListRej(list); return; }
     if(!list.length){ B.innerHTML='<div class="empty"><p>لا توجد سجلات</p></div>'; return; }
     const ids=[...new Set(list.map(r=>r.id))], out=[];
@@ -300,7 +313,7 @@ async function hsOpenList(i){
     B.innerHTML='<div style="color:#6B7280;margin-bottom:8px">العدد: <b>'+fnum(out.length)+'</b></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F3F4F6"><th style="padding:6px">رقم القنينة</th><th>الاسم</th><th>النوع</th><th>الفصيلة</th><th>ملاحظة</th></tr></thead><tbody>'
       +out.map(r=>'<tr style="border-top:1px solid #F1F5F9"><td style="padding:6px;font-weight:800;color:#BE123C;text-align:center">'+esc(r.bottle_number||'—')+'</td><td>'+esc(r.donors?.full_name||'—')+'</td><td style="text-align:center">'+esc(r.bottle_type||'')+(r.component_type&&r.component_type!=='دم كامل'?' · '+esc(r.component_type):'')+'</td><td style="text-align:center">'+esc(r.blood_type||'—')+'</td><td style="font-size:13.5px;color:#475569">'+esc(note(r))+'</td></tr>').join('')
       +'</tbody></table></div>';
-  }catch(e){ const B=G('hsListB'); if(B) B.innerHTML='<div style="color:#B91C1C">تعذّر التحميل: '+esc(e.message||String(e))+'</div>'; }
+  }catch(e){ B.innerHTML='<div style="color:#B91C1C">تعذّر التحميل: '+esc(e.message||String(e))+'</div>'; }
 }
 function _hsListRej(list){
   return '<div style="color:#6B7280;margin-bottom:8px">العدد: <b>'+fnum(list.length)+'</b></div><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F3F4F6"><th style="padding:6px">الاسم</th><th>السبب</th><th>النوع</th><th>التاريخ</th></tr></thead><tbody>'
