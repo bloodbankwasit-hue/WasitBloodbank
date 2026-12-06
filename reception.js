@@ -579,7 +579,7 @@ function resetReception(){
   if(G('rc-btype')) G('rc-btype').value='';
   if(G('rc-bnum'))  { G('rc-bnum').value=''; G('rc-bnum').dataset.seqId=''; G('rc-bnum').dataset.poolId=''; }
   const iw2=G('intervalWarn'); if(iw2){ iw2.style.display='none'; iw2.dataset.blocked=''; }
-  G('rc-dtype').value='تعويضي';
+  G('rc-dtype').value='طوعي';
   G('rejWarn').classList.remove('show');
   toggleRcPat();
 }
