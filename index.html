@@ -1462,16 +1462,7 @@ tbody tr:hover td{background:#fafafa}
 
       <!-- STATS -->
       <div class="sc" id="s-stats">
-        <div class="abar" style="margin-bottom:14px;align-items:flex-end">
-          <div class="fgrp"><label style="font-size:14px;color:#757575;font-weight:600">السنة</label><select id="stYear" onchange="stPickYear(this.value)"><option value="">—</option></select></div>
-          <div class="fgrp"><label style="font-size:14px;color:#757575;font-weight:600">من تاريخ</label><input type="date" id="stFrom"></div>
-          <div class="fgrp"><label style="font-size:14px;color:#757575;font-weight:600">إلى تاريخ</label><input type="date" id="stTo"></div>
-          <button class="btn" style="background:#E0F2FE;color:#075985;border:1.5px solid #7DD3FC;font-weight:800" onclick="openSecStats()"><i class="ti ti-layout-dashboard"></i> إحصائيات الأقسام</button>
-          <button class="btn btn-p" onclick="loadStats()"><i class="ti ti-chart-bar"></i> توليد التقرير</button>
-          <button class="btn" onclick="printStats()"><i class="ti ti-printer"></i> طباعة PDF</button>
-          <button class="btn" style="background:#166534;color:#fff;border:none" onclick="exportStatsExcel()"><i class="ti ti-table"></i> Excel</button>
-        </div>
-        <div id="stRpt" style="display:none"></div>
+        <div id="stPage"><div class="empty"><p>جاري التحميل...</p></div></div>
       </div>
 
       <!-- AUDIT LOG -->
@@ -2618,11 +2609,6 @@ async function markDonationExit(ids, reason){
   if(r.error && /exit_reason/i.test(r.error.message||'')) r=await db.from('blood_donations').update({is_deleted:true}).in('id',ids);
   return r;
 }
-// Statistics year shortcut: fills the date range for a whole calendar year.
-(function(){ const s=document.getElementById('stYear'); if(!s) return;
-  const y=new Date().getFullYear(); for(let i=y;i>=y-6;i--){ const o=document.createElement('option'); o.value=i; o.textContent=i; s.appendChild(o); } })();
-function stPickYear(y){ if(!y) return; G('stFrom').value=y+'-01-01'; G('stTo').value=y+'-12-31'; }
-
 // Supabase returns at most 1000 rows per request — a plain select would SILENTLY cut a longer list (wrong counts).
 // bbFetchAll pages through everything. build() must return a fresh query each call.
 async function bbFetchAll(build,size){
@@ -4281,6 +4267,7 @@ async function nav(name, el){
     case 'damaged_store': await loadDamagedStore(); break;
     case 'store': await loadStore(); break;
     case 'add':     await loadNextBN(); break;
+    case 'stats':    await stInit(); break;
     case 'audit':    await loadAudit(); break;
     case 'settings':  await loadSeqGrid(); break;
     case 'users':      await loadUsers(); break;
