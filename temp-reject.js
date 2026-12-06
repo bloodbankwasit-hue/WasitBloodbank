@@ -11,7 +11,7 @@ const _TR_REASONS=['سكري','ضغط الدم','هيموغلوبين منخفض
 
 function _trCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('reception')); }
 function _trSt(r){
-  if(r.lifted_at) return {k:'lifted',t:'↩️ رُفع الرفض',c:'#6B7280',bg:'#F3F4F6'};
+  if(r.lifted_at) return /^لائق طبياً/.test(r.lift_note||'') ? {k:'lifted',t:'✅ لائق طبياً',c:'#166534',bg:'#F0FDF4'} : {k:'lifted',t:'↩️ رُفع الرفض',c:'#6B7280',bg:'#F3F4F6'};
   const x=bbRejLeft(r);
   if(x && x.left<0) return {k:'expired',t:'✓ انتهت المدة',c:'#166534',bg:'#F0FDF4'};
   return {k:'active',t:'⛔ ساري'+(x?(' — '+(x.left<=0?'آخر يوم':'متبقٍ '+x.left+' يوم')):''),c:'#991B1B',bg:'#FEF2F2'};
@@ -33,10 +33,10 @@ async function loadTempRej(){
 }
 function _trRender(){
   const L=G('tr-list'); if(!L) return;
-  const cnt={active:0,expired:0,lifted:0,all:_trRows.length}; _trRows.forEach(r=>{ cnt[_trSt(r).k]++; });
-  G('tr-tabs').innerHTML=[['active','⛔ سارية'],['expired','✓ منتهية'],['lifted','↩️ مرفوعة'],['all','الكل']].map(([k,l])=>`<div class="tab ${k===_trFilter?'on':''}" onclick="_trFilter='${k}';_trRender()">${l} (${cnt[k]})</div>`).join('');
+  const cnt={active:0,archive:0,all:_trRows.length}; _trRows.forEach(r=>{ cnt[_trSt(r).k==='active'?'active':'archive']++; });
+  G('tr-tabs').innerHTML=[['active','⛔ سارية'],['archive','🗄️ الأرشيف (منتهية / لائق طبياً)'],['all','الكل']].map(([k,l])=>`<div class="tab ${k===_trFilter?'on':''}" onclick="_trFilter='${k}';_trRender()">${l} (${cnt[k]})</div>`).join('');
   const q=normalizeAr((_trQ||'').trim()), qd=(_trQ||'').replace(/\D/g,'');
-  let list=_trRows.filter(r=>_trFilter==='all'||_trSt(r).k===_trFilter);
+  let list=_trRows.filter(r=>_trFilter==='all'||(_trFilter==='active')===(_trSt(r).k==='active'));
   if(q) list=list.filter(r=>normalizeAr(r.full_name||'').includes(q)||normalizeAr(r.rejection_reason||'').includes(q)||(qd.length>=3&&(String(r.national_id||'').includes(qd)||String(r.mobile||'').includes(qd))));
   list.sort((a,b)=>String(b.rejection_date||'').localeCompare(String(a.rejection_date||'')));
   if(!list.length){ L.innerHTML='<div class="empty"><i class="ti ti-user-check"></i><p>لا يوجد مرفوضون في هذا العرض</p></div>'; return; }
@@ -48,14 +48,15 @@ function _trRender(){
         <div style="font-size:14px;color:#475569;margin-top:2px">${r.national_id?'🪪 '+esc(r.national_id)+'  ':''}${r.mobile?'📞 '+esc(r.mobile):''}${!r.national_id&&!r.mobile?'<span style="color:#9CA3AF">بدون بطاقة/هاتف — المطابقة بالاسم فقط</span>':''}</div>
         <div style="font-size:15px;margin-top:4px"><b>السبب:</b> ${esc(r.rejection_reason||'—')}</div>
         <div style="font-size:14px;color:#475569;margin-top:2px">${esc(bbRejInfo(r))}</div>
-        ${r.lifted_at?`<div style="font-size:13.5px;color:#6B7280;margin-top:2px">رُفع في ${bbDmy(String(r.lifted_at).slice(0,10))}${r.lift_note?' — '+esc(r.lift_note):''}</div>`:''}
+        ${r.lifted_at?`<div style="font-size:13.5px;color:#6B7280;margin-top:2px">${/^لائق طبياً/.test(r.lift_note||'')?'':'رُفع'} في ${bbDmy(String(r.lifted_at).slice(0,10))}${r.lift_note?' — '+esc(r.lift_note):''}</div>`:''}
         <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill" style="background:${st.bg};color:${st.c};font-weight:700">${st.t}</span>
           ${d?`<span class="pill py">🔗 مرتبط بالمتبرع رقم ${esc(String(d.donor_number||'—'))}</span>`:'<span class="pill" style="background:#F3F4F6;color:#6B7280">غير مرتبط بسجل المتبرعين</span>'}</div>
       </div>
       <div class="fc-act" style="flex-direction:column;gap:6px">
         <button class="btn" onclick="trOpen('${r.id}')"><i class="ti ti-pencil"></i> تعديل</button>
         ${st.k==='lifted'?`<button class="btn" onclick="trUnlift('${r.id}')"><i class="ti ti-arrow-back-up"></i> إعادة تفعيل</button>`
-          :st.k==='active'?`<button class="btn" style="color:#166534;border-color:#BBF7D0" onclick="trLift('${r.id}')"><i class="ti ti-user-check"></i> رفع الرفض</button>`:''}
+          :st.k==='active'?`<button class="btn" style="color:#166534;border-color:#BBF7D0" onclick="trLift('${r.id}')"><i class="ti ti-user-check"></i> لائق طبياً / رفع</button>`:''}
+        <button class="btn" style="color:#B91C1C;border-color:#FECACA" onclick="trDelete('${r.id}')"><i class="ti ti-trash"></i> حذف نهائي</button>
       </div></div>`;
   }).join('');
 }
@@ -86,6 +87,7 @@ function trOpen(id){
       <div id="tr-days-w" style="display:${preset==='x'?'block':'none'};margin-top:6px"><input type="number" id="tr-days" min="1" max="3650" value="${preset==='x'?esc(days):''}" placeholder="عدد الأيام"></div></div>
     <div class="fgrp"><label>تاريخ بداية الرفض</label><input type="date" id="tr-date" value="${esc(String(r?.rejection_date||_bbYmd(new Date())).slice(0,10))}"></div>
     <div class="fgrp"><label>ملاحظة</label><input type="text" id="tr-note" value="${esc(r?.notes||'')}" autocomplete="off"></div>
+    ${r&&r.lifted_at?'<div style="font-size:13.5px;color:#B45309;margin-bottom:6px">هذا الرفض مُنهى (لائق/مرفوع) — التعديل لا يُعيد تفعيله؛ استعمل «إعادة تفعيل» من الأرشيف.</div>':''}
     <div style="font-size:12.5px;color:#6B7280">يُمنع تسجيل التبرع لهذا الشخص حتى آخر يوم من المدة، ثم يُسمح تلقائياً. التنبيه يظهر بالاسم أو رقم البطاقة أو الهاتف.</div>`;
   G('trF').innerHTML='<button class="btn btn-p" id="trSave" onclick="trSave()"><i class="ti ti-device-floppy"></i> حفظ</button><button class="btn" onclick="trClose()">إلغاء</button>';
   _trLinkedShow();
@@ -166,13 +168,17 @@ async function trSave(){
 function trLift(id){
   if(!IS_ONLINE){ toast('يحتاج اتصالاً بالإنترنت','error'); return; }
   const r=_trRows.find(x=>String(x.id)===String(id)); if(!r) return;
-  _trOv(); G('trT').innerHTML='<i class="ti ti-user-check"></i> رفع الرفض';
-  G('trB').innerHTML=`<div style="font-weight:800;font-size:18px;margin-bottom:6px">${esc(r.full_name)}</div><div style="font-size:14px;color:#6B7280;margin-bottom:10px">سيُسمح له بالتبرع فوراً. يبقى السجل محفوظاً بتاريخ الرفع وسببه.</div>
-    <div class="fgrp"><label>سبب رفع الرفض *</label><input type="text" id="tr-lnote" placeholder="مثال: زالت الحالة بتقرير طبي" autocomplete="off"></div>`;
-  G('trF').innerHTML=`<button class="btn btn-p" id="trSave" onclick="trLiftGo('${r.id}')">رفع الرفض</button><button class="btn" onclick="trClose()">إلغاء</button>`;
+  _trOv(); G('trT').innerHTML='<i class="ti ti-user-check"></i> إنهاء الرفض';
+  G('trB').innerHTML=`<div style="font-weight:800;font-size:18px;margin-bottom:6px">${esc(r.full_name)}</div><div style="font-size:14px;color:#6B7280;margin-bottom:10px">يُسمح له بالتبرع بشكل طبيعي فوراً. ينتقل السجل إلى الأرشيف بتاريخ الإنهاء.</div>
+    <label style="display:flex;gap:8px;align-items:center;padding:10px;border:1.5px solid #BBF7D0;border-radius:10px;margin-bottom:8px;cursor:pointer;background:#F0FDF4"><input type="radio" name="tr-lk" value="fit" checked style="width:18px;height:18px"> <b>✅ لائق طبياً</b></label>
+    <label style="display:flex;gap:8px;align-items:center;padding:10px;border:1.5px solid #E5E7EB;border-radius:10px;margin-bottom:8px;cursor:pointer"><input type="radio" name="tr-lk" value="other" style="width:18px;height:18px"> رفع الرفض لسبب آخر</label>
+    <div class="fgrp"><label>ملاحظة (إلزامية عند «سبب آخر»)</label><input type="text" id="tr-lnote" placeholder="مثال: تقرير طبي / فحص بتاريخ ..." autocomplete="off"></div>`;
+  G('trF').innerHTML=`<button class="btn btn-p" id="trSave" onclick="trLiftGo('${r.id}')">تأكيد</button><button class="btn" onclick="trClose()">إلغاء</button>`;
 }
 async function trLiftGo(id){
-  const note=(G('tr-lnote')?.value||'').trim(); if(!note){ toast('اكتب سبب رفع الرفض','error'); return; }
+  const fit=(document.querySelector('input[name="tr-lk"]:checked')||{}).value!=='other', n0=(G('tr-lnote')?.value||'').trim();
+  if(!fit && !n0){ toast('اكتب سبب رفع الرفض','error'); return; }
+  const note=fit?('لائق طبياً'+(n0?' — '+n0:'')):n0;
   load(true);
   try{
     const r=await db.from('rejected_donors').update({lifted_at:new Date().toISOString(),lift_note:note}).eq('id',id).select('id');
@@ -180,7 +186,7 @@ async function trLiftGo(id){
     if(!r.data||r.data.length!==1) throw new Error('لم يُحفظ (قد لا تملك الصلاحية على هذا السجل)');
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'rejected_donors',record_id:id,new_values:{lifted:true,note}}); }catch(e){}
     if(typeof cacheRejectedDonors==='function'){ try{ await cacheRejectedDonors(); }catch(e){} }
-    trClose(); toast('✅ رُفع الرفض — يُسمح بتبرعه الآن','success',4500); await loadTempRej();
+    trClose(); toast('✅ '+(fit?'لائق طبياً':'رُفع الرفض')+' — يُسمح بتبرعه الآن','success',4500); await loadTempRej();
   }catch(e){ toast('خطأ: '+(e.message||e),'error',8000); }
   finally{ load(false); }
 }
@@ -194,5 +200,30 @@ async function trUnlift(id){
     if(typeof cacheRejectedDonors==='function'){ try{ await cacheRejectedDonors(); }catch(e){} }
     toast('✅ أُعيد تفعيل الرفض','success',4000); await loadTempRej();
   }catch(e){ toast('خطأ: '+(e.message||e),'error',8000); }
+  finally{ load(false); }
+}
+
+// ── حذف نهائي (حذف حقيقي بلا رجعة — لسجلات «مرفوض مؤقتاً» فقط) ─────────────────────────────
+async function trDelete(id){
+  if(!IS_ONLINE){ toast('الحذف يحتاج اتصالاً بالإنترنت','error'); return; }
+  const r=_trRows.find(x=>String(x.id)===String(id)); if(!r) return;
+  if(!(await bbConfirm('حذف «'+r.full_name+'» نهائياً من المرفوضين مؤقتاً؟\nهذا حذف حقيقي ولا يمكن التراجع عنه، وسيُسمح له بالتبرع فوراً. (نسخة السجل تبقى بسجل التتبع).'))) return;
+  load(true);
+  try{
+    let ok=false;
+    const rp=await db.rpc('temp_reject_delete',{p_id:String(id)});
+    if(!rp.error){ if(!rp.data||!rp.data.ok) throw new Error('السجل غير موجود أو ليس رفضاً مؤقتاً'); ok=true; }
+    else if(/temp_reject_delete|PGRST202|could not find/i.test((rp.error.code||'')+' '+(rp.error.message||''))){
+      // دالة الحذف لم تُنشأ بعد: محاولة حذف مباشر، وإن منعته سياسة الصلاحيات نطلب تشغيل SQL
+      const d=await db.from('rejected_donors').delete().eq('id',id).eq('rejection_type','مؤقت').select('id');
+      if(d.error || !d.data || d.data.length!==1) throw new Error('شغّل ملف temp-reject.sql (دالة temp_reject_delete) في Supabase أولاً');
+      ok=true;
+      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'rejected_donors',record_id:id,old_values:r}); }catch(e){}
+    } else throw rp.error;
+    if(ok){
+      if(typeof cacheRejectedDonors==='function'){ try{ await cacheRejectedDonors(); }catch(e){} }
+      toast('🗑️ حُذف نهائياً','success',4000); await loadTempRej();
+    }
+  }catch(e){ toast('خطأ: '+(e.message||e),'error',9000); }
   finally{ load(false); }
 }
