@@ -75,12 +75,16 @@ const HS_BLOCKS=[
      src:rows};
  }},
  {perm:'draw', icon:'💉', title:'السحب', load: async (r)=>{
-   const ok=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,collection_form_id,parent_donation_id').gte('draw_date',r.from).lte('draw_date',r.to)
+   const ok=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,donation_type,collection_form_id,parent_donation_id').gte('draw_date',r.from).lte('draw_date',r.to)
      .eq('component_type','دم كامل').eq('is_deleted',false).neq('bottle_type','تريما').not('status','in','(damaged,pending_draw)'));
    const dmg=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,damage_reason').gte('draw_date',r.from).lte('draw_date',r.to).eq('status','damaged').neq('bottle_type','تريما'));
    const med=await _hsExitCount(r,'medical_reject',false), wdr=await _hsExitCount(r,'withdrawn',false);
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'));
-   return {tiles:[['قناني مسحوبة',ok.length,undefined,ok],['تالفة',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
+   const isV=x=>x.donation_type==='طوعي', isC=x=>x.donation_type==='تعويضي';
+   const vol=ok.filter(isV), cmp=ok.filter(isC);
+   const pairs=['رباعي','رباعي SAG','مفلتر','أحادي','ريفيوس'].map(t=>{ const a=ok.filter(x=>x.bottle_type===t); return [t==='رباعي SAG'?'رباعي ساك':t==='مفلتر'?'الفلتر':t, a.filter(isV).length, a.filter(isC).length, a.filter(isV), a.filter(isC)]; });
+   return {top:[[['إجمالي قناني السحب',ok.length,undefined,ok],['طوعي',vol.length,undefined,vol],['تعويضي',cmp.length,undefined,cmp]]], pairs,
+     tiles:[['تالفة',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
      groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالفة حسب النوع',hsCount(dmg,x=>x.bottle_type)]], src:ok};
  }},
  {perm:'trima', icon:'🩸', title:'التريما', load: async (r)=>{
@@ -123,12 +127,17 @@ const HS_BLOCKS=[
    let ext=[]; try{ ext=await _hsFetchAll(()=>db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name').gte('dispatch_date',r.from).lte('dispatch_date',r.to)); }catch(e){}
    const eN=k=>ext.filter(x=>x.kind===k).reduce((n,x)=>n+(+x.qty||0),0), extOut=eN('hospital')+eN('hand');
    const expand=(k,f)=>ext.filter(x=>x.kind===k).flatMap(x=>Array.from({length:+x.qty||0},()=>f(x)));
-   const tiles=[['وحدات مصروفة',rows.length,undefined,rows]];
-   if(ext.length) tiles.push(['مصروف من الرصيد الخارجي',extOut]);
-   try{ const br=await _hsFetchAll(()=>db.from('dispatch_book_records').select('id,comp,hospital').gte('record_date',r.from).lte('record_date',r.to).eq('is_deleted',false)); if(br.length) tiles.push(['بكتاب (قيد فقط)',br.length]); }catch(e){}
+   const tiles=[];
+   let br=[]; try{ br=await _hsFetchAll(()=>db.from('dispatch_book_records').select('id,comp,hospital').gte('record_date',r.from).lte('record_date',r.to).eq('is_deleted',false)); }catch(e){}
+   // المجموع الكلي = الصرف العادي + الرصيد الخارجي (مستشفى + باي هاند) + التأييد بكتاب
+   const total=rows.length+extOut+br.length;
+   const cn=c=>rows.filter(x=>(x.component_type||'دم كامل')===c).length + ext.filter(x=>x.kind!=='destroy'&&x.component_type===c).reduce((n,x)=>n+(+x.qty||0),0) + br.filter(x=>x.comp===c).length;
+   const nF=cn('دم مفلتر'), nP=cn('دم مضغوط'), nW=cn('دم كامل'), oth=total-nF-nP-nW;
+   const top=[[['مجموع التجهيز الكلي',total,undefined,rows]],[['التأييد بكتاب',br.length],['الفلتر',nF],['المضغوط',nP],['الدم الكامل',nW]]];
+   if(oth>0) top[1].push(['مكوّنات أخرى (بلازما/صفيحات/Cryo)',oth]);
    const comp=hsCount(rows,x=>x.component_type||'دم كامل'), hosp=hsCount(rows,x=>x.hospital_name).slice(0,8);
    const eh=ext.filter(x=>x.kind!=='destroy');
-   return {tiles,
+   return {top,tiles,
      groups:[['حسب المكوّن',comp],['حسب الجهة',hosp]].concat(ext.length?[['الرصيد الخارجي حسب المكوّن',hsCount(eh.flatMap(x=>Array.from({length:+x.qty||0},()=>x)),x=>x.component_type)],['الرصيد الخارجي حسب الجهة',hsCount(eh.flatMap(x=>Array.from({length:+x.qty||0},()=>x)),x=>x.hospital_name||'باي هاند').slice(0,8)]]:[]), src:rows};
  }},
  {perm:'damaged_store', icon:'🗑️', title:'مخزن القناني التالفة', load: async (r)=>{
@@ -150,6 +159,9 @@ function _hsTone(t){ return t==='bad'?'#B91C1C':t==='warn'?'#B45309':t==='rare'?
 function _hsBlockHtml(b,res,err,full){
   if(err) return `<div style="color:#B91C1C;font-size:14px">تعذّر التحميل: ${esc(err)}</div>`;
   const lk=(list,title)=>{ const has=typeof list==='function'||(Array.isArray(list)&&list.length); if(!has) return ''; (window._hsLists=window._hsLists||[]).push({list,title}); return ` onclick="hsOpenList(${window._hsLists.length-1})" style="cursor:pointer" title="اضغط لعرض القائمة"`; };
+  const tl=a=>a.map(([l,v,t,list])=>{ const q=lk(list,b.title+' — '+l); return `<div class="hs-tile"${q}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${q?' ›':''}</div></div>`; }).join('');
+  const topHtml=(res.top||[]).map(row=>`<div class="hs-tiles" style="margin-bottom:8px">${tl(row)}</div>`).join('')
+    +(res.pairs?`<div class="hs-gc"><div class="hs-gct">حسب نوع القنينة — طوعي / تعويضي</div>${res.pairs.map(([k,v,c,lv,lc])=>{ const a1=lk(lv,b.title+' — '+k+' طوعي'), a2=lk(lc,b.title+' — '+k+' تعويضي'); return `<div class="hs-gr" style="display:flex;gap:10px;align-items:center"><span class="hs-gk" style="flex:1">${esc(k)}</span><span${a1} style="min-width:90px;text-align:center;${a1?'cursor:pointer':''}">طوعي <b>${fnum(v)}</b></span><span${a2} style="min-width:90px;text-align:center;${a2?'cursor:pointer':''}">تعويضي <b>${fnum(c)}</b></span></div>`; }).join('')}</div>`:'');
   // ١) الأرقام الإجمالية
   const tiles=res.tiles.map(([l,v,t,list])=>{ const a=lk(list,b.title+' — '+l); return `<div class="hs-tile"${a}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${a?' ›':''}</div></div>`; }).join('');
   // ٢) الأرقام التفصيلية: كل مجموعة بطاقة صفوف (البند — العدد — النسبة)
@@ -162,7 +174,7 @@ function _hsBlockHtml(b,res,err,full){
   // ٣) التفاصيل: سجلات الفترة نفسها تحت الأرقام (تُحمَّل في نافذة الإحصائيات)
   let det='';
   if(full && res.src && res.src.length){ det=`<div class="hs-sec">التفاصيل — سجلات الفترة (${fnum(res.src.length)})</div><div id="ss-detail" class="hs-det"><div class="empty"><p>جاري التحميل...</p></div></div>`; }
-  return `<div class="hs-sec">الأرقام الإجمالية</div><div class="hs-tiles">${tiles}</div>`
+  return `<div class="hs-sec">الأرقام الإجمالية</div>${topHtml}${res.tiles.length?`<div class="hs-tiles">${tiles}</div>`:''}`
     +(groups?`<div class="hs-sec">الأرقام التفصيلية</div><div class="hs-gcs">${groups}</div>`:'')+names+det;
 }
 

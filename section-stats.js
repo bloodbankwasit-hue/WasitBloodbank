@@ -75,7 +75,9 @@ let _ssRng=null;
 function ssExport(fmt){
   if(!_ssRes||!_ssBlock){ toast('لا توجد بيانات للتصدير','error'); return; }
   const b=_ssBlock, res=_ssRes, r=_ssRng, period=fd(r.from)+(r.from===r.to?'':' ← '+fd(r.to));
-  const sections=[{title:'الملخص',headers:res.tiles.map(t=>t[0]),rows:[res.tiles.map(t=>t[1])]}];
+  const allT=(res.top||[]).flat().concat(res.tiles);
+  const sections=[{title:'الملخص',headers:allT.map(t=>t[0]),rows:[allT.map(t=>t[1])]}];
+  if(res.pairs) sections.push({title:'حسب نوع القنينة — طوعي / تعويضي',headers:['النوع','طوعي','تعويضي'],rows:res.pairs.map(p=>[p[0],p[1],p[2]])});
   res.groups.filter(g=>g[1].length).forEach(([t,p])=>sections.push({title:t,headers:['البند','العدد'],rows:p.map(([k,v])=>[k,v])}));
   if(res.names&&res.names.length) sections.push({title:'أسماء المتبرعين ('+res.names.length+')',headers:['#','الاسم'],rows:res.names.map((n,i)=>[i+1,n])});
   const title='إحصائيات '+b.title, now=bbDmyTime(new Date());
