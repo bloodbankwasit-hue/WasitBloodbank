@@ -4233,7 +4233,7 @@ async function nav(name, el){
   const _ALWAYS_OK = ['dashboard','workhome','account','dthome'];
   if(name && !_ALWAYS_OK.includes(name)){
     const _req = SECTION_PERM[name];
-    if(_req && UPROF?.role!=='admin' && !hasPermission(_req)){
+    if(_req && UPROF?.role!=='admin' && !hasPermission(_req) && !(name==='temprej' && hasPermission('reception'))){
       toast('⛔ ما عندك صلاحية الوصول لهذا القسم','error');
       return;
     }
@@ -5920,10 +5920,10 @@ const SECTION_PERM = {};
 [...WORK_CARDS, ...ADMIN_ONLY_CARDS].forEach(c=>{ SECTION_PERM[c.key]=c.key; });
 SECTION_PERM.add = 'reception';
 SECTION_PERM.collection = 'reception'; // the A4 draw form is a reception task
-SECTION_PERM.temprej = 'reception';   // المرفوضون مؤقتاً: من صلاحية الاستقبال
+SECTION_PERM.temprej = 'temprej';     // المرفوضون مؤقتاً: صلاحية مستقلة (وصلاحية الاستقبال تتضمنها أيضاً)
 function cardVisible(c,isAdmin,perms){
   if(c.key==='backup') return !!window.nativeBackup && (isAdmin || perms.includes('backup')); // desktop app only
-  return isAdmin || perms.includes(c.key) || ((c.key==='collection'||c.key==='temprej') && perms.includes('reception'));
+  return isAdmin || perms.includes(c.key) || ((c.key==='collection'||c.key==='temprej') && perms.includes('reception')) || (perms==='__all__');
 }
 // ── Automatic backup (desktop app only): launcher, notices, startup hook ──────────────────────
 function canAutoBackup(){ return !!window.nativeBackup && !!UPROF && (UPROF.role==='admin' || hasPermission('backup')); }

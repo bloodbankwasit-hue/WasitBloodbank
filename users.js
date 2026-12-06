@@ -4,6 +4,7 @@
 const ALL_PERMS = [
   {key:'dashboard',  label:'🏠 لوحة التحكم'},
   {key:'reception',  label:'➕ إضافة متبرع'},
+  {key:'temprej',    label:'⏳ المرفوضون مؤقتاً'},
   {key:'campaigns',  label:'🚐 حملات التبرع'},
   {key:'draw',       label:'💉 السحب'},
   {key:'trima',      label:'🩸 وحدة التريما'},

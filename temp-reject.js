@@ -9,7 +9,7 @@ let _trRows=[], _trDon={}, _trFilter='active', _trQ='', _trDonor=null, _trEditId
 const _TR_DURS=[['7','أسبوع (7 أيام)'],['14','أسبوعان (14 يوماً)'],['30','شهر (30 يوماً)'],['90','3 أشهر (90 يوماً)'],['180','6 أشهر (180 يوماً)'],['365','سنة (365 يوماً)'],['x','مدة أخرى (عدد أيام)…']];
 const _TR_REASONS=['سكري','ضغط الدم','هيموغلوبين منخفض','وزن قليل','تناول دواء','مرض حديث / حرارة','عملية جراحية','تبرع سابق قريب','حجامة / وشم / ثقب','أخرى'];
 
-function _trCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('reception')); }
+function _trCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && (hasPermission('temprej') || hasPermission('reception'))); }
 function _trSt(r){
   if(r.lifted_at) return /^لائق طبياً/.test(r.lift_note||'') ? {k:'lifted',t:'✅ لائق طبياً',c:'#166534',bg:'#F0FDF4'} : {k:'lifted',t:'↩️ رُفع الرفض',c:'#6B7280',bg:'#F3F4F6'};
   const x=bbRejLeft(r);
