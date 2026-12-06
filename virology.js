@@ -17,7 +17,7 @@ function openVirologyExport(){
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج
 const VIR_FV = {
-  unit:'virology', host:'virologyList', groups:['T','R','B'], chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
+  unit:'virology', undoKind:'virology', host:'virologyList', groups:['T','R','B'], chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
   // أصل التريما يُخفى (ناتجاه يظهران كقنينة واحدة) والفحص يتم مرة واحدة للسحبة
   filter:m=>!(m.bottle_type==='تريما' && m.status==='separated' && !m.parent_donation_id),
   dedup:m=>m.donor_id+'|'+m.bottle_number,
@@ -47,7 +47,7 @@ const VIR_FV = {
   },
   editLabel:'نتيجة الفحص',
   // تعديل نتيجة الفحص (سليمة أو مصابة) في أي وقت ما لم تُجهَّز القنينة (للمدير أو من لديه صلاحية الفيروسات)
-  edit(m){ return (m.serology_result && m.status!=='dispatched' && _vmCanEdit()) ? `openVirologyEdit('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')` : ''; },
+  edit(m){ return (m.serology_result && m.status!=='dispatched' && _vmCanEdit()) ? `uwChoose('virology','${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')` : ''; },
   _act(m,st,ctx){
     if(st.k==='ready') return `<button class="btn btn-p" onclick="openVirologyModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')"><i class="ti ti-microscope"></i> فحص</button>`;
     return '';

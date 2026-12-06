@@ -20,7 +20,7 @@ function openClassificationExport(){
 const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positive','separated'];
 let _cmEditOld=null;
 const CLS_FV = {
-  unit:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
+  unit:'classification', undoKind:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
   // أصل التريما يُخفى (ناتجاه يظهران كقنينة واحدة) والفحص يتم مرة واحدة للسحبة
   filter:m=>!(m.bottle_type==='تريما' && m.status==='separated' && !m.parent_donation_id),
   dedup:m=>m.donor_id+'|'+m.bottle_number,
@@ -46,7 +46,7 @@ const CLS_FV = {
     </div></div>`,
   editLabel:'الفصيلة',
   // تعديل الفصيلة: متاح ما دامت القنينة لم تُجهَّز ولم تُتلف رسمياً (قيد المخزن المؤقت، بالرصيد، مفصولة، أو مصابة)
-  edit(m){ return (m.blood_type && (CLS_EDITABLE.includes(m.status) || (m.status==='damaged' && m.serology_result==='Positive'))) ? `openClassificationModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}','${m.blood_type}')` : ''; },
+  edit(m){ return (m.blood_type && (CLS_EDITABLE.includes(m.status) || (m.status==='damaged' && m.serology_result==='Positive'))) ? `uwChoose('classification','${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')` : ''; },
   actions(m,st,ctx){
     if(st.k==='ready') return `<button class="btn btn-p" onclick="openClassificationModal('${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','${m.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button>`;
     return '';
