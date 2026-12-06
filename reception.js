@@ -175,29 +175,36 @@ async function _findExistingDonorFallback(nm, by, nid, mob){
 // The one place that actually queries rejected_donors — used both by the live-typing check
 // (checkRejectedName) and by the immediate on-select check below, so they can never drift out
 // of sync with each other.
-async function _queryRejectedMatch(nm, nid, mob){
-  if(nm.length<3) return null;
-  if(IS_ONLINE){
-    // rejected_donors has NO national_id/mobile columns at all — only full_name. Matching is
-    // by name alone. (This was the actual root cause of every earlier attempt at this check
-    // silently finding nothing: selecting/filtering on national_id/mobile against this table
-    // always errored with "column does not exist", and that error was never being checked.)
-    const SEL='full_name,rejection_reason,rejection_type,rejection_date';
-    const firstWord = nm.trim().split(/\s+/)[0];
-    if(firstWord.length<3) return null;
-    const{data,error}=await db.from('rejected_donors').select(SEL).eq('is_deleted',false).ilike('full_name','*'+firstWord+'*').limit(20);
-    if(error){ return await checkRejectedOffline(nm, nid, mob); } // السيرفر لا يستجيب: نفحص النسخة المحلية بدل التجاوز بصمت
-    if(!data || !data.length) return null;
-    // A name match must NOT depend on exact whitespace/letter-variant matching — two
-    // visually-identical Arabic names commonly differ in which letter variant was typed
-    // (different alef forms, ى vs ي, ة vs ه) or in stray whitespace. normalizeAr() (used
-    // elsewhere in the app, e.g. rare-donor search) already collapses exactly these variants.
-    const norm=s=>normalizeAr((s||'').replace(/\s+/g,' '));
-    const nmNorm=norm(nm);
-    const exact = data.find(r=>bbRejActive(r) && bbRejNameMatch(r.full_name,nm));
-    return exact || null;
+async function _queryRejectedMatch(nm, nid, mob, donorId){
+  nm=(nm||'').trim(); nid=(nid||'').trim(); mob=(mob||'').trim();
+  const fw=nm.split(/\s+/)[0]||'', safe=s=>String(s).replace(/[^0-9A-Za-z\u0600-\u06FF_-]/g,'');
+  const conds=[];
+  if(nm.length>=3 && fw.length>=3) conds.push('full_name.ilike.*'+safe(fw)+'*');
+  if(nid.length>=3) conds.push('national_id.eq.'+safe(nid));
+  if(bbRejMobKey(mob)) conds.push('mobile.eq.'+safe(mob));
+  if(donorId) conds.push('donor_id.eq.'+safe(donorId));
+  if(!conds.length) return null;
+  if(!IS_ONLINE) return await checkRejectedOffline(nm, nid, mob, donorId);
+  // المطابقة: ربط سجل المتبرع ← رقم البطاقة ← الموبايل ← الاسم (كلمات متجاورة). الرفض المؤقت المنتهي أو المرفوع لا يمنع.
+  const NEW='full_name,rejection_reason,rejection_type,rejection_date,rejection_days,national_id,mobile,donor_id,lifted_at';
+  const OLD='full_name,rejection_reason,rejection_type,rejection_date';
+  let r=await db.from('rejected_donors').select(NEW).eq('is_deleted',false).or(conds.join(',')).limit(50);
+  if(r.error){
+    // أعمدة المدة/الهوية لم تُنشأ بعد (SQL لم يُشغَّل): نرجع للمطابقة بالاسم فقط كما كانت
+    const nameOnly=conds.filter(c=>c.startsWith('full_name'));
+    if(nameOnly.length) r=await db.from('rejected_donors').select(OLD).eq('is_deleted',false).or(nameOnly.join(',')).limit(50);
   }
-  return await checkRejectedOffline(nm, nid, mob);
+  if(r.error) return await checkRejectedOffline(nm, nid, mob, donorId); // السيرفر لا يستجيب: نفحص النسخة المحلية بدل التجاوز بصمت
+  return bbRejFind(r.data||[],{name:nm,nid,mob,donorId}) || null;
+}
+// عرض تنبيه الرفض (سبب + مدة) بشكل موحّد
+function _showRejWarn(hit){
+  const w=G('rejWarn'); if(!w) return;
+  if(hit){
+    G('rejWarnTitle').textContent='⛔ '+hit.full_name+' — '+(hit.rejection_type||'مرفوض');
+    G('rejWarnReason').textContent='السبب: '+hit.rejection_reason+' — '+bbRejInfo(hit);
+    w.classList.add('show');
+  } else w.classList.remove('show');
 }
 
 async function checkDonorSafetyOnSelect(d){
@@ -205,7 +212,7 @@ async function checkDonorSafetyOnSelect(d){
   let rejHit=null, intervalResult=null;
   try{
     [rejHit, intervalResult] = await Promise.all([
-      _queryRejectedMatch(nm, nid, mob),
+      _queryRejectedMatch(nm, nid, mob, d.id||null),
       d.id ? checkDonationInterval(d.id) : Promise.resolve(null)
     ]);
   }catch(e){
@@ -215,14 +222,7 @@ async function checkDonorSafetyOnSelect(d){
 
   // Update the inline banners/blocking state too (still needed for the save-time block and as
   // a persistent reminder while the form stays open).
-  const w=G('rejWarn');
-  if(w){
-    if(rejHit){
-      G('rejWarnTitle').textContent='⛔ '+rejHit.full_name+' — '+(rejHit.rejection_type||'مرفوض');
-      G('rejWarnReason').textContent='السبب: '+rejHit.rejection_reason;
-      w.classList.add('show');
-    } else w.classList.remove('show');
-  }
+  _showRejWarn(rejHit);
   const iw=G('intervalWarn');
   if(iw){
     if(intervalResult && !intervalResult.allowed){
@@ -236,7 +236,8 @@ async function checkDonorSafetyOnSelect(d){
   // Centered popup — immediate, impossible to miss. Being مصاب/مرفوض always takes priority
   // over a timing issue, since it's the more serious reason and staff need to see it first.
   if(rejHit){
-    showIntervalBlockModal('⛔ هذا الشخص مصاب / مرفوض من التبرع ('+(rejHit.rejection_type||'مرفوض')+') — السبب: '+rejHit.rejection_reason);
+    window._rejPopKey=(rejHit.full_name||'')+'|'+(rejHit.rejection_date||'')+'|'+(rejHit.rejection_reason||'');
+    showIntervalBlockModal('⛔ هذا الشخص مصاب / مرفوض من التبرع ('+(rejHit.rejection_type||'مرفوض')+') — السبب: '+rejHit.rejection_reason+' — '+bbRejInfo(rejHit));
   } else if(intervalResult && !intervalResult.allowed){
     const remaining=intervalResult.required-intervalResult.diffDays;
     showIntervalBlockModal('⛔ لا يمكن قبول تبرع هذا الشخص الآن — آخر تبرع له منذ '+intervalResult.diffDays+' يوم فقط (المطلوب '+intervalResult.required+' يوماً) — يتبقى '+remaining+' يوم.');
@@ -307,16 +308,12 @@ async function checkRejectedName(){
   const nm  = G('rc-name').value.trim();
   const nid = G('rc-nid')?.value.trim()||'';
   const mob = G('rc-mob')?.value.trim()||'';
-  const w   = G('rejWarn');
-  const hit = await _queryRejectedMatch(nm, nid, mob);
-
-  if(hit){
-    G('rejWarnTitle').textContent='⛔ '+hit.full_name+' — '+(hit.rejection_type||'مرفوض');
-    G('rejWarnReason').textContent='السبب: '+hit.rejection_reason;
-    w.classList.add('show');
-  } else {
-    w.classList.remove('show');
-  }
+  const hit = await _queryRejectedMatch(nm, nid, mob, G('s-reception')?.dataset?.existingDonorId||null);
+  _showRejWarn(hit);
+  // نافذة وسط الشاشة مرة واحدة لكل شخص مرفوض (لا تتكرر مع كل خروج من حقل)
+  if(hit){ const k=(hit.full_name||'')+'|'+(hit.rejection_date||'')+'|'+(hit.rejection_reason||'');
+    if(window._rejPopKey!==k){ window._rejPopKey=k; showIntervalBlockModal('⛔ هذا الشخص مرفوض ('+(hit.rejection_type||'مرفوض')+') — السبب: '+hit.rejection_reason+' — '+bbRejInfo(hit)); } }
+  else window._rejPopKey=null;
 }
 
 async function saveReception(){
@@ -340,6 +337,11 @@ async function saveReception(){
   if(!_idType && G('rc-idtype')?.value!=='__other'){
     if(_nidVal && _nidVal.length!==12){ toast('رقم البطاقة الوطنية يجب أن يكون 12 رقم','error'); return; }
   } else if(_nidVal && _nidVal.length<3){ toast('رقم الهوية قصير جداً','error'); return; }
+  // فحص نهائي للرفض (اسم/بطاقة/موبايل/سجل المتبرع) حتى لو لم يمرّ الاسم بحقل الإدخال أو تغيّرت البطاقة بعده
+  try{
+    const _rh=await _queryRejectedMatch(nm,_nidVal,_mobVal,G('s-reception')?.dataset?.existingDonorId||null);
+    if(_rh){ _showRejWarn(_rh); showIntervalBlockModal('⛔ لا يمكن الحفظ — هذا الشخص مرفوض ('+(_rh.rejection_type||'مرفوض')+') — السبب: '+_rh.rejection_reason+' — '+bbRejInfo(_rh)); return; }
+  }catch(e){ console.log('save-time reject check:',e); }
   load(true);
   // Safety net: re-check by national ID / mobile even if no autocomplete suggestion was picked
   const _intervalBlock = await checkIntervalBeforeSave(G('rc-nid')?.value, G('rc-mob')?.value);

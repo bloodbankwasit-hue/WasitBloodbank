@@ -1399,6 +1399,9 @@ tbody tr:hover td{background:#fafafa}
         <div id="dst-stats" style="display:none"></div>
       </div>
 
+      <!-- المرفوضون مؤقتاً (temp-reject.js) -->
+      <div class="sc" id="s-temprej"><div id="tempRejRoot"></div></div>
+
       <!-- RARE -->
       <div class="sc" id="s-rare">
         <div class="rare-wrap">
@@ -1743,7 +1746,7 @@ tbody tr:hover td{background:#fafafa}
                   <div class="ac-wrap">
                     <input type="text" id="rc-nid" placeholder="19XXXXXXXXXX"
                       inputmode="numeric" maxlength="12"
-                      oninput="rcNidInput(this)"
+                      oninput="rcNidInput(this)" onblur="checkRejectedName()"
                       autocomplete="off">
                     <div class="ac-list" id="ac-nid"></div>
                   </div>
@@ -1757,7 +1760,7 @@ tbody tr:hover td{background:#fafafa}
                 <input type="tel" id="rc-mob" placeholder="07XXXXXXXXX"
                   inputmode="numeric" maxlength="11"
                   oninput="this.value=this.value.replace(/[^0-9]/g,'');donorSearch('mob',this.value)"
-                  onblur="this.value=normIraqiMobile(this.value)"
+                  onblur="this.value=normIraqiMobile(this.value);checkRejectedName()"
                   autocomplete="off">
                 <div class="ac-list" id="ac-mob"></div>
               </div>
@@ -2310,7 +2313,7 @@ const PS = 20;
 const TITLES = {
   dashboard:'لوحة التحكم', add:'إضافة متبرع جديد', donors:'سجل المتبرعين',
   search:'بحث متقدم', globalsearch:'الأرشيف الشامل', campaigns:'حملات التبرع', separation:'الفصل', pending_release:'المخزن المؤقت', barcode:'الباركود والطباعة', infected:'المصابون',
-  rejected:'المرفوضون', rare:'الفصائل النادرة', damaged_store:'مخزن القناني التالفة', store:'المخزن', trima:'وحدة التريما',
+  rejected:'المرفوضون', temprej:'المرفوضون مؤقتاً', rare:'الفصائل النادرة', damaged_store:'مخزن القناني التالفة', store:'المخزن', trima:'وحدة التريما',
   stats:'الإحصائيات', audit:'سجل التتبع', settings:'الإعدادات', dthome:'الرئيسية'
 };
 
@@ -2364,6 +2367,7 @@ const SECTION_SCRIPTS = {
   globalsearch: ['donors.js', 'search.js'],
   infected: 'infected-rejected.js',
   rare: 'rare.js',
+  temprej: 'temp-reject.js',
   damaged_store: 'damaged-store.js',
   store: 'store.js',
   audit: 'audit.js',
@@ -3203,8 +3207,9 @@ async function cacheRejectedDonors(){
     // offline cache every single time it ran.
     // كل المرفوضين بصفحات (كان limit 5000 يقطع بصمت إن زاد العدد عن ذلك فتنقص نسخة الفحص بدون إنترنت)
     let data=null;
-    try{ data=await bbFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date').eq('is_deleted',false)); }
+    try{ data=await bbFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date,rejection_days,national_id,mobile,donor_id,lifted_at').eq('is_deleted',false)); }
     catch(e){ data=null; }
+    if(!data){ try{ data=await bbFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date').eq('is_deleted',false)); }catch(e){ data=null; } }   // أعمدة المدة لم تُنشأ بعد
     if(!data) return;
     const tx  = offlineDB.transaction('rejected_cache','readwrite');
     const st  = tx.objectStore('rejected_cache');
@@ -3220,12 +3225,42 @@ async function cacheRejectedDonors(){
 // مطابقة اسم مرفوض بالكلمات (v138): تطابق كامل أو تسلسل كلمات متجاور (لا تطابق حروف داخل كلمات، ولا كلمة مفردة قصيرة داخل اسم طويل)
 // الرفض المؤقت ينتهي بعد مدة (افتراضياً 120 يوماً من تاريخ الرفض) — لا يمنع التبرع بعدها (v140)
 const BB_TEMP_REJECT_DAYS=120;
+// مدة الرفض المؤقت: rejection_days إن وُجدت، وإلا المدة الافتراضية. الرفض يسري من تاريخ الرفض ويستمر حتى آخر يوم من المدة (شامل).
+function _bbYmd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function bbRejLeft(r){
+  if(!r||r.rejection_type!=='مؤقت'||!r.rejection_date) return null;
+  const d=new Date(String(r.rejection_date).slice(0,10)+'T00:00:00'); if(isNaN(d)) return null;
+  const t=new Date(); t.setHours(0,0,0,0);
+  const n=Math.floor(Number(r.rejection_days)), custom=n>0, days=custom?n:BB_TEMP_REJECT_DAYS;
+  const elapsed=Math.round((t-d)/86400000), u=new Date(d); u.setDate(u.getDate()+days);
+  return {days,custom,elapsed,left:days-elapsed,until:_bbYmd(u),from:_bbYmd(d)};
+}
 function bbRejActive(r){
   if(!r) return false;
-  if(r.rejection_type==='مؤقت' && r.rejection_date){
-    const d=new Date(String(r.rejection_date).slice(0,10)+'T00:00:00'); if(!isNaN(d)){ if((Date.now()-d.getTime())/86400000 > BB_TEMP_REJECT_DAYS) return false; }
-  }
+  if(r.lifted_at) return false;
+  const x=bbRejLeft(r); if(x && x.left<0) return false;
   return true;
+}
+// نص مدة الرفض للتنبيهات: «مدة الرفض: 30 يوماً — من .. حتى .. — متبقٍ N يوم»
+function bbRejInfo(r){
+  if(!r) return '';
+  if(r.rejection_type!=='مؤقت') return 'رفض '+(r.rejection_type||'دائم');
+  const x=bbRejLeft(r); if(!x) return 'رفض مؤقت';
+  const dm=typeof bbDmy==='function'?bbDmy:(v=>v);
+  return 'مدة الرفض: '+x.days+' يوماً'+(x.custom?'':' (افتراضية)')+' — من '+dm(x.from)+' حتى '+dm(x.until)+' — '+(x.left<=0?'آخر يوم':'متبقٍ '+x.left+' يوم');
+}
+// مطابقة مرفوض نشط: الربط بسجل المتبرع، ثم رقم البطاقة، ثم الموبايل، ثم الاسم (بالأقوى أولاً)
+function bbRejMobKey(s){ const d=String(s||'').replace(/\D/g,''); return d.length>=10?d.slice(-10):''; }
+function bbRejFind(rows,q){
+  q=q||{}; const nidQ=String(q.nid||'').trim().toUpperCase(), mobQ=bbRejMobKey(q.mob); let byName=null;
+  for(const r of (rows||[])){
+    if(!bbRejActive(r)) continue;
+    if(q.donorId && r.donor_id && String(r.donor_id)===String(q.donorId)) return r;
+    if(nidQ.length>=3 && r.national_id && String(r.national_id).trim().toUpperCase()===nidQ) return r;
+    if(mobQ && r.mobile && bbRejMobKey(r.mobile)===mobQ) return r;
+    if(!byName && q.name && bbRejNameMatch(r.full_name,q.name)) byName=r;
+  }
+  return byName;
 }
 function bbRejNameMatch(rn, nm){
   const A=normalizeAr((rn||'').replace(/\s+/g,' ')).split(' ').filter(Boolean), B=normalizeAr((nm||'').replace(/\s+/g,' ')).split(' ').filter(Boolean);
@@ -3236,19 +3271,13 @@ function bbRejNameMatch(rn, nm){
   for(let i=0;i+sh.length<=lg.length;i++){ let ok=true; for(let j=0;j<sh.length;j++){ if(lg[i+j]!==sh[j]){ ok=false; break; } } if(ok) return true; }
   return false;
 }
-async function checkRejectedOffline(name, nid, mobile){
+async function checkRejectedOffline(name, nid, mobile, donorId){
   if(!offlineDB) return null;
   return new Promise(res=>{
     const tx  = offlineDB.transaction('rejected_cache','readonly');
     const st  = tx.objectStore('rejected_cache');
     const all = st.getAll();
-    all.onsuccess = e=>{
-      const rows = e.target.result||[];
-      const norm = s=>normalizeAr((s||'').replace(/\s+/g,' '));
-      const nmNorm = norm(name);
-      const hit = nmNorm ? rows.find(r=>bbRejActive(r) && bbRejNameMatch(r.full_name,name)) : null;
-      res(hit||null);
-    };
+    all.onsuccess = e=>{ res(bbRejFind(e.target.result||[],{name,nid,mob:mobile,donorId})||null); };
     all.onerror = ()=>res(null);
   });
 }
@@ -4248,6 +4277,7 @@ async function nav(name, el){
       await loadInfected('', document.querySelector('#infectedPane .tab'));
       break;
     case 'rare':    await loadRareGrid(); break;
+    case 'temprej': await loadTempRej(); break;
     case 'damaged_store': await loadDamagedStore(); break;
     case 'store': await loadStore(); break;
     case 'add':     await loadNextBN(); break;
@@ -5859,6 +5889,7 @@ async function saveDispatch(){
 const WORK_CARDS = [
   {key:'reception', icon:'➕', name:'إضافة متبرع',  desc:'تسجيل متبرع جديد'},
   {key:'collection', icon:'📋', name:'استمارة التبرع بالدم', desc:'طباعة استمارة السحب A4 وأرشيفها'},
+  {key:'temprej', icon:'⏳', name:'المرفوضون مؤقتاً', desc:'رفض بسبب ومدة — ينبّه الاستقبال عند عودة المتبرع'},
   {key:'campaigns', icon:'🚐', name:'حملات التبرع',  desc:'تسلسلات ومتابعة الحملات'},
   {key:'draw',      icon:'💉', name:'السحب',        desc:'وحدة سحب الدم'},
   {key:'trima',     icon:'🩸', name:'وحدة التريما',  desc:'سحب التريما: دم مضغوط أو صفائح'},
@@ -5889,9 +5920,10 @@ const SECTION_PERM = {};
 [...WORK_CARDS, ...ADMIN_ONLY_CARDS].forEach(c=>{ SECTION_PERM[c.key]=c.key; });
 SECTION_PERM.add = 'reception';
 SECTION_PERM.collection = 'reception'; // the A4 draw form is a reception task
+SECTION_PERM.temprej = 'reception';   // المرفوضون مؤقتاً: من صلاحية الاستقبال
 function cardVisible(c,isAdmin,perms){
   if(c.key==='backup') return !!window.nativeBackup && (isAdmin || perms.includes('backup')); // desktop app only
-  return isAdmin || perms.includes(c.key) || (c.key==='collection' && perms.includes('reception'));
+  return isAdmin || perms.includes(c.key) || ((c.key==='collection'||c.key==='temprej') && perms.includes('reception'));
 }
 // ── Automatic backup (desktop app only): launcher, notices, startup hook ──────────────────────
 function canAutoBackup(){ return !!window.nativeBackup && !!UPROF && (UPROF.role==='admin' || hasPermission('backup')); }
