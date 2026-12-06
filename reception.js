@@ -179,7 +179,8 @@ async function _queryRejectedMatch(nm, nid, mob, donorId){
   nm=(nm||'').trim(); nid=(nid||'').trim(); mob=(mob||'').trim();
   const fw=nm.split(/\s+/)[0]||'', safe=s=>String(s).replace(/[^0-9A-Za-z\u0600-\u06FF_-]/g,'');
   const conds=[];
-  if(nm.length>=3 && fw.length>=3) conds.push('full_name.ilike.*'+safe(fw)+'*');
+  // الاسم: أول كلمة مع تساهل بأشكال الحروف (أ/إ/آ/ا، ي/ى، ة/ه) عبر «_» = أي حرف واحد، كي لا يفوّت الفحص «أحمد» مقابل «احمد»
+  if(nm.length>=3 && fw.length>=3) conds.push('full_name.ilike.*'+safe(fw).replace(/[أإآا]/g,'_').replace(/[يى]/g,'_').replace(/[ةه]/g,'_')+'*');
   if(nid.length>=3) conds.push('national_id.eq.'+safe(nid));
   if(bbRejMobKey(mob)) conds.push('mobile.eq.'+safe(mob));
   if(donorId) conds.push('donor_id.eq.'+safe(donorId));
@@ -195,7 +196,13 @@ async function _queryRejectedMatch(nm, nid, mob, donorId){
     if(nameOnly.length) r=await db.from('rejected_donors').select(OLD).eq('is_deleted',false).or(nameOnly.join(',')).limit(50);
   }
   if(r.error) return await checkRejectedOffline(nm, nid, mob, donorId); // السيرفر لا يستجيب: نفحص النسخة المحلية بدل التجاوز بصمت
-  return bbRejFind(r.data||[],{name:nm,nid,mob,donorId}) || null;
+  let rows=r.data||[];
+  // كل المرفوضين مؤقتاً السارين (عددهم قليل) تُفحص أسماؤهم محلياً بالمطابقة الدقيقة، فلا يفوت الفحص أي اختلاف بكتابة الاسم
+  if(nm.length>=3 && !(NEW && r.error)){
+    let t=await db.from('rejected_donors').select(NEW).eq('is_deleted',false).eq('rejection_type','مؤقت').is('lifted_at',null).limit(2000);
+    if(!t.error && t.data) rows=rows.concat(t.data);
+  }
+  return bbRejFind(rows,{name:nm,nid,mob,donorId}) || null;
 }
 // عرض تنبيه الرفض (سبب + مدة) بشكل موحّد
 function _showRejWarn(hit){
