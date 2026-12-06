@@ -113,7 +113,7 @@ const HS_BLOCKS=[
    const rows=await _hsFetchAll(()=>_hsBD().select('id,component_type,collection_form_id,parent_donation_id').not('parent_donation_id','is',null).neq('bottle_type','تريما')
      .gte('created_at',t0).lt('created_at',t1).eq('is_deleted',false));
    // صفيحات الريفيوس غير المدموجة لها مخزنها المؤقت داخل الفصل — لا تُحسب بالمخزن المؤقت العام
-   const NOT_RPLT='component_type.is.null,component_type.neq.صفائح دموية';
+   const NOT_RPLT='component_type.is.null,component_type.neq.صفائح دموية,bottle_type.neq.ريفيوس,pool_numbers.not.is.null';   // كل شيء عدا صفيحات الريفيوس غير المدموجة
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT));
    const rplt=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).in('status',['pending_lab','pending_release']).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').is('pool_numbers',null).eq('is_deleted',false));
    return {tiles:[['مكوّنات ناتجة',rows.length,undefined,rows],['بالمخزن المؤقت الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT))],['مخزن صفيحات الريفيوس المؤقت',rplt]], groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type)]], src:rows};

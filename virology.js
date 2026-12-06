@@ -194,7 +194,7 @@ async function saveVirologyEdit(id,ser,serType,note){
       const upd={serology_result:ser, serology_type:serType, serology_date:labToday(), bottle_note:((ser==='Positive'&&note)?note+' | ':(r.bottle_note?r.bottle_note+' | ':''))+stamp};
       if(ser==='Positive' && oldSer!=='Positive' && ['pending_lab','pending_release','in_stock'].includes(r.status)) upd.status='rejected_positive';
       if(ser==='Negative' && oldSer==='Positive' && restore){
-        const back=r.blood_type?((r.component_type==='صفائح دموية'&&r.bottle_type!=='ريفيوس')?'in_stock':'pending_release'):'pending_lab';
+        const back=r.blood_type?'pending_release':'pending_lab';
         if(r.status==='rejected_positive') upd.status=back;
         else if(r.status==='damaged' && !r.destruction_report_id){ upd.status=back; upd.damage_reason=null; upd.damaged_date=null; }
       }

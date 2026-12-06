@@ -178,7 +178,8 @@ let _prFull=false;   // true = كل الصفوف محمّلة مسبقاً (ال
 const _PR_SEL='id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,serology_result,serology_type,bottle_note,pool_numbers,donors(full_name)';
 // الطبقة الثانية: قناني فئة واحدة فقط (نفس شروط الاستعلامات الأربعة القديمة لكن مقيّدة بالفئة وتعمل معاً)
 // صفيحات الريفيوس غير المدموجة تُدار بـ«مخزن صفيحات الريفيوس المؤقت» داخل الفصل — لا تظهر بالمخزن المؤقت العام
-const _prIsRPlt=r=> r.component_type==='صفائح دموية';   // كل الصفيحات خارج المخزن المؤقت العام
+// صفيحات الريفيوس غير المدموجة فقط تبقى خارج المخزن المؤقت العام (مخزنها داخل الفصل). كل الصفيحات الأخرى (الطبيعية والمدموجة) تمر بالمخزن المؤقت ثم تُؤكَّد لرصيد الصفيحات
+const _prIsRPlt=r=> r.component_type==='صفائح دموية' && r.bottle_type==='ريفيوس' && !r.pool_numbers;
 async function _prFetchCat(cat){
   const nonSep=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!COMPONENT_RULES[t]);
   const sel=_PR_SEL;
@@ -206,7 +207,12 @@ async function loadPendingRelease(){
       if(r._cached) throw new Error('cached');   // بدون نت: نحسب من النسخة المحلية
       (r.data?.groups||[]).forEach(g=>{ counts[g.c]=(counts[g.c]||0)+(+g.n||0); });
       infectedCount=+r.data?.infected||0; ok=true; _prFull=false; _prAllRows=[];
-      try{ const{count,error:ce}=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).eq('is_deleted',false); if(!ce && count) counts['صفائح دموية']=Math.max(0,(counts['صفائح دموية']||0)-count); }catch(e){}
+      // عدّ الصفيحات للتبويب: كل صفيحات (قيد الفحص/المخزن المؤقت) ما عدا صفيحات الريفيوس غير المدموجة (لها مخزنها داخل الفصل)
+      try{
+        const tot=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').in('status',['pending_lab','pending_release']).eq('is_deleted',false);
+        const rh=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).eq('is_deleted',false);
+        if(!tot.error && !rh.error) counts['صفائح دموية']=Math.max(0,(tot.count||0)-(rh.count||0));
+      }catch(e){}
     }catch(e){ if(/release_open|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))) window._roMissing=true; }
   }
   if(!ok){
@@ -228,7 +234,7 @@ async function loadPendingRelease(){
   }
   load(false);
   const catIcons={'دم كامل':BAG,'دم مضغوط':BAG,'دم مفلتر':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
-  const tiles = PR_CATEGORIES.filter(c=>c!=='صفائح دموية').map(c=>`
+  const tiles = PR_CATEGORIES.map(c=>`
     <div class="comp-stock-card ${counts[c]===0?'empty-bt':''}" onclick="loadPendingReleaseList('${c}')" style="cursor:pointer">
       <div class="comp-stock-icon">${catIcons[c]}</div>
       <div class="comp-stock-name">${c}</div>
@@ -981,7 +987,7 @@ function sepStatsExcel(){
 // ================================================================
 // مخزن صفيحات الريفيوس المؤقت (داخل الفصل): صفيحات قناني الريفيوس المفصولة تنتظر هنا.
 // تحديد أكثر من واحدة (سليمة، نفس الفصيلة A/B/AB/O) ← دمجها بقنينة واحدة باسم «Bolling» تُكتب أرقام القناني المدموجة تحتها،
-// وتنتقل مباشرة لرصيد الصفيحات الدموية الكلي (in_stock). الأصلية تصير «separated» مربوطة بالجديدة (pooled_into) وتبقى بالأرشيف.
+// وتُرسل للمخزن المؤقت (pending_release) فتُؤكَّد منه لرصيد الصفيحات الدموية. الأصلية تصير «separated» مربوطة بالجديدة (pooled_into) وتبقى بالأرشيف.
 // صفيحة منفردة يمكن نقلها للرصيد بدون دمج. التي لم يكتمل فحصها تظهر بإطار أحمر ولا تُحدَّد.
 // ================================================================
 let _splRows=[];
@@ -1028,7 +1034,7 @@ function sepPltRender(){
       <span id="splCount">0 محدد</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn" style="background:#B45309;color:#fff;border:none" onclick="sepPltPool()"><i class="ti ti-layers-union"></i> دمج بقنينة واحدة (Bolling)</button>
-        <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> نقل للرصيد بدون دمج</button>
+        <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> للمخزن المؤقت بدون دمج</button>
       </div></div>
     ${list.length?(ready.length&&can?selAllRow('spl-chk','sepPltBar',true):'')+'<div class="bb-grid">'+list.map(r=>_splCard(r,can)).join('')+'</div>':'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات بهذه الفصيلة</p></div>'}`;
   sepPltBar();
@@ -1046,13 +1052,16 @@ async function sepPltMove(){
   if(!_splCan()){ toast('⛔ ما عندك صلاحية','error'); return; }
   const{ids,rows}=_splSel(); if(!ids.length){ toast('حدد صفيحة واحدة على الأقل','error'); return; }
   if(rows.some(r=>r.status!=='pending_release')){ toast('بعض المحدد لم يكتمل فحصه','error'); return; }
-  if(!(await bbConfirm('نقل '+ids.length+' صفيحة ('+bbSelNums(ids).join('، ')+') لرصيد الصفيحات الدموية بدون دمج؟'))) return;
+  if(!(await bbConfirm('إرسال '+ids.length+' صفيحة ('+bbSelNums(ids).join('، ')+') للمخزن المؤقت بدون دمج؟ تُؤكَّد هناك لتدخل رصيد الصفيحات.'))) return;
   load(true);
   try{
-    const{error}=await db.from('blood_donations').update({status:'in_stock'}).in('id',ids).eq('status','pending_release');
-    if(error) throw error;
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'in_stock',platelets_moved:ids.length}});
-    toast('✅ انتقلت '+ids.length+' صفيحة لرصيد الصفيحات الدموية','success',4500);
+    // تخرج من مخزن الريفيوس المؤقت (الذي يشترط pool_numbers فارغاً) وتظهر بالمخزن المؤقت العام برقم قنينتها
+    for(const r of rows){
+      const{data,error}=await db.from('blood_donations').update({pool_numbers:String(r.bottle_number)}).eq('id',r.id).eq('status','pending_release').is('pool_numbers',null).select('id');
+      if(error) throw error; if(!data||data.length!==1) throw new Error('تغيّرت حالة الصفيحة '+r.bottle_number+' — حدّث وأعد المحاولة');
+    }
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{platelets_to_temp_store:ids.length}});
+    toast('✅ أُرسلت '+ids.length+' صفيحة للمخزن المؤقت بانتظار التأكيد','success',4500);
     await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
   }catch(e){ toast('خطأ: '+(e.message||e),'error'); }
   finally{ load(false); }
@@ -1067,7 +1076,7 @@ async function sepPltPool(){
   if(rows.some(r=>!r.blood_type)){ toast('بعض الصفيحات بلا فصيلة','error'); return; }
   if(new Set(rows.map(r=>abo(r.blood_type))).size>1){ toast('⛔ لازم تكون كل الصفيحات من نفس الفصيلة (A / B / AB / O)','error',6000); return; }
   const nums=rows.map(r=>r.bottle_number).sort((a,b)=>a-b);
-  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+' وتنتقل لرصيد الصفيحات الدموية؟ لا يمكن التراجع من التطبيق.'))) return;
+  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+' وتُرسل للمخزن المؤقت لتأكيدها؟ لا يمكن التراجع من التطبيق.'))) return;
   load(true);
   let poolId=null;
   try{
@@ -1077,15 +1086,15 @@ async function sepPltPool(){
     const draws=full.map(r=>r.draw_date).filter(Boolean).sort(), exps=full.map(r=>r.expiry_date).filter(Boolean).sort();
     const first=full.slice().sort((a,b)=>a.bottle_number-b.bottle_number)[0];
     const row={donor_id:null,bottle_number:first.bottle_number,bottle_type:first.bottle_type,blood_type:bt,donation_type:first.donation_type,component_type:'صفائح دموية',
-      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'in_stock',
+      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'pending_release',
       pool_numbers:nums.join('، '),created_by:SES?.user?.id};
     const ins=await db.from('blood_donations').insert(row).select('id').single();
     if(ins.error) throw ins.error;
     poolId=ins.data.id;
     const up=await db.from('blood_donations').update({status:'separated',pooled_into:poolId}).in('id',ids);
     if(up.error){ await db.from('blood_donations').update({is_deleted:true}).eq('id',poolId); throw up.error; }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date,to:'in_stock'}});
-    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — انتقلت لرصيد الصفيحات الدموية','success',6000);
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date,to:'pending_release'}});
+    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — أُرسلت للمخزن المؤقت بانتظار التأكيد','success',6000);
     await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
   }catch(e){ toast('خطأ: '+(e.message||e)+(/pool_numbers|pooled_into|column/i.test(e.message||'')?' — شغّل SQL الدمج في Supabase':''),'error',9000); }
   finally{ load(false); }

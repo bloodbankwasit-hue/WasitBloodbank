@@ -45,9 +45,8 @@ async function applyLabUpdate(id, fieldUpdates){
   // 'pending_release' (المخزن المؤقت) first, where the responsible staff reviews it (and can still
   // separate it there if it's a separable type) before manually confirming it into in_stock/التجهيز.
   // الصفيحات الدموية لا تمر بالمخزن المؤقت العام: صفيحات الريفيوس تنتظر بمخزنها المؤقت داخل الفصل (للدمج)، وبقية الأنواع تدخل رصيد الصفيحات مباشرة
-  const _isPlt = cur?.component_type==='صفائح دموية';
-  const _pltDirect = _isPlt && cur?.bottle_type!=='ريفيوس';
-  const newStatus = complete ? (effSer==='Positive' ? 'rejected_positive' : (_pltDirect ? 'in_stock' : 'pending_release')) : 'pending_lab';
+  // كل الصفيحات (الطبيعية والمدموجة) تمر بالمخزن المؤقت ثم تُؤكَّد يدوياً لرصيد الصفيحات؛ صفيحات الريفيوس غير المدموجة تنتظر بمخزنها داخل الفصل (لنفس الحالة pending_release)
+  const newStatus = complete ? (effSer==='Positive' ? 'rejected_positive' : 'pending_release') : 'pending_lab';
 
   const payload = {...fieldUpdates};
   if(complete) payload.status = newStatus;
@@ -78,12 +77,6 @@ async function applyLabUpdate(id, fieldUpdates){
     const{error:sibErr}=await db.from('blood_donations').update(payload)
       .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
     if(sibErr) throw new Error('حُفظت نتيجة القنينة لكن تعذّر تطبيقها على المكوّنات المرتبطة بنفس الرقم: '+sibErr.message);
-    // أشقاء الصفيحات (غير الريفيوس) الذين نالوا حالة «المخزن المؤقت» للتو يدخلون رصيد الصفيحات مباشرة
-    if(complete && effSer!=='Positive'){
-      const{error:pltErr}=await db.from('blood_donations').update({status:'in_stock'})
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_release').eq('component_type','صفائح دموية').neq('bottle_type','ريفيوس').eq('is_deleted',false);
-      if(pltErr) console.log('platelets direct stock:',pltErr.message);
-    }
     // فحص موجب لقنينة مفصولة: مكوّناتها التي دخلت المخزن المؤقت/الرصيد تُعلَّم مصابة أيضاً (سلامة الدم)
     if(isSepParent && 'serology_result' in fieldUpdates && effSer==='Positive'){
       const pp={...payload, status:'rejected_positive'};
