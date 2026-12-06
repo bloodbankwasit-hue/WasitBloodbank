@@ -70,10 +70,23 @@ const FV = (function(){
     if(cfg.dedup){ const seen=new Set(); out=out.filter(m=>{ const k=cfg.dedup(m); if(seen.has(k)) return false; seen.add(k); return true; }); }
     return out;
   }
+  // قنينة مفصولة كل مكوّناتها تالفة (تلف أثناء الفصل): لا شيء يُفحص ولا يُصنَّف — تُعلَّم m._allDmg لتظهر «تالفة» بوحدات المختبر
+  async function markAllDmg(u,lists){
+    if(!u.cfg.childDmg) return;
+    const ms=[].concat(...lists).filter(m=>m && m.status==='separated' && !m.parent_donation_id && m.bottle_type!=='تريما');
+    if(!ms.length) return;
+    const ids=ms.map(m=>m.id), kids={};
+    for(let i=0;i<ids.length;i+=100){
+      const{data,error}=await db.from('blood_donations').select('parent_donation_id,status').in('parent_donation_id',ids.slice(i,i+100)).eq('is_deleted',false);
+      if(error) return;   // تعذّر الجلب: نترك الحالة الافتراضية (لا نخمّن)
+      (data||[]).forEach(k=>{ (kids[k.parent_donation_id]=kids[k.parent_donation_id]||[]).push(k.status); });
+    }
+    ms.forEach(m=>{ const k=kids[m.id]; m._allDmg = !!(k&&k.length&&k.every(x=>x==='damaged')); });
+  }
   // الطبقة الثانية: أسماء استمارة واحدة فقط عند فتحها
   async function loadMembers(u,id){
     const ms=await rpc('form_members',{p_forms:[id]})||[];
-    u.by[id]=shape(u,ms);
+    u.by[id]=shape(u,ms); await markAllDmg(u,[u.by[id]]);
   }
   let _ovMissing=false;   // دالة forms_overview غير موجودة بقاعدة البيانات → الطريقة القديمة
   async function loadDataOld(u){
@@ -81,6 +94,7 @@ const FV = (function(){
     const ids = forms.map(f=>f.id), by = {};
     if(ids.length){ (await rpc('form_members',{p_forms:ids}) || []).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }); }
     ids.forEach(id=>{ by[id]=shape(u,by[id]||[]); });
+    await markAllDmg(u,Object.values(by));
     u.forms = forms; u.by = by;
   }
   // الاستمارة تبقى كاملة (كل أسمائها) في كل قسم: تُدمج قائمة السيرفر (forms_overview) مع الأحدث (forms_recent)، وتُجلب أسماء
@@ -104,6 +118,7 @@ const FV = (function(){
       parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
     }
     ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
+    await markAllDmg(u,Object.values(u.by));
   }
   function counts(u,f){
     const ms=u.by[f.id];

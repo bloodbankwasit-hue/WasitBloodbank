@@ -20,7 +20,7 @@ function openClassificationExport(){
 const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positive','separated'];
 let _cmEditOld=null;
 const CLS_FV = {
-  unit:'classification', undoKind:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
+  unit:'classification', childDmg:true, undoKind:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
   // أصل التريما يُخفى (ناتجاه يظهران كقنينة واحدة) والفحص يتم مرة واحدة للسحبة
   filter:m=>!(m.bottle_type==='تريما' && m.status==='separated' && !m.parent_donation_id),
   dedup:m=>m.donor_id+'|'+m.bottle_number,
@@ -28,6 +28,7 @@ const CLS_FV = {
     const done=!!m.blood_type;
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
     if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};
+    if(m._allDmg && !done) return {k:'excl',t:'⛔ تالفة — كل مكوّناتها تلفت أثناء الفصل'};
     // قنينة مصابة (فحص موجب) بلا فصيلة: يُسمح بتصنيفها لتسجيل فصيلتها فقط (لا تتغير حالتها ولا تعود للمخزون)
     if(!done && m.status!=='pending_draw' && (m.status==='rejected_positive' || m.serology_result==='Positive' || /infect|positive|sero/i.test(m.exit_reason||''))) return {k:'ready',t:'🦠 مصابة — سجّل فصيلتها فقط'};
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};

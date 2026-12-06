@@ -17,7 +17,7 @@ function openVirologyExport(){
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج
 const VIR_FV = {
-  unit:'virology', undoKind:'virology', host:'virologyList', groups:['T','R','B'], chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
+  unit:'virology', childDmg:true, undoKind:'virology', host:'virologyList', groups:['T','R','B'], chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
   // أصل التريما يُخفى (ناتجاه يظهران كقنينة واحدة) والفحص يتم مرة واحدة للسحبة
   filter:m=>!(m.bottle_type==='تريما' && m.status==='separated' && !m.parent_donation_id),
   dedup:m=>m.donor_id+'|'+m.bottle_number,
@@ -25,6 +25,7 @@ const VIR_FV = {
     const done=!!m.serology_result;
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
     if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};
+    if(m._allDmg && !done) return {k:'excl',t:'⛔ تالفة — كل مكوّناتها تلفت أثناء الفصل'};
     if(m.status==='damaged' && !done) return {k:'excl',t:'⛔ تالف'+(note?': '+note:'')};
     if(m.status==='pending_draw') return {k:'notready',t:'بانتظار السحب'};
     if(m.serology_result==='Positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
