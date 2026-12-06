@@ -83,7 +83,8 @@ const HS_BLOCKS=[
    const isV=x=>x.donation_type==='طوعي', isC=x=>x.donation_type==='تعويضي';
    const vol=ok.filter(isV), cmp=ok.filter(isC);
    const pairs=['رباعي','رباعي SAG','مفلتر','أحادي','ريفيوس'].map(t=>{ const a=ok.filter(x=>x.bottle_type===t); return [t==='رباعي SAG'?'رباعي ساك':t==='مفلتر'?'الفلتر':t, a.filter(isV).length, a.filter(isC).length, a.filter(isV), a.filter(isC)]; });
-   return {top:[[['إجمالي قناني السحب',ok.length,undefined,ok],['طوعي',vol.length,undefined,vol],['تعويضي',cmp.length,undefined,cmp]]], pairs,
+   pairs.push(['العدد الكلي',vol.length,cmp.length,vol,cmp]);
+   return {pairsFirst:true, top:[[['طوعي',vol.length,undefined,vol],['تعويضي',cmp.length,undefined,cmp]]], pairs,
      tiles:[['تالفة',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
      groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالفة حسب النوع',hsCount(dmg,x=>x.bottle_type)]], src:ok};
  }},
@@ -163,8 +164,9 @@ function _hsBlockHtml(b,res,err,full){
   const lk=(list,title)=>{ const has=typeof list==='function'||(Array.isArray(list)&&list.length); if(!has) return ''; (window._hsLists=window._hsLists||[]).push({list,title}); return ` onclick="hsOpenList(${window._hsLists.length-1})" style="cursor:pointer" title="اضغط لعرض القائمة"`; };
   const tl=a=>a.map(([l,v,t,list])=>{ const q=lk(list,b.title+' — '+l); return `<div class="hs-tile"${q}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${q?' ›':''}</div></div>`; }).join('');
   const tblHtml=res.table?`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;background:#fff;border-radius:12px;overflow:hidden;border:1.5px solid #BE123C"><thead><tr style="background:#BE123C;color:#fff">${res.table.head.map(h=>`<th style="padding:8px 6px;font-size:14px">${esc(h)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(rw=>'<tr>'+rw.map((c,i)=>`<td style="padding:12px 6px;text-align:center;font-size:24px;font-weight:800;color:#BE123C;${i?'border-right:1px solid #FECDD3':''}">${fnum(c)}</td>`).join('')+'</tr>').join('')}</tbody></table>`:'';
-  const topHtml=tblHtml+(res.top||[]).map(row=>`<div class="hs-tiles" style="margin-bottom:8px">${tl(row)}</div>`).join('')
-    +(res.pairs?`<div class="hs-gc"><div class="hs-gct">حسب نوع القنينة — طوعي / تعويضي</div>${res.pairs.map(([k,v,c,lv,lc])=>{ const a1=lk(lv,b.title+' — '+k+' طوعي'), a2=lk(lc,b.title+' — '+k+' تعويضي'); return `<div class="hs-gr" style="display:flex;gap:10px;align-items:center"><span class="hs-gk" style="flex:1">${esc(k)}</span><span${a1} style="min-width:90px;text-align:center;${a1?'cursor:pointer':''}">طوعي <b>${fnum(v)}</b></span><span${a2} style="min-width:90px;text-align:center;${a2?'cursor:pointer':''}">تعويضي <b>${fnum(c)}</b></span></div>`; }).join('')}</div>`:'');
+  const _topT=(res.top||[]).map(row=>`<div class="hs-tiles" style="margin-bottom:8px">${tl(row)}</div>`).join('');
+  const _pairs=(res.pairs?`<div class="hs-gc"><div class="hs-gct">حسب نوع القنينة — طوعي / تعويضي</div>${res.pairs.map(([k,v,c,lv,lc])=>{ const a1=lk(lv,b.title+' — '+k+' طوعي'), a2=lk(lc,b.title+' — '+k+' تعويضي'); return `<div class="hs-gr" style="display:flex;gap:10px;align-items:center"><span class="hs-gk" style="flex:1">${esc(k)}</span><span${a1} style="min-width:90px;text-align:center;${a1?'cursor:pointer':''}">طوعي <b>${fnum(v)}</b></span><span${a2} style="min-width:90px;text-align:center;${a2?'cursor:pointer':''}">تعويضي <b>${fnum(c)}</b></span></div>`; }).join('')}</div>`:'');
+  const topHtml=tblHtml+(res.pairsFirst?_pairs+_topT:_topT+_pairs);
   // ١) الأرقام الإجمالية
   const tiles=res.tiles.map(([l,v,t,list])=>{ const a=lk(list,b.title+' — '+l); return `<div class="hs-tile"${a}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${a?' ›':''}</div></div>`; }).join('');
   // ٢) الأرقام التفصيلية: كل مجموعة بطاقة صفوف (البند — العدد — النسبة)
@@ -186,8 +188,9 @@ function hsSections(res){
   const out=[];
   if(res.table) out.push({title:'الملخص',headers:res.table.head,rows:res.table.rows.map(r=>r.map(x=>x))});
   const allT=(res.top||[]).flat().concat(res.tiles||[]);
-  if(allT.length) out.push({title:res.table?'حالات أخرى':'الملخص',headers:allT.map(t=>t[0]),rows:[allT.map(t=>t[1])]});
-  if(res.pairs) out.push({title:'حسب نوع القنينة — طوعي / تعويضي',headers:['النوع','طوعي','تعويضي','المجموع'],rows:res.pairs.map(p=>[p[0],p[1],p[2],p[1]+p[2]])});
+  const sum=allT.length?{title:res.table?'حالات أخرى':'الملخص',headers:allT.map(t=>t[0]),rows:[allT.map(t=>t[1])]}:null;
+  const prs=res.pairs?{title:'حسب نوع القنينة — طوعي / تعويضي',headers:['النوع','طوعي','تعويضي','المجموع'],rows:res.pairs.map(p=>[p[0],p[1],p[2],p[1]+p[2]])}:null;
+  (res.pairsFirst?[prs,sum]:[sum,prs]).forEach(x=>{ if(x) out.push(x); });
   (res.groups||[]).filter(g=>g[1].length).forEach(([t,p])=>{ const tot=p.reduce((n,x)=>n+(+x[1]||0),0), pct=!/مواد/.test(t)&&tot>0;
     out.push({title:t,headers:pct?['البند','العدد','النسبة'] :['البند','العدد'],rows:p.map(([k,v])=>pct?[k,v,Math.round((+v||0)*100/tot)+'%']:[k,v])}); });
   return out;
