@@ -9,7 +9,7 @@ async function reloadDrawView(){
 }
 // قائمة السحب: تعرض الاستمارات (ريفيوس + بقية الأنواع) بدل قائمة أسماء طويلة — راجع forms-view.js
 const DRAW_FV = {
-  unit:'draw', host:'drawList', groups:['R','B'], chk:'dr-chk', onSel:'updateDrawBulkBar', bigBottle:false, noInfect:true,
+  unit:'draw', undoKind:'draw', undoExcl:true, host:'drawList', groups:['R','B'], chk:'dr-chk', onSel:'updateDrawBulkBar', bigBottle:false, noInfect:true,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
     if(m.exit_reason==='medical_reject') return {k:'excl',t:'⛔ قنينة تالفة أثناء السحب'+(note?' — '+note:'')};
@@ -26,7 +26,7 @@ const DRAW_FV = {
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.dr-chk').forEach(c=>c.checked=false);updateDrawBulkBar()">إلغاء التحديد</button>
       </div></div>`,
   editLabel:'السحب',
-  edit(m,st){ return (st.k==='done'||st.k==='excl') ? `drawEditOpen('${m.id}','${sq(m.full_name)}','${sq(m.donation_type||'')}','${m.bottle_number||''}','${sq(m.bottle_type||'')}','${m.status||''}','${m.exit_reason||''}')` : ''; },
+  edit(m,st){ return (st.k==='done'||st.k==='excl') ? `uwChoose('draw','${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','')` : ''; },
   actions(m,st,ctx){
     const eye=`<button class="btn" onclick="openEditDonation('${m.id}'${(st.k==='ready'||ctx.canEdit)?'':',{noEdit:true}'})" title="معاينة البيانات"><i class="ti ti-eye"></i></button>`;
     if(st.k==='ready' && !ctx.archive) return eye+`

@@ -65,7 +65,7 @@ async function sepEditSave(id,num){
 }
 // الفصل الآن يعرض الاستمارات (راجع forms-view.js) بدل شبكة أنواع القناني؛ الإحصائيات تبقى بزرها
 const SEP_FV = {
-  unit:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, extra:{label:'🟡 مخزن صفيحات الريفيوس المؤقت', fn:'sepPltOpen()'}, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
+  unit:'sep', undoKind:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, extra:{label:'🟡 مخزن صفيحات الريفيوس المؤقت', fn:'sepPltOpen()'}, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
   // الفصل للدم الكامل فقط (ناتج الفصل لا يدخل هنا)
   // تظهر كل أسماء الاستمارة؛ غير القابلة للفصل (مثل الأحادي) يُكتب أمامها «غير قابلة للفصل»
   filter:m=> (m.component_type||'دم كامل')==='دم كامل' || m.status==='pending_draw' || m.exit_reason==='medical_reject',
@@ -93,7 +93,7 @@ const SEP_FV = {
       <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.sep-chk').forEach(c=>c.checked=false);updateSepBulkBar()">إلغاء التحديد</button>
     </div></div>`,
   editLabel:'الفصل',
-  edit(m){ return m.status==='separated' ? `sepEditOpen('${m.id}','${m.bottle_number||''}')` : ''; },
+  edit(m){ return m.status==='separated' ? `uwChoose('sep','${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','')` : ''; },
   actions(m,st){
     const bSep=`onclick="openSeparateModalBulk(['${m.id}'],'${m.bottle_type}','${m.bottle_number}')"`;
     if(st.ns) return `<button class="btn btn-p" ${bSep}><i class="ti ti-git-fork"></i> فصل</button>

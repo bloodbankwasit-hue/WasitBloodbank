@@ -148,7 +148,7 @@ const FV = (function(){
     const cfg=u.cfg, st=eff(u,m), k=st.k;
     const ctx={archive, canEdit: archive && (k==='done') && String(cfg.workDate?cfg.workDate(m)||'':'').slice(0,10)===today()};
     const _ed0 = cfg.edit ? cfg.edit(m,st,ctx) : '';
-    const uwc = (archive && cfg.undoKind && k==='done' && _ed0) ? `<input type="checkbox" class="uw-chk" value="${m.id}" onclick="event.stopPropagation();uwSel()" style="width:18px;height:18px;flex-shrink:0">` : '';
+    const uwc = (archive && cfg.undoKind && (k==='done'||(cfg.undoExcl&&k==='excl')) && _ed0) ? `<input type="checkbox" class="uw-chk" value="${m.id}" onclick="event.stopPropagation();uwSel()" style="width:18px;height:18px;flex-shrink:0">` : '';
     const chk = uwc ? uwc : (k==='ready' && !archive && cfg.chk) ? `<input type="checkbox" class="${cfg.chk}" value="${m.id}" data-bt="${esc2(m.bottle_type||'')}" data-bn="${esc2(m.bottle_number||'')}" onclick="${cfg.onSel}()" style="width:18px;height:18px;flex-shrink:0">` : '<span style="width:18px;flex-shrink:0"></span>';
     const name = esc2(m.full_name||'—');
     const lines = cfg.bigBottle
@@ -205,7 +205,7 @@ const FV = (function(){
       <div class="fv-head"><b>استمارة #${f.form_no} — ${GN[f.form_group]||''}</b> — ${dfmt(f.last_name_at)} — ${ms.length} أسماء${f.status==='open'?' (مفتوحة: تُضاف لها أسماء جديدة)':''}${arch?' — <b>الأرشيف</b>':''}</div>`;
     const bar = (!arch && u.cfg.bulkBar) ? u.cfg.bulkBar() : '';
     const sel = (!arch && u.cfg.chk) ? selAllRow(u.cfg.chk,u.cfg.onSel,anyReady) : '';
-    const uwBar = (arch && u.cfg.undoKind && ms.some(m=>eff(u,m).k==='done')) ? `<div id="uwBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px"><span id="uwBarN">0 محدد</span><div style="display:flex;gap:6px"><button class="btn" style="background:#B91C1C;color:#fff;border:none" onclick="uwBulk('${u.cfg.undoKind}')"><i class="ti ti-arrow-back-up"></i> إلغاء نتيجة المحدد وإرجاعه للعمل</button><button class="btn" style="background:#374151;color:#fff;border:none" onclick="uwSelAll(false)">إلغاء التحديد</button></div></div><label style="display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:700;color:#6B7280"><input type="checkbox" onchange="uwSelAll(this.checked)" style="width:18px;height:18px"> تحديد كل القناني المنجزة</label>` : '';
+    const uwBar = (arch && u.cfg.undoKind && ms.some(m=>{ const k=eff(u,m).k; return k==='done'||(u.cfg.undoExcl&&k==='excl'); })) ? `<div id="uwBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px"><span id="uwBarN">0 محدد</span><div style="display:flex;gap:6px"><button class="btn" style="background:#B91C1C;color:#fff;border:none" onclick="uwBulk('${u.cfg.undoKind}')"><i class="ti ti-arrow-back-up"></i> إلغاء نتيجة المحدد وإرجاعه للعمل</button><button class="btn" style="background:#374151;color:#fff;border:none" onclick="uwSelAll(false)">إلغاء التحديد</button></div></div><label style="display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:700;color:#6B7280"><input type="checkbox" onchange="uwSelAll(this.checked)" style="width:18px;height:18px"> تحديد كل القناني المنجزة</label>` : '';
     host.innerHTML = head + bar + sel + uwBar + (ms.length ? ms.map(m=>memberCard(u,m,arch)).join('') : '<div class="empty"><p>لا توجد أسماء بهذه الاستمارة</p></div>');
   }
 

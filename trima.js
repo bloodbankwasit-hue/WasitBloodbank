@@ -5,7 +5,7 @@
 // (drawModal) المشتركة مع draw.js حتى تبقى قواعد الرفض الطبي/الانسحاب/التلف في مكان واحد.
 // ================================================================
 const TRIMA_FV = {
-  unit:'trima', host:'trimaList', groups:['T'], chk:null, onSel:null, bigBottle:false, noInfect:true,
+  unit:'trima', undoKind:'trima', undoExcl:true, host:'trimaList', groups:['T'], chk:null, onSel:null, bigBottle:false, noInfect:true,
   filter:m=>!m.parent_donation_id,
   stateOf(m){
     const note=(m.bottle_note||'').replace(/^رفض طبي:\s*/,'');
@@ -17,7 +17,7 @@ const TRIMA_FV = {
   workDate:m=>m.draw_date, nameClick:m=>"openEditDonation('"+m.id+"'"+(m.status==='pending_draw'&&!m.is_deleted?'':',{noEdit:true}')+")",
   sub:m=>'قنينة: '+(m.bottle_number||'—')+' | '+(m.donation_type||''),
   editLabel:'السحب',
-  edit(m,st){ return (st.k==='done'||st.k==='excl') ? `drawEditOpen('${m.id}','${sq(m.full_name)}','${sq(m.donation_type||'')}','${m.bottle_number||''}','${sq(m.bottle_type||'')}','${m.status||''}','${m.exit_reason||''}')` : ''; },
+  edit(m,st){ return (st.k==='done'||st.k==='excl') ? `uwChoose('trima','${m.id}','${sq(m.full_name)}','${m.bottle_number||''}','')` : ''; },
   actions(m,st){
     if(st.k!=='ready') return `<button class="btn" onclick="openEditDonation('${m.id}',{noEdit:true})" title="معاينة"><i class="ti ti-eye"></i></button>`;
     return `<button class="btn" onclick="openEditDonation('${m.id}')" title="معاينة البيانات"><i class="ti ti-eye"></i></button>
