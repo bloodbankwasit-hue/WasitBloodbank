@@ -162,9 +162,11 @@ function stPageRender(){
     #stPage .rp-card{background:#fff;border:1px solid #EEF2F6;border-radius:14px;padding:14px;margin-bottom:14px}
     #stPage .rp-h{font-size:18px;font-weight:800;color:#BE123C;margin-bottom:8px}
     #stPage .rp-t{font-size:14px;font-weight:800;color:#475569;margin:10px 0 4px}
-    #stPage table{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:15px}
-    #stPage th{background:#BE123C;color:#fff;padding:6px;text-align:center}
-    #stPage td{border:1px solid #E5E7EB;padding:6px;text-align:center}
+    .rp-w{overflow-x:auto;margin-bottom:6px}
+    #stPage table{width:100%;border-collapse:collapse;font-size:15px;table-layout:auto}
+    #stPage th{background:#BE123C;color:#fff;padding:8px 4px;text-align:center;vertical-align:middle;white-space:normal;line-height:1.35;font-size:14px}
+    #stPage td{border:1px solid #E5E7EB;padding:8px 4px;text-align:center;vertical-align:middle;word-break:break-word}
+    #stPage td.rp-lk{color:#BE123C;font-weight:800;cursor:pointer;text-decoration:underline}
     #stPage tbody tr:nth-child(even){background:#FAFAFA}
   </style>
   <div class="rp-card">
@@ -208,11 +210,14 @@ async function stGenerate(){
   if(tok!==_rpTok) return;
   _rpData=out; _rpRng=r; stShow();
 }
-function _rpTbl(s){ return `<div class="rp-t">${esc(s.title)}</div><table><thead><tr>${s.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(rw=>'<tr>'+rw.map(c=>`<td>${esc(c==null?'':String(typeof c==='number'?fnum(c):c))}</td>`).join('')+'</tr>').join('')}</tbody></table>`; }
+function _rpTbl(s,bt){ return `<div class="rp-t">${esc(s.title)}</div><div class="rp-w"><table><thead><tr>${s.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map((rw,ri)=>'<tr>'+rw.map((c,ci)=>{ const l=s.lists&&s.lists[ri]&&s.lists[ri][ci], has=typeof l==='function'||(Array.isArray(l)&&l.length), txt=esc(c==null?'':String(typeof c==='number'?fnum(c):c));
+  if(has){ (window._hsLists=window._hsLists||[]).push({list:l,title:(bt||'')+' — '+s.title+': '+(rw[0]!==c?rw[0]+' / ':'')+s.headers[ci]}); return `<td class="rp-lk" onclick="hsOpenList(${window._hsLists.length-1})">${txt} ›</td>`; }
+  return `<td>${txt}</td>`; }).join('')+'</tr>').join('')}</tbody></table></div>`; }
 function stShow(){
   const r=_rpRng; const box=G('stRpt'); if(!box||!_rpData) return;
+  window._hsLists=[];
   box.innerHTML=`<div style="color:#475569;margin-bottom:8px;font-weight:700">تقرير الفترة: ${fd(r.from)}${r.from===r.to?'':' ← '+fd(r.to)}</div>`
-   +_rpData.map(({b,res,err})=>`<div class="rp-card"><div class="rp-h">${b.icon} ${esc(b.title)}</div>${err?`<div style="color:#B91C1C">تعذّر التحميل: ${esc(err)}</div>`:hsSections(res).map(_rpTbl).join('')}</div>`).join('');
+   +_rpData.map(({b,res,err})=>`<div class="rp-card"><div class="rp-h">${b.icon} ${esc(b.title)}</div>${err?`<div style="color:#B91C1C">تعذّر التحميل: ${esc(err)}</div>`:hsSections(res).map(x=>_rpTbl(x,b.title)).join('')}</div>`).join('');
 }
 function _rpNeed(){ if(!_rpData||!_rpData.length){ toast('ولّد التقرير أولاً','warning'); return false; } return true; }
 function stPrint(){

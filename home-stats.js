@@ -93,10 +93,9 @@ const HS_BLOCKS=[
    const comps=await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date,component_type,collection_form_id,parent_donation_id').eq('bottle_type','تريما')
      .gte('draw_date',r.from).lte('draw_date',r.to).in('component_type',['دم مضغوط','صفائح دموية']).eq('is_deleted',false));
    const dmg=await _hsFetchAll(()=>_hsBD().select('id,damage_reason').gte('draw_date',r.from).lte('draw_date',r.to).eq('status','damaged').eq('bottle_type','تريما'));
-   const med=await _hsExitCount(r,'medical_reject',true), wdr=await _hsExitCount(r,'withdrawn',true);
-   const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_draw').eq('is_deleted',false).eq('bottle_type','تريما'));
-   return {tiles:[['سحوبات تريما',hsDistinctDraws(comps).length,undefined,hsDistinctDraws(comps)],['تالفة',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).eq('bottle_type','تريما'))]],
-     groups:[['الناتج',hsCount(comps,x=>x.component_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)]], src:hsDistinctDraws(comps)};
+   const draws=hsDistinctDraws(comps), plt=comps.filter(x=>x.component_type==='صفائح دموية'), pc=comps.filter(x=>x.component_type==='دم مضغوط');
+   // المطلوب فقط: السحب الكلي، المكوّنات الناتجة (الصفائح)، الدم الناتج (المضغوط)، التالف
+   return {tiles:[['السحب الكلي',draws.length,undefined,draws],['المكوّنات الناتجة (صفائح دموية)',plt.length,undefined,plt],['الدم الناتج (دم مضغوط)',pc.length,undefined,pc],['التالف',dmg.length,'bad',dmg]], groups:[]};
  }},
  {perm:'virology', icon:'🧪', title:'وحدة الفيروسات', load: async (r)=>{
    const rows=hsDistinctDraws(await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date,serology_result,serology_type,collection_form_id,parent_donation_id')
@@ -122,7 +121,8 @@ const HS_BLOCKS=[
    const NOT_RPLT='component_type.is.null,component_type.neq.صفائح دموية,bottle_type.neq.ريفيوس,pool_numbers.not.is.null';   // كل شيء عدا صفيحات الريفيوس غير المدموجة
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT));
    const rplt=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).in('status',['pending_lab','pending_release']).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').is('pool_numbers',null).eq('is_deleted',false));
-   return {tiles:[['مكوّنات ناتجة',rows.length,undefined,rows],['بالمخزن المؤقت الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT))],['مخزن صفيحات الريفيوس المؤقت',rplt]], groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type)]], src:rows};
+   const sdmg=await _hsFetchAll(()=>_hsBD().select('id,damage_reason,component_type,parent_donation_id').not('parent_donation_id','is',null).neq('bottle_type','تريما').eq('status','damaged').gte('damaged_date',r.from).lte('damaged_date',r.to));
+   return {tiles:[['مكوّنات ناتجة',rows.length,undefined,rows],['تالف في الفصل',sdmg.length,'bad',sdmg],['بالمخزن المؤقت الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT))],['مخزن صفيحات الريفيوس المؤقت',rplt]], groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type)]], src:rows};
  }},
  {perm:'supply', icon:'📦', title:'التجهيز', load: async (r)=>{
    const rows=await _hsFetchAll(()=>_hsBD().select('id,component_type,hospital_name,collection_form_id,parent_donation_id').gte('dispatch_date',r.from).lte('dispatch_date',r.to));
@@ -200,11 +200,11 @@ function hsSections(res){
   const out=[];
   if(res.table) out.push({title:'الملخص',headers:res.table.head,rows:res.table.rows.map(r=>r.map(x=>x))});
   const allT=(res.top||[]).flat().concat(res.tiles||[]);
-  const sum=allT.length?{title:res.table?'حالات أخرى':'الملخص',headers:allT.map(t=>t[0]),rows:[allT.map(t=>t[1])]}:null;
-  const prs=res.pairs?{title:'حسب نوع القنينة — طوعي / تعويضي',headers:['النوع','طوعي','تعويضي','المجموع'],rows:res.pairs.map(p=>[p[0],p[1],p[2],p[1]+p[2]])}:null;
+  const sum=allT.length?{title:res.table?'حالات أخرى':'الملخص',headers:allT.map(t=>t[0]),rows:[allT.map(t=>t[1])],lists:[allT.map(t=>t[3])]}:null;
+  const prs=res.pairs?{title:'حسب نوع القنينة — طوعي / تعويضي',headers:['النوع','طوعي','تعويضي','المجموع'],rows:res.pairs.map(p=>[p[0],p[1],p[2],p[1]+p[2]]),lists:res.pairs.map(p=>[undefined,p[3],p[4],(p[3]||[]).concat(p[4]||[])])}:null;
   (res.pairsFirst?[prs,sum]:[sum,prs]).forEach(x=>{ if(x) out.push(x); });
   (res.groups||[]).filter(g=>g[1].length).forEach(([t,p])=>{ const tot=p.reduce((n,x)=>n+(+x[1]||0),0), pct=!/مواد/.test(t)&&tot>0;
-    out.push({title:t,headers:pct?['البند','العدد','النسبة'] :['البند','العدد'],rows:p.map(([k,v])=>pct?[k,v,Math.round((+v||0)*100/tot)+'%']:[k,v])}); });
+    out.push({title:t,headers:pct?['البند','العدد','النسبة'] :['البند','العدد'],rows:p.map(([k,v])=>pct?[k,v,Math.round((+v||0)*100/tot)+'%']:[k,v]),lists:p.map(x=>[undefined,x[2],undefined])}); });
   return out;
 }
 function hsSetKind(k){ _hsKind=k; _hsAnchor=_hsYmd(new Date()); loadRoleHome(); }
