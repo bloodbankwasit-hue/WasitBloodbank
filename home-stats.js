@@ -69,8 +69,9 @@ const HS_BLOCKS=[
  {perm:'reception', icon:'➕', title:'الاستقبال', load: async (r)=>{
    const rows=await _hsFetchAll(()=>_hsBD().select('id,donation_type,blood_type,bottle_type,collection_form_id,parent_donation_id,donors(full_name,gender)')
      .gte('donation_date',r.from).lte('donation_date',r.to).eq('component_type','دم كامل').eq('is_deleted',false));
-   const rej=await _hsFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date').gte('rejection_date',r.from).lte('rejection_date',r.to));
-   return {tiles:[['المتبرعون',rows.length,undefined,rows],['المرفوضون',rej.length,'warn',Object.assign(rej.slice(),{rej:true})]],
+   const rej=await _hsFetchAll(()=>db.from('rejected_donors').select('id,full_name,rejection_reason,rejection_type,rejection_date,rejection_days,is_deleted').gte('rejection_date',r.from).lte('rejection_date',r.to)).then(a=>a.filter(x=>x.is_deleted!==true));
+   const tmp=Object.assign(rej.filter(x=>x.rejection_type==='مؤقت'),{rej:true});
+   return {tiles:[['المتبرعون',rows.length,undefined,rows],['المرفوضون',rej.length,'warn',Object.assign(rej.slice(),{rej:true})],['مرفوضون مؤقتاً',tmp.length,'warn',tmp]],
      groups:[['نوع التبرع',hsCount(rows,x=>x.donation_type)],['الجنس',hsCount(rows,x=>x.donors?.gender)],['نوع الرفض',hsCount(rej,x=>x.rejection_type).map(p=>[p[0],p[1],Object.assign(p[2],{rej:true})])]],
      src:rows};
  }},
@@ -84,9 +85,9 @@ const HS_BLOCKS=[
    const vol=ok.filter(isV), cmp=ok.filter(isC);
    const pairs=['رباعي','رباعي SAG','مفلتر','أحادي','ريفيوس'].map(t=>{ const a=ok.filter(x=>x.bottle_type===t); return [t==='رباعي SAG'?'رباعي ساك':t==='مفلتر'?'الفلتر':t, a.filter(isV).length, a.filter(isC).length, a.filter(isV), a.filter(isC)]; });
    pairs.push(['العدد الكلي',vol.length,cmp.length,vol,cmp]);
-   return {pairsFirst:true, top:[[['طوعي',vol.length,undefined,vol],['تعويضي',cmp.length,undefined,cmp]]], pairs,
-     tiles:[['تالفة',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
-     groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالفة حسب النوع',hsCount(dmg,x=>x.bottle_type)]], src:ok};
+   return {pairsFirst:true, top:[[['السحب الكلي',ok.length,undefined,ok],['الطوعي',vol.length,undefined,vol],['العوض (التعويضي)',cmp.length,undefined,cmp]].concat(ok.length>vol.length+cmp.length?[['بلا نوع تبرع',ok.length-vol.length-cmp.length,'warn',ok.filter(x=>!isV(x)&&!isC(x))]]:[])], pairs,
+     tiles:[['التالف الكلي',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
+     groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالف حسب النوع',['مفلتر','رباعي','رباعي SAG','أحادي','ريفيوس'].map(t=>{ const a=dmg.filter(x=>x.bottle_type===t); return [t==='مفلتر'?'تالف الفلتر':t==='رباعي SAG'?'تالف الرباعي ساك':'تالف '+t, a.length, a]; })]], src:ok};
  }},
  {perm:'trima', icon:'🩸', title:'التريما', load: async (r)=>{
    const comps=await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date,component_type,collection_form_id,parent_donation_id').eq('bottle_type','تريما')
@@ -153,9 +154,17 @@ const HS_BLOCKS=[
  }}
 ];
 
+// السحب والاستقبال: نفس الإحصائيات الموحّدة لكلا القسمين (من عنده أحدهما أو كلاهما يرى نفسها)
+(function(){
+  const D=HS_BLOCKS.find(b=>b.perm==='draw'), R=HS_BLOCKS.find(b=>b.perm==='reception'), ld=D.load, lr=R.load;
+  const merged=async r=>{ const [d,rc]=await Promise.all([ld(r),lr(r)]);
+    return Object.assign({},d,{tiles:d.tiles.concat(rc.tiles), groups:d.groups.concat(rc.groups)}); };
+  D.load=merged; R.load=merged; D.title=R.title='السحب والاستقبال'; D.icon=R.icon='💉';
+})();
 function hsVisibleBlocks(){
   const admin=UPROF?.role==='admin';
-  return HS_BLOCKS.filter(b=> admin || hasPermission(b.perm));
+  const l=HS_BLOCKS.filter(b=> admin || hasPermission(b.perm));
+  return l.some(b=>b.perm==='draw') ? l.filter(b=>b.perm!=='reception') : l;   // نفس الإحصائيات: لا تُكرَّر
 }
 
 function _hsTone(t){ return t==='bad'?'#B91C1C':t==='warn'?'#B45309':t==='rare'?'#7C3AED':'#BE123C'; }
@@ -165,7 +174,7 @@ function _hsBlockHtml(b,res,err,full){
   const tl=a=>a.map(([l,v,t,list])=>{ const q=lk(list,b.title+' — '+l); return `<div class="hs-tile"${q}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${q?' ›':''}</div></div>`; }).join('');
   const tblHtml=res.table?`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;background:#fff;border-radius:12px;overflow:hidden;border:1.5px solid #BE123C"><thead><tr style="background:#BE123C;color:#fff">${res.table.head.map(h=>`<th style="padding:8px 6px;font-size:14px">${esc(h)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(rw=>'<tr>'+rw.map((c,i)=>`<td style="padding:12px 6px;text-align:center;font-size:24px;font-weight:800;color:#BE123C;${i?'border-right:1px solid #FECDD3':''}">${fnum(c)}</td>`).join('')+'</tr>').join('')}</tbody></table>`:'';
   const _topT=(res.top||[]).map(row=>`<div class="hs-tiles" style="margin-bottom:8px">${tl(row)}</div>`).join('');
-  const _pairs=(res.pairs?`<div class="hs-gc"><div class="hs-gct">حسب نوع القنينة — طوعي / تعويضي</div>${res.pairs.map(([k,v,c,lv,lc])=>{ const a1=lk(lv,b.title+' — '+k+' طوعي'), a2=lk(lc,b.title+' — '+k+' تعويضي'); return `<div class="hs-gr" style="display:flex;gap:10px;align-items:center"><span class="hs-gk" style="flex:1">${esc(k)}</span><span${a1} style="min-width:90px;text-align:center;${a1?'cursor:pointer':''}">طوعي <b>${fnum(v)}</b></span><span${a2} style="min-width:90px;text-align:center;${a2?'cursor:pointer':''}">تعويضي <b>${fnum(c)}</b></span></div>`; }).join('')}</div>`:'');
+  const _pairs=(res.pairs?`<div class="hs-gc" style="margin-bottom:8px"><div class="hs-gct">السحب حسب نوع القنينة</div><table style="width:100%;border-collapse:collapse;font-size:16px"><thead><tr style="background:#F3F4F6"><th style="padding:7px;text-align:right">النوع</th><th>الطوعي</th><th>التعويضي</th><th>المجموع</th></tr></thead><tbody>${res.pairs.map(([k,v,c,lv,lc],ix)=>{ const last=ix===res.pairs.length-1, a1=lk(lv,b.title+' — '+k+' (طوعي)'), a2=lk(lc,b.title+' — '+k+' (تعويضي)'), a3=lk((lv||[]).concat(lc||[]),b.title+' — '+k+' (الكل)'); const td=(a,n,col)=>`<td${a} style="text-align:center;font-weight:800;font-size:18px;color:${col};${a?'cursor:pointer;':''}">${fnum(n)}${a?' ›':''}</td>`; return `<tr style="border-top:1px solid #F1F5F9;${last?'background:#FFF1F2;':''}"><td style="padding:8px;font-weight:800">${esc(k)}</td>${td(a1,v,'#BE123C')}${td(a2,c,'#BE123C')}${td(a3,(+v||0)+(+c||0),'#111')}</tr>`; }).join('')}</tbody></table></div>`:'');
   const topHtml=tblHtml+(res.pairsFirst?_pairs+_topT:_topT+_pairs);
   // ١) الأرقام الإجمالية
   const tiles=res.tiles.map(([l,v,t,list])=>{ const a=lk(list,b.title+' — '+l); return `<div class="hs-tile"${a}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${a?' ›':''}</div></div>`; }).join('');
