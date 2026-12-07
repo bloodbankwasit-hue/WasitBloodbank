@@ -2031,7 +2031,26 @@ if(typeof supabase === 'undefined'){
   throw new Error('Supabase CDN not loaded');
 }
 const { createClient } = supabase;
-const _rawDb = createClient(SURL, SKEY);
+// حارس المعاينة فقط على مستوى الشبكة: أي طلب كتابة للخادم (غير GET/HEAD) يُرفض لحساب «معاينة فقط» مهما كان المسار الذي صدر منه
+const _bbOrigFetch = (...a)=>fetch(...a);
+const BB_VO_NET_RPC = new Set(['form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
+function bbGuardFetch(input,init){
+  try{
+    const m=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
+    if(m!=='GET' && m!=='HEAD' && typeof bbViewOnly==='function' && bbViewOnly()){
+      const u=String((input&&input.url)||input);
+      if(/\/(rest|storage)\/v1\//.test(u)){
+        const rp=u.match(/\/rest\/v1\/rpc\/([a-zA-Z0-9_]+)/);
+        if(!(rp && BB_VO_NET_RPC.has(rp[1]))){
+          try{ bbVoBlock(); }catch(e){}
+          return Promise.resolve(new Response(JSON.stringify({message:'حسابك للمعاينة فقط',code:'VIEW_ONLY'}),{status:403,headers:{'Content-Type':'application/json'}}));
+        }
+      }
+    }
+  }catch(e){}
+  return _bbOrigFetch(input,init);
+}
+const _rawDb = createClient(SURL, SKEY, {global:{fetch:bbGuardFetch}});
 // ════════════════════════════════════════════════════════════════
 // طبقة القراءة المحلية (v124): كل قراءة ناجحة تُحفظ بالجهاز؛ إذا انقطعت الشبكة تُعاد آخر نسخة محفوظة
 // بدل الخطأ. لا تتدخل أبداً والإنترنت شغّال (النتيجة الحية دائماً). الكتابة لا تُلمس هنا.
@@ -3282,6 +3301,7 @@ async function checkRejectedOffline(name, nid, mobile, donorId){
 
 // ── Enqueue an offline operation ──
 async function enqueueOp(type, data){
+  if(bbViewOnly()){ bbVoBlock(); throw new Error('حسابك للمعاينة فقط — لا يمكن الإضافة أو التعديل'); }
   if(!offlineDB) return null;
   let id;
   try{
@@ -4224,6 +4244,8 @@ function setupNotifTabVisibility(){
 let _scrollMemory = {};
 
 async function nav(name, el){
+  // معاينة فقط: القسم يُعرض كإحصائيات + أرشيف (بدون شاشة العمل)
+  if(bbViewOnly() && SEC_STATS_MAP[name]){ try{ await loadOneScript('view-only.js'); voOpen(SEC_STATS_MAP[name]); }catch(e){ toast('تعذر فتح المعاينة','error'); } return; }
   if(name==='collection'){ await openCollectionFromNav(); return; }
   if(name==='backup'){ await openBackupAutoFromNav(); return; }
   // Permission gate — defense in depth. Without this, nav() would happily load ANY section's
