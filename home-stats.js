@@ -229,6 +229,8 @@ function hsToggle(i){
   const b=hsVisibleBlocks()[i]; if(!b) return;
   const slot=G('hsb-'+i), arrow=G('hsa-'+i);
   if(window._hsOpen.has(b.title)){ window._hsOpen.delete(b.title); if(slot) slot.style.display='none'; if(arrow) arrow.textContent='‹'; return; }
+  // قسم واحد فقط مفتوح: فتح قسم يغلق بقية الأقسام
+  hsVisibleBlocks().forEach((o,k)=>{ if(k!==i && window._hsOpen.has(o.title)){ window._hsOpen.delete(o.title); const sl=G('hsb-'+k), ar=G('hsa-'+k); if(sl) sl.style.display='none'; if(ar) ar.textContent='‹'; } });
   window._hsOpen.add(b.title); if(slot) slot.style.display=''; if(arrow) arrow.textContent='⌄';
   hsLoadBlock(i);
 }
@@ -240,6 +242,7 @@ async function loadRoleHome(){
   const r=hsRange(_hsKind,_hsAnchor), key=_hsKey();
   if(window._hsEpoch!==key){ window._hsEpoch=key; window._hsSrc=[]; window._hsLists=[]; window._hsBlk={}; }
   if(blocks.length===1) window._hsOpen.add(blocks[0].title);
+  else { const op=blocks.filter(b=>window._hsOpen.has(b.title)); op.slice(1).forEach(b=>window._hsOpen.delete(b.title)); }
   const bar=`<div class="hs-bar">
     <div class="tabs">${_HS_KINDS.map(([k,l])=>`<div class="tab ${k===_hsKind?'on':''}" onclick="hsSetKind('${k}')">${l}</div>`).join('')}</div>
     <div class="hs-nav"><button class="btn" onclick="hsMove(-1)">›</button>
