@@ -170,7 +170,7 @@ function stPageRender(){
     #stPage tbody tr:nth-child(even){background:#FAFAFA}
   </style>
   <div class="rp-card">
-    <div style="font-weight:800;margin-bottom:6px">① الفترة <span style="font-weight:500;font-size:11px;color:#9CA3AF">(إصدار الإحصائيات 294 · المحرّك ${window.HS_VER||'قديم'})</span></div>
+    <div style="font-weight:800;margin-bottom:6px">① الفترة <span style="font-weight:500;font-size:11px;color:#9CA3AF">(إصدار الإحصائيات 296 · المحرّك ${window.HS_VER||'قديم'})</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${_RP_KINDS.map(([k,l])=>`<div class="rp-k ${k===_rpKind?'on':''}" onclick="stKind('${k}')">${l}</div>`).join('')}</div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${_rpKind==='custom'
       ?`<div class="fgrp" style="margin:0"><label>من</label><input type="date" id="rp-from" value="${_rpFrom}" onchange="stCustom()"></div><div class="fgrp" style="margin:0"><label>إلى</label><input type="date" id="rp-to" value="${_rpTo}" onchange="stCustom()"></div>`

@@ -3,7 +3,7 @@
 // (الحساب بأكثر من قسم يشوفها كلها، والأدمن يشوف كل شي). الفترة: يومي/أسبوعي/شهري/نصف سنوي/سنوي.
 // كل وحدة تُحسب على تاريخ عملها الفعلي: الفحص (serology_date) والتصنيف (blood_type_date).
 // ================================================================
-window.HS_VER='294';
+window.HS_VER='296';
 let _hsKind='day', _hsAnchor=null, _hsToken=0;
 const _HS_KINDS=[['day','يومي'],['week','أسبوعي'],['month','شهري'],['half','نصف سنوي'],['year','سنوي']];
 
@@ -79,7 +79,8 @@ const HS_BLOCKS=[
  {perm:'draw', icon:'💉', title:'السحب', load: async (r)=>{
    const ok=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,donation_type,collection_form_id,parent_donation_id').gte('draw_date',r.from).lte('draw_date',r.to)
      .eq('component_type','دم كامل').eq('is_deleted',false).neq('bottle_type','تريما').not('status','in','(damaged,pending_draw)'));
-   const dmg=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,damage_reason').gte('draw_date',r.from).lte('draw_date',r.to).eq('status','damaged').neq('bottle_type','تريما'));
+   const dmg=await _hsFetchAll(()=>_hsBD().select('id,bottle_type,damage_reason').gte('draw_date',r.from).lte('draw_date',r.to).eq('status','damaged').neq('bottle_type','تريما')
+     .in('damage_reason',['وزن قليل','وزن عالي']));   // التالف أثناء السحب فقط (سببه وزن قليل/عالي) — لا تالف الأقسام الأخرى (انتهاء صلاحية، فصل، مخزن…)
    const med=await _hsExitCount(r,'medical_reject',false), wdr=await _hsExitCount(r,'withdrawn',false);
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'));
    const isV=x=>x.donation_type==='طوعي', isC=x=>x.donation_type==='تعويضي';
