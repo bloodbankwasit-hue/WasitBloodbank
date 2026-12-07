@@ -225,12 +225,20 @@ function osEnsureAct(){
 }
 
 const OS_BOOK='تجهيز بكتاب';
+// الصفيحات / البلازما / Cryo: لا يُسأل عن نوع التجهيز (نفس الرصيد الطبيعي) — يختفي الحقل بمجرد اختيار المكوّن
+const OS_NOCOMP=['صفائح دموية','بلازما','بروتين بارد'];
+function osHandVis(id){
+  const sel=G('oah-'+id); if(!sel) return;
+  const grp=sel.parentNode, no=OS_NOCOMP.includes(G('oac-'+id)?.value);
+  grp.style.display=no?'none':'';
+  if(no){ sel.value=''; const o=G('oaho-'+id); if(o){ o.value=''; o.style.display='none'; } }
+}
 const osCompSel=(book)=>`<select id="oa-hcomp" onchange="osCompChg()"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}${book?``:''}<option value="أخرى">أخرى</option></select><input type="text" id="oa-hcomp-o" placeholder="اكتب نوع التجهيز" style="display:none;margin-top:5px">`;
 // «تجهيز بكتاب» (by hand): قيد فقط — يُسجَّل بالإحصائيات بدون قناني وبدون سحب من الرصيد الخارجي
 function osCompChg(){
   const v=G('oa-hcomp').value, book=v===OS_BOOK;
   G('oa-hcomp-o').style.display = 'none';
-  if(_oaKind==='hand' && v && !book) _oaRows.forEach(r=>{ const e=G('oah-'+r.id); if(e){ e.value=v; osHandChg(r.id); } });
+  if(_oaKind==='hand' && v && !book) _oaRows.forEach(r=>{ const e=G('oah-'+r.id); if(e && !OS_NOCOMP.includes(r.c)){ e.value=v; osHandChg(r.id); } });
   if(_oaKind==='hand'){
     G('oa-rows').style.display = book ? 'none' : '';
     G('oa-add').style.display = book ? 'none' : '';
@@ -283,6 +291,7 @@ function osRowComp(id){
   const c=G('oac-'+id).value, sel=G('oab-'+id), keep=sel.value;
   sel.innerHTML='<option value="">— اختر —</option>'+osBts(c).map(b=>`<option value="${b}">${b} (${osLeft(c,b)})</option>`).join('');
   if(keep && osBts(c).includes(keep)) sel.value=keep;
+  osHandVis(id);
   osRowChg(id);
 }
 function osHandChg(id){
@@ -324,9 +333,9 @@ async function osSubmit(){
   const items=Object.values(_agg);
   const nums=_oaRows.filter(r=>r.b&&r.n>0).map(r=>{ const q=(G('oaq-'+r.id)?.value||'').trim(); return q?(r.c+' '+r.b+': '+q):''; }).filter(Boolean);
   if(nums.length){ note=(note?note+' | ':'')+'أرقام القناني: '+nums.join('؛ '); }
-  if((!items.length && !bookN) || _oaRows.some(r=>(r.b&&!(r.n>0))||(!r.b&&r.n>0))){ toast('أكمل كل الأسطر (رقم القنينة، الفصيلة، نوع التجهيز)','error'); return; }
+  if((!items.length && !bookN) || _oaRows.some(r=>(r.b&&!(r.n>0))||(!r.b&&r.n>0))){ toast('أكمل كل الأسطر (رقم القنينة، الفصيلة'+(kind==='hand'?'، ونوع التجهيز للدم':'')+')','error'); return; }
   if(kind==='hand'){
-    const bad=_oaRows.find(r=>r.b&&r.n>0&&(!r.h||(r.h==='أخرى'&&!r.ho)));
+    const bad=_oaRows.find(r=>r.b&&r.n>0&&!OS_NOCOMP.includes(r.c)&&(!r.h||(r.h==='أخرى'&&!r.ho)));
     if(bad){ toast('اختر نوع التجهيز'+(bad.h==='أخرى'?' (واكتبه)':'')+' للقنينة '+(bad.q||''),'error'); return; }
   }
   const need={}; items.forEach(x=>{ const k=osKey(x.c,x.b); need[k]=(need[k]||0)+x.n; });
@@ -350,7 +359,7 @@ async function osSubmit(){
     if(kind==='hand'){
       const gm={};
       _oaRows.filter(r=>r.b&&r.n>0).forEach(r=>{ const key=r.h==='أخرى'?r.ho:r.h; const g=(gm[key]=gm[key]||{key,agg:{},nums:[]}); const kk=r.c+'|'+r.b; (g.agg[kk]=g.agg[kk]||{c:r.c,b:r.b,n:0}).n+=1; if(r.q) g.nums.push(r.c+' '+r.b+': '+r.q); });
-      calls=Object.values(gm).map(g=>({items:Object.values(g.agg), note:g.key+(g.nums.length?' | أرقام القناني: '+g.nums.join('؛ '):'')}));
+      calls=Object.values(gm).map(g=>({items:Object.values(g.agg), note:(g.key||'')+(g.nums.length?((g.key?' | ':'')+'أرقام القناني: '+g.nums.join('؛ ')):'')}));
     }
     let _cd=0;
     for(const cl of calls){
