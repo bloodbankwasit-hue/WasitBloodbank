@@ -1019,8 +1019,8 @@ tbody tr:hover td{background:#fafafa}
     <input type="text" id="pubSearch" placeholder="🔍 ابحث بالاسم..." oninput="pubSearchInput()"
       style="width:100%;padding:13px 16px;border-radius:12px;border:1.5px solid #E5E7EB;font-size:18px;font-family:inherit;margin-bottom:10px">
     <select id="pubBGFilter" onchange="filterPublicRare(1)"
-      style="width:100%;padding:13px 16px;border-radius:12px;border:1.5px solid #E5E7EB;font-size:18px;font-weight:700;font-family:inherit;background:#fff;margin-bottom:14px">
-      <option value="">كل الفصائل</option>
+      style="width:100%;padding:18px 16px;border-radius:14px;border:2px solid #BE123C;font-size:22px;font-weight:800;font-family:inherit;background:#fff;color:#BE123C;margin-bottom:14px">
+      <option value="">🩸 اختر الفصيلة</option>
       <option value="A+">A+</option><option value="A-">A-</option>
       <option value="B+">B+</option><option value="B-">B-</option>
       <option value="O+">O+</option><option value="O-">O-</option>
@@ -3894,30 +3894,33 @@ async function _pubServerQuery(page){
   const tok=++_pubTok, PS=40;
   const q=(G('pubSearch')?.value||'').trim().replace(/[%,()*\\]/g,' ').replace(/[أإآا]/g,'_').trim(), bg=G('pubBGFilter')?.value||'';
   page=Math.max(1,page||1); _pubRarePage=page;
-  let qq=db.from('donors_public_kut').select('*',{count:'exact'});
-  if(bg) qq=qq.eq('blood_type',bg);
+  if(!bg){ G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#9e9e9e;font-size:19px">اختر الفصيلة المطلوبة لعرض المتبرعين</div>'; G('pubPag').innerHTML=''; return; }
+  if(page===1) G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#9e9e9e;font-size:18px">جاري التحميل...</div>';
+  let qq=db.from('donors_public_kut').select('*',{count:'exact'}).eq('blood_type',bg);
   if(q) qq=qq.ilike('full_name','%'+q+'%');
   // الترتيب: من لم يُتَّصَل به أولاً (عشوائي يتغيّر كل ساعة)، ثم المتصَل به الأقدم فالأحدث؛ وإن لم يُشغَّل SQL v2 يعود للترتيب القديم
-  let r=await qq.order('last_contacted',{ascending:true,nullsFirst:true}).order('rk').order('ref').range((page-1)*PS,page*PS-1);
+  const rng=[(page-1)*PS,page*PS-1];
+  let r=await qq.order('last_contacted',{ascending:true,nullsFirst:true}).order('rk').order('ref').range(...rng);
   if(r.error){
-    let q2=db.from('donors_public_kut').select('*',{count:'exact'});
-    if(bg) q2=q2.eq('blood_type',bg);
+    let q2=db.from('donors_public_kut').select('*',{count:'exact'}).eq('blood_type',bg);
     if(q) q2=q2.ilike('full_name','%'+q+'%');
-    r=await q2.order('full_name').order('blood_type').range((page-1)*PS,page*PS-1);
+    r=await q2.order('full_name').range(...rng);
   }
   if(tok!==_pubTok) return;
   if(r.error){ G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#BE123C;font-size:17px">تعذر تحميل السجل حالياً</div>'; G('pubPag').innerHTML=''; return; }
-  const items=r.data||[], total=r.count||0, tp=Math.max(1,Math.ceil(total/PS));
-  if(!items.length){ G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#9e9e9e;font-size:20px">لا توجد نتائج</div>'; G('pubPag').innerHTML=''; return; }
-  G('pubRareList').innerHTML=_pubCardsHtml(items); G('pubPag').innerHTML=_pubPagHtml(page,tp,total);
-  try{ G('publicRarePage').scrollTo({top:0}); }catch(e){}
+  const items=r.data||[], total=r.count||0;
+  if(!items.length && page===1){ G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#9e9e9e;font-size:20px">لا توجد نتائج</div>'; G('pubPag').innerHTML=''; return; }
+  if(page===1) G('pubRareList').innerHTML=_pubCardsHtml(items); else G('pubRareList').insertAdjacentHTML('beforeend',_pubCardsHtml(items));
+  const shown=(page-1)*PS+items.length, more=shown<total;
+  G('pubPag').innerHTML=(more?`<button onclick="filterPublicRare(${page+1})" style="width:100%;padding:15px;border-radius:12px;border:1.5px solid #BE123C;background:#fff;color:#BE123C;font-size:18px;font-weight:800;font-family:inherit;cursor:pointer">عرض المزيد (${total-shown} متبقٍ)</button>`:'')+`<div style="text-align:center;font-size:15px;color:#94A3B8;margin-top:8px">المعروض ${shown} من ${total}</div>`;
+  if(page===1){ try{ G('publicRarePage').scrollTo({top:0}); }catch(e){} }
 }
 async function renderPublicRarePage(){
   G('loginPage').style.display='none';
   G('publicRarePage').style.display='block';
   G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#9e9e9e">جاري التحميل...</div>';
   try{
-    const probe=await db.from('donors_public_kut').select('blood_type',{count:'exact',head:true});
+    const probe=await db.from('donors_public_kut').select('blood_type').eq('blood_type','O-').limit(1);
     if(!probe.error){ _PUB_SERVER=true; await _pubServerQuery(1); return; }
   }catch(e){}
   try{
