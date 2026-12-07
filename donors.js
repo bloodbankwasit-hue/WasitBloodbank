@@ -319,6 +319,10 @@ async function editDonorRow(id,opts){
     G('ed-addr').value=r.donors?.address||'';
     G('ed-job').value=r.donors?.occupation||'';
     G('ed-dtyp').value=r.donation_type||'تعويضي';
+    // التبرع الطوعي مقفل نهائياً: لا يُغيَّر نوعه أبداً بعد حفظه
+    { const dt=G('ed-dtyp'), lk=(r.donation_type==='طوعي'); dt.disabled=lk; dt.dataset.lock=lk?'طوعي':'';
+      dt.title=lk?'التبرع الطوعي لا يمكن تعديل نوعه':''; let h=G('ed-dtyp-lock'); if(h) h.remove();
+      if(lk){ h=document.createElement('div'); h.id='ed-dtyp-lock'; h.style.cssText='font-size:13px;color:#B45309;margin-top:3px'; h.textContent='🔒 طوعي — لا يمكن تعديله'; dt.parentNode.appendChild(h); } }
     G('ed-btyp').value=r.bottle_type||'مفلتر';
     G('ed-bnum').value=r.bottle_number||'';
     G('ed-pat').value=r.patient_name||'';
@@ -421,7 +425,7 @@ async function saveDonorEdit(printAfter){
     }
 
     const{error:doe}=await db.from('blood_donations').update({
-      donation_type:G('ed-dtyp').value,
+      donation_type:G('ed-dtyp').dataset.lock||G('ed-dtyp').value,
       patient_name:G('ed-pat').value.trim()||null, hospital_name:G('ed-hosp').value.trim()||null,
       donation_date:dd, donation_time:G('ed-dtime').value||null,
       draw_date:G('ed-draw').value||null, expiry_date:G('ed-exp').value||null,
@@ -453,7 +457,7 @@ async function saveDonorEdit(printAfter){
     if(printAfter===true){
       // The print routine re-reads the saved record from the database (by id), so the new data is what prints.
       _lastDonation={id:donId, donor_name:G('ed-name').value.trim(), bottle_number:G('ed-bnum').value, bottle_type:G('ed-btyp').value,
-        donation_type:G('ed-dtyp').value, donation_date:dd, donation_time:G('ed-dtime').value||'',
+        donation_type:G('ed-dtyp').dataset.lock||G('ed-dtyp').value, donation_date:dd, donation_time:G('ed-dtime').value||'',
         birth_year:parseInt(G('ed-by').value)||0, gender:G('ed-gen').value, mother_name:G('ed-mom').value.trim(),
         national_id:G('ed-nid').value.trim(), mobile:G('ed-mob').value.trim(), address:G('ed-addr').value.trim(),
         occupation:G('ed-job').value, patient_name:G('ed-pat').value.trim(), hospital_name:G('ed-hosp').value.trim(),
