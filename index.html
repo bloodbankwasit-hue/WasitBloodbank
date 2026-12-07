@@ -3871,9 +3871,15 @@ function _pubCardsHtml(items){
         <div style="font-weight:700;font-size:18.5px;color:#1a1a1a">${esc(d.full_name||'—')}</div>
         <div style="font-size:15.5px;color:#757575;margin-top:3px">${esc(d.address||'—')}</div>
       </div>
-      ${mob?`<a href="tel:${esc(mob)}" style="background:#16A34A;color:#fff;border-radius:10px;padding:10px 14px;text-decoration:none;font-size:16px;font-weight:700;flex-shrink:0;white-space:nowrap">📞 اتصال</a>`:''}
+      ${mob?`<a href="tel:${esc(mob)}" onclick="pubMarkCalled('${esc(d.ref||'')}',this)" style="background:#16A34A;color:#fff;border-radius:10px;padding:10px 14px;text-decoration:none;font-size:16px;font-weight:700;flex-shrink:0;white-space:nowrap">📞 اتصال</a>`:''}
     </div>`;
   }).join('');
+}
+// عند الضغط على اتصال: يُسجَّل في الخادم فينزل المتبرع لآخر قائمة فصيلته (لا يختفي) ويظهر مجدداً بعد أن تدور القائمة
+function pubMarkCalled(ref,el){
+  try{ if(el&&el.closest){ const c=el.closest('div[style*="border-radius:14px"]'); if(c) c.style.opacity='.45'; } }catch(e){}
+  if(!/^[0-9a-f]{32}$/.test(ref||'')) return;
+  try{ Promise.resolve((typeof _rawDb!=='undefined'?_rawDb:db).rpc('public_mark_contacted',{p_ref:ref})).catch(()=>{}); }catch(e){}
 }
 function _pubPagHtml(page,tp,total){
   const b='padding:9px 14px;border-radius:10px;border:1.5px solid #E5E7EB;background:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer';
@@ -3891,7 +3897,14 @@ async function _pubServerQuery(page){
   let qq=db.from('donors_public_kut').select('*',{count:'exact'});
   if(bg) qq=qq.eq('blood_type',bg);
   if(q) qq=qq.ilike('full_name','%'+q+'%');
-  const r=await qq.order('full_name').order('blood_type').range((page-1)*PS,page*PS-1);
+  // الترتيب: من لم يُتَّصَل به أولاً (عشوائي يتغيّر كل ساعة)، ثم المتصَل به الأقدم فالأحدث؛ وإن لم يُشغَّل SQL v2 يعود للترتيب القديم
+  let r=await qq.order('last_contacted',{ascending:true,nullsFirst:true}).order('rk').order('ref').range((page-1)*PS,page*PS-1);
+  if(r.error){
+    let q2=db.from('donors_public_kut').select('*',{count:'exact'});
+    if(bg) q2=q2.eq('blood_type',bg);
+    if(q) q2=q2.ilike('full_name','%'+q+'%');
+    r=await q2.order('full_name').order('blood_type').range((page-1)*PS,page*PS-1);
+  }
   if(tok!==_pubTok) return;
   if(r.error){ G('pubRareList').innerHTML='<div style="text-align:center;padding:40px 0;color:#BE123C;font-size:17px">تعذر تحميل السجل حالياً</div>'; G('pubPag').innerHTML=''; return; }
   const items=r.data||[], total=r.count||0, tp=Math.max(1,Math.ceil(total/PS));
