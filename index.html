@@ -2083,7 +2083,19 @@ function bbrcIsNetErr(res,thrown){
   if(res.status===0) return true;
   return /failed to fetch|networkerror|network request|load failed|fetch failed|timeout|err_internet|econn|aborted/i.test(String(res.error.message||''));
 }
+// ── حساب «معاينة فقط»: صلاحية view_only تمنع أي إضافة/تعديل/حذف (جداول + دوال خادم) من التطبيق. القراءة والبحث والطباعة والتصدير تعمل كالمعتاد.
+const BB_VO_READ_RPC = new Set(['form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
+function bbViewOnly(){ try{ return !!(UPROF && UPROF.role!=='admin' && Array.isArray(UPROF.permissions) && UPROF.permissions.includes('view_only')); }catch(e){ return false; } }
+let _bbVoT=0;
+function bbVoBlock(){
+  if(Date.now()-_bbVoT>2500){ _bbVoT=Date.now(); try{ toast('👁️ حسابك للمعاينة فقط — لا يمكن الإضافة أو التعديل','warning',3500); }catch(e){} }
+  return {data:null,count:null,error:{message:'حسابك للمعاينة فقط — لا يمكن الإضافة أو التعديل',code:'VIEW_ONLY'},status:403,statusText:'view_only'};
+}
 async function bbrcRun(kind,name,ops,rpcArgs){
+  if(bbViewOnly()){
+    const ro = kind==='rpc' ? (BBRC_RPC_READ.has(name)||BB_VO_READ_RPC.has(name)) : (ops.length>0 && ops[0][0]==='select');
+    if(!ro) return bbVoBlock();
+  }
   const build=()=>{
     let b;
     if(kind==='rpc') b=_rawDb.rpc(name,rpcArgs[0],rpcArgs[1]); else { b=_rawDb.from(name); for(const o of ops) b=b[o[0]](...o[1]); }
@@ -4068,6 +4080,7 @@ const PERM_SCREEN = {
 function hasPermission(key){
   if(!UPROF) return false;
   if(UPROF.permissions==='__all__') return true;
+  if(bbViewOnly() && (key==='users'||key==='settings'||key==='backup')) return false;   // المعاينة فقط: لا إدارة حسابات/إعدادات/نسخ احتياطي
   return Array.isArray(UPROF.permissions) && UPROF.permissions.includes(key);
 }
 
@@ -4168,6 +4181,7 @@ function bbAskLogout(){
   G('bbLoYes').focus();
 }
 async function showApp(){
+  try{ document.body.classList.toggle('view-only',bbViewOnly()); let vb=G('voBar'); if(bbViewOnly()){ if(!vb){ vb=document.createElement('div'); vb.id='voBar'; vb.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:9990;background:#1E293B;color:#fff;text-align:center;padding:6px;font-size:14px;font-weight:700;opacity:.95;pointer-events:none'; vb.textContent='👁️ وضع المعاينة فقط — لا إضافة ولا تعديل'; document.body.appendChild(vb); } } else if(vb) vb.remove(); }catch(e){}
   try{ expLoad(); }catch(e){}
   G('loginPage').style.display='none';
   G('app').classList.add('on');

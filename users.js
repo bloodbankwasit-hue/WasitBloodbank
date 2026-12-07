@@ -37,6 +37,10 @@ function renderPermCheckboxes(containerId, selected=[]){
       ${p.label}
     </label>`).join('');
   syncSelAll('perm-chk');
+  // معاينة فقط: خانة مستقلة (ليست ضمن «تحديد الكل») — تمنع أي إضافة أو تعديل لهذا الحساب
+  box.insertAdjacentHTML('beforeend',`<label style="grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:15px;cursor:pointer;background:#FEF3C7;border:1.5px solid #FCD34D;border-radius:8px;padding:9px 10px;font-weight:700">
+      <input type="checkbox" class="perm-ro" value="view_only" ${selected.includes('view_only')?'checked':''} style="width:16px;height:16px;accent-color:#B45309">
+      👁️ معاينة فقط — يرى الأقسام المحددة أعلاه بدون أي إضافة أو تعديل أو حذف</label>`);
 }
 
 function getCheckedPerms(containerId){
@@ -72,7 +76,7 @@ async function loadUsers(){
     </tr></thead><tbody>${data.map(u=>`<tr>
       <td>${esc(u.full_name)}</td>
       <td dir="ltr" style="text-align:right;font-size:14px">${esc((window._USER_EMAILS||{})[u.id]||'—')}</td>
-      <td><span style='font-size:14px;color:#757575'>${u.role==='admin'?'مدير النظام ✅':((u.permissions||[]).filter(k=>k!=='hide_stock').length+' قسم')}</span></td>
+      <td><span style='font-size:14px;color:#757575'>${u.role==='admin'?'مدير النظام ✅':((u.permissions||[]).filter(k=>k!=='hide_stock'&&k!=='view_only').length+' قسم'+((u.permissions||[]).includes('view_only')?' — 👁️ معاينة فقط':''))}</span></td>
       <td><span class="pill ${u.is_active?'pg':'pr'}">${u.is_active?'نشط':'معطّل'}</span></td>
       <td>${fd(u.created_at)}</td>
       <td>${u.id!==SES?.user?.id?`
@@ -155,7 +159,7 @@ async function showEditUser(id){
   if(typeof permArr==='string'){ try{ permArr=JSON.parse(permArr); }catch(e){ permArr=[]; } }
   if(!Array.isArray(permArr)) permArr=[];
   renderPermCheckboxes('eu-perms', permArr);
-  const cnt=G('eu-perm-count'); if(cnt) cnt.textContent=permArr.filter(k=>k!=='hide_stock').length+' صلاحية حالية';
+  const cnt=G('eu-perm-count'); if(cnt) cnt.textContent=permArr.filter(k=>k!=='hide_stock'&&k!=='view_only').length+' صلاحية حالية';
   G('editUserModal').classList.add('on');
 }
 
