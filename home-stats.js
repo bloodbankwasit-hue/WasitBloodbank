@@ -158,7 +158,10 @@ const HS_BLOCKS=[
 (function(){
   const D=HS_BLOCKS.find(b=>b.perm==='draw'), R=HS_BLOCKS.find(b=>b.perm==='reception'), ld=D.load, lr=R.load;
   const merged=async r=>{ const [d,rc]=await Promise.all([ld(r),lr(r)]);
-    return Object.assign({},d,{tiles:d.tiles.concat(rc.tiles), groups:d.groups.concat(rc.groups)}); };
+    // المطلوب فقط: السحب الكلي/الطوعي/العوض، جدول الأنواع، التالف الكلي وحسب النوع، المرفوضون مؤقتاً
+    const dmg=d.tiles.find(t=>t[0]==='التالف الكلي'), tmp=rc.tiles.find(t=>t[0]==='مرفوضون مؤقتاً');
+    return {pairsFirst:true, top:[d.top[0].slice(0,3)], pairs:d.pairs, tiles:[dmg,tmp],
+      groups:d.groups.filter(g=>g[0]==='التالف حسب النوع')}; };
   D.load=merged; R.load=merged; D.title=R.title='السحب والاستقبال'; D.icon=R.icon='💉';
 })();
 function hsVisibleBlocks(){
