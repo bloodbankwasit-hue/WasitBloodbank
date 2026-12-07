@@ -69,7 +69,7 @@ async function computeVisitors(f,t){
 // صفحة الإحصائيات والتقارير (موحّدة): فترة واحدة + اختيار الأقسام → تقرير واحد بنفس أرقام كل قسم.
 // تستعمل نفس محرّك الأقسام (home-stats.js) فلا يختلف رقم الشاشة عن رقم التقرير. «عام» = أرقام المصرف الكلية.
 // ================================================================
-let _rpKind='month', _rpAnchor=null, _rpFrom='', _rpTo='', _rpSel=null, _rpData=null, _rpRng=null, _rpTok=0;
+let _rpKind='month', _rpAnchor=null, _rpFrom='', _rpTo='', _rpSel=null, _rpMulti=false, _rpData=null, _rpRng=null, _rpTok=0;
 const _RP_KINDS=[['day','يومي'],['week','أسبوعي'],['month','شهري'],['half','نصف سنوي'],['year','سنوي'],['custom','مخصص']];
 
 // جمع أرقام «عام» لفترة (طلب واحد من الخادم إن توفرت stats_report، وإلا الطريقة المحلية الكاملة)
@@ -148,7 +148,7 @@ async function stInit(){
   try{ await loadOneScript('home-stats.js'); }catch(e){ toast('تعذر تحميل محرّك الإحصائيات','error'); return; }
   if(!_rpAnchor) _rpAnchor=_hsYmd(new Date());
   const bl=_rpBlocks();
-  if(!_rpSel) _rpSel=new Set(bl.map(b=>b.perm));
+  if(!_rpSel) _rpSel=new Set(bl.length?[bl[0].perm]:[]);   // افتراضياً قسم واحد فقط
   stPageRender();
 }
 function stPageRender(){
@@ -173,8 +173,8 @@ function stPageRender(){
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${_rpKind==='custom'
       ?`<div class="fgrp" style="margin:0"><label>من</label><input type="date" id="rp-from" value="${_rpFrom}" onchange="stCustom()"></div><div class="fgrp" style="margin:0"><label>إلى</label><input type="date" id="rp-to" value="${_rpTo}" onchange="stCustom()"></div>`
       :`<button class="btn" onclick="stMove(-1)">›</button><b style="min-width:180px;text-align:center">${r.from===r.to?fd(r.from):fd(r.from)+' ← '+fd(r.to)}</b><button class="btn" onclick="stMove(1)">‹</button>`}</div>
-    <div style="font-weight:800;margin:14px 0 6px">② الأقسام في التقرير <span style="font-weight:600;font-size:13px;color:#757575">(اضغط للتحديد/الإلغاء)</span>
-      <span style="margin-right:10px"><a href="javascript:stAll(true)" style="font-size:13px">الكل</a> · <a href="javascript:stAll(false)" style="font-size:13px">لا شيء</a></span></div>
+    <div style="font-weight:800;margin:14px 0 6px">② الأقسام في التقرير <span style="font-weight:600;font-size:13px;color:#757575">(اضغط على القسم لعرضه وحده)</span>
+      <span style="margin-right:10px"><a href="javascript:stAll(true)" style="font-size:13px">الكل</a> · <a href="javascript:stMulti()" style="font-size:13px">${_rpMulti?'✓ ':''}تحديد عدة أقسام</a></span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">${bl.map(b=>`<div class="rp-chip ${_rpSel.has(b.perm)?'on':''}" onclick="stToggle('${b.perm}')">${b.icon} ${b.title}</div>`).join('')}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button class="btn btn-p" onclick="stGenerate()"><i class="ti ti-chart-bar"></i> توليد التقرير</button>
@@ -188,8 +188,14 @@ function stPageRender(){
 function stKind(k){ _rpKind=k; _rpData=null; _rpAnchor=_hsYmd(new Date()); stPageRender(); }
 function stMove(d){ _rpAnchor=hsShift(_rpKind,_rpAnchor,d); _rpData=null; stPageRender(); }
 function stCustom(){ _rpFrom=G('rp-from').value; _rpTo=G('rp-to').value; if(_rpFrom&&_rpTo&&_rpFrom>_rpTo){ toast('تاريخ «من» أكبر من «إلى»','error'); return; } _rpData=null; }
-function stToggle(k){ if(_rpSel.has(k)) _rpSel.delete(k); else _rpSel.add(k); stPageRender(); }
-function stAll(on){ _rpSel=new Set(on?_rpBlocks().map(b=>b.perm):[]); stPageRender(); }
+// الضغط على قسم يختاره وحده (بقية الأقسام تُلغى). لتحديد عدة أقسام: «تحديد عدة أقسام» أو «الكل».
+function stToggle(k){
+  if(_rpMulti){ if(_rpSel.has(k)) _rpSel.delete(k); else _rpSel.add(k); }
+  else _rpSel=new Set([k]);
+  _rpData=null; stPageRender();
+}
+function stAll(on){ _rpMulti=on?true:_rpMulti; _rpSel=new Set(on?_rpBlocks().map(b=>b.perm):[]); _rpData=null; stPageRender(); }
+function stMulti(){ _rpMulti=!_rpMulti; if(!_rpMulti && _rpSel.size>1){ _rpSel=new Set([[..._rpSel][0]]); } _rpData=null; stPageRender(); }
 
 async function stGenerate(){
   const r=_rpRange(); if(r.open||!r.from||!r.to){ toast('حدد تاريخ البداية والنهاية','warning'); return; }
