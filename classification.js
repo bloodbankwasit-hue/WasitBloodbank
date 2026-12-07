@@ -3,16 +3,22 @@
 // bottles; does not touch virus testing at all (that's the virology unit's job now).
 // ================================================================
 function openClassificationExport(){
-  openAdvExport({
+  openAdvExport(()=>({
     title:'تصدير — وحدة التصنيف', filename:'وحدة_التصنيف',
     table:'blood_donations',
-    select:'bottle_number,bottle_type,blood_type,component_type,draw_date,status,donors(full_name)',
-    dateField:'draw_date', nameField:'donors.full_name', orderBy:'bottle_number',
-    filters:['dateRange','bottleType','bloodType','bottleRange','specificBottles','name'],
-    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','الحالة','تاريخ السحب'],
+    select:'donor_id,bottle_number,bottle_type,blood_type,component_type,draw_date,blood_type_date,status,donors(full_name)',
+    baseFilters:[BBX_HIDE_TRIMA_PARENT],
+    dates:[{key:'cls',label:'تاريخ التصنيف (تاريخ عمل الوحدة — كالأرشيف)',col:'blood_type_date',type:'date'},{key:'draw',label:'تاريخ السحب',col:'draw_date',type:'date'}],
+    orderBy:'bottle_number',
+    filters:[bbxBT(),
+      {type:'multi',id:'bl',label:'الفصيلة',col:'blood_type',options:[...BBX_BL,['none','لم تُحدد']],
+       apply:(q,sel)=>q.or(sel.map(v=>v==='none'?'blood_type.is.null':'blood_type.eq.'+v).join(','))},
+      ...bbxBN(), bbxName()],
+    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','الحالة','تاريخ التصنيف','تاريخ السحب'],
     rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'لم تُحدد', r.component_type||'دم كامل',
-      AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.draw_date)]
-  });
+      AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.blood_type_date), fd(r.draw_date)],
+    post:bbxDedup
+  }));
 }
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج

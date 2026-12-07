@@ -6,16 +6,33 @@
 // ================================================================
 let _rejMode = 'perm';
 
+function openInfectedExport(){
+  openAdvExport(()=>({
+    title:'تصدير — المصابون', filename:'المصابون', table:'blood_donations',
+    select:'bottle_number,serology_type,serology_date,donation_date,bottle_note,bottle_type,blood_type,donors(donor_number,full_name,mobile)',
+    baseFilters:[['serology_result','eq','Positive']],
+    dates:[{key:'don',label:'تاريخ الاكتشاف (التبرع)',col:'donation_date',type:'date'},{key:'sero',label:'تاريخ الفحص',col:'serology_date',type:'date'}],
+    orderBy:'bottle_number',
+    filters:[bbxDis(), bbxBT(), bbxBL(), ...bbxBN(), bbxName()],
+    headers:['رقم المتبرع','اسم المتبرع','رقم القنينة','نوع الإصابة','الفصيلة','تاريخ التبرع','تاريخ الفحص','رقم الموبايل','ملاحظة'],
+    rowMap:r=>[r.donors?.donor_number??'—', r.donors?.full_name||'—', r.bottle_number, r.serology_type||'—', r.blood_type||'—', fd(r.donation_date), fd(r.serology_date), r.donors?.mobile||'—', r.bottle_note||'—'],
+    notes:['المصابون = كل قناني نتيجة فحصها «موجبة». التصفية بنوع الإصابة تشمل من عنده أكثر من إصابة.']
+  }));
+}
+
 function openRejectedExport(){
-  openAdvExport({
+  openAdvExport(()=>({
     title:'تصدير — قائمة المرفوضين', filename:'قائمة_المرفوضين',
     table:'rejected_donors',
     select:'full_name,age,rejection_reason,rejection_date,rejection_type,notes',
-    dateField:'rejection_date', nameField:'full_name', orderBy:'rejection_date', orderAsc:false,
-    filters:['dateRange','rejectionType','name'],
+    dates:[{key:'rej',label:'تاريخ الرفض',col:'rejection_date',type:'date'}],
+    orderBy:'rejection_date', orderAsc:false,
+    filters:[bbxMulti('rt','نوع الرفض','rejection_type',['دائم','مؤقت']),
+      {type:'text',id:'rs',label:'سبب الرفض يحتوي',col:'rejection_reason',placeholder:'مثال: HCV أو ضغط'},
+      {type:'text',id:'nm',label:'بحث بالاسم',col:'full_name',placeholder:'اسم المتبرع (اختياري)'}],
     headers:['الاسم','العمر','سبب الرفض','تاريخ الرفض','نوع الرفض','ملاحظات'],
     rowMap:r=>[r.full_name, r.age||'—', r.rejection_reason, fd(r.rejection_date), r.rejection_type, r.notes||'—']
-  });
+  }));
 }
 
 function switchInfRejMode(mode){

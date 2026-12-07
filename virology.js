@@ -3,16 +3,19 @@
 // touch blood type at all (that's the classification unit's job, entirely separate now).
 // ================================================================
 function openVirologyExport(){
-  openAdvExport({
+  openAdvExport(()=>({
     title:'تصدير — وحدة الفيروسات', filename:'وحدة_الفيروسات',
     table:'blood_donations',
-    select:'bottle_number,bottle_type,blood_type,component_type,draw_date,serology_result,serology_type,status,donors(full_name)',
-    dateField:'draw_date', nameField:'donors.full_name', orderBy:'bottle_number',
-    filters:['dateRange','bottleType','bloodType','bottleRange','specificBottles','name'],
-    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','نتيجة الفحص','نوع الفحص','تاريخ السحب'],
+    select:'donor_id,bottle_number,bottle_type,blood_type,component_type,draw_date,serology_date,serology_result,serology_type,status,donors(full_name)',
+    baseFilters:[BBX_HIDE_TRIMA_PARENT],
+    dates:[{key:'sero',label:'تاريخ الفحص (تاريخ عمل الوحدة — كالأرشيف)',col:'serology_date',type:'date'},{key:'draw',label:'تاريخ السحب',col:'draw_date',type:'date'}],
+    orderBy:'bottle_number',
+    filters:[bbxBT(), bbxBL(), bbxRes(), bbxDis(), ...bbxBN(), bbxName()],
+    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','نتيجة الفحص','نوع الإصابة','تاريخ الفحص','تاريخ السحب'],
     rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'—', r.component_type||'دم كامل',
-      r.serology_result?(r.serology_result==='Negative'?'سالبة':'موجبة'):'لم يُفحص', r.serology_type||'—', fd(r.draw_date)]
-  });
+      r.serology_result?(r.serology_result==='Negative'?'سالبة':'موجبة'):'لم تُفحص', r.serology_type||'—', fd(r.serology_date), fd(r.draw_date)],
+    post:bbxDedup
+  }));
 }
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج

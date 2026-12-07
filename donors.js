@@ -2,16 +2,18 @@
 // DONORS LIST
 // ================================================================
 function openDonorsExport(){
-  openAdvExport({
+  openAdvExport(()=>({
     title:'تصدير متقدم — سجل المتبرعين', filename:'سجل_المتبرعين',
     table:'blood_donations',
     select:'bottle_number,bottle_type,blood_type,component_type,donation_type,donation_date,status,donors(full_name)',
-    dateField:'donation_date', nameField:'donors.full_name', orderBy:'bottle_number',
-    filters:['dateRange','bottleType','bloodType','bottleRange','specificBottles','name'],
+    dates:[{key:'don',label:'تاريخ التبرع',col:'donation_date',type:'date'}],
+    orderBy:'bottle_number',
+    filters:[bbxBT(), bbxBL(), bbxMulti('comp','المكوّن','component_type',BBX_COMP), bbxMulti('dt','نوع التبرع','donation_type',['طوعي','تعويضي']),
+      bbxMulti('st','الحالة','status',BBX_STATUS), ...bbxBN(), bbxName()],
     headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','نوع التبرع','تاريخ التبرع','الحالة'],
     rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'—', r.component_type||'دم كامل',
       r.donation_type||'—', fd(r.donation_date), AUDIT_STATUS_LABELS[r.status]||r.status]
-  });
+  }));
 }
 
 function _dvLocalDay(d){ d=d||new Date(); const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }

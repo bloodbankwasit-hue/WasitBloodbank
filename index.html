@@ -1346,6 +1346,7 @@ tbody tr:hover td{background:#fafafa}
 
         <div id="infectedPane">
           <div class="abar" style="margin-bottom:8px">
+            <button class="btn" onclick="openInfectedExport()"><i class="ti ti-file-export"></i> تصدير متقدم</button>
             <input type="text" class="sinp" id="infSrch" placeholder="🔍 بحث: اسم المتبرع، رقم القنينة، الموبايل، نوع الإصابة، ملاحظة..." style="max-width:420px" oninput="infSearchLive()">
           </div>
           <div class="tabs">
@@ -1372,7 +1373,8 @@ tbody tr:hover td{background:#fafafa}
 
       <!-- TRIMA -->
       <div class="sc" id="s-trima">
-        <div class="sh"><div class="sh-t">🩸 وحدة التريما — قائمة الانتظار</div></div>
+        <div class="sh" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="sh-t">🩸 وحدة التريما — قائمة الانتظار</div>
+          <button class="btn" style="font-size:13px;padding:7px 12px" onclick="openTrimaExport()"><i class="ti ti-file-export"></i> تصدير متقدم</button></div>
         <div id="trimaList"><div class="empty"><i class="ti ti-clock"></i><p>جاري التحميل...</p></div></div>
       </div>
 
@@ -1583,7 +1585,8 @@ tbody tr:hover td{background:#fafafa}
       <!-- ========== RECEPTION ========== -->
       <div class="sc" id="s-separation">
         <div class="sh" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="sh-t"><i class="ti ti-dna"></i> الفصل — متابعة القناني بعد السحب</div>
-          <button class="btn" id="sepStatsBtn" style="font-size:15px;padding:7px 12px;flex-shrink:0" onclick="sepStatsOpen()"><i class="ti ti-chart-bar"></i> إحصائيات</button></div>
+          <div style="display:flex;gap:6px;flex-shrink:0"><button class="btn" style="font-size:15px;padding:7px 12px" onclick="openSeparationExport()"><i class="ti ti-file-export"></i> تصدير متقدم</button>
+          <button class="btn" id="sepStatsBtn" style="font-size:15px;padding:7px 12px;flex-shrink:0" onclick="sepStatsOpen()"><i class="ti ti-chart-bar"></i> إحصائيات</button></div></div>
         <div id="sepPltBox" onclick="openPltStock()" style="cursor:pointer;display:flex;align-items:center;gap:10px;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:12px;padding:10px 14px;margin-bottom:12px">
           <span style="font-size:22px">🟡</span><div style="flex:1;font-weight:800;color:#92400E">رصيد الصفيحات الدموية</div>
           <div id="sepPltCount" style="font-size:24px;font-weight:800;color:#92400E">—</div><i class="ti ti-chevron-left" style="color:#92400E"></i></div>
@@ -1825,7 +1828,8 @@ tbody tr:hover td{background:#fafafa}
 
       <!-- ========== DRAW ========== -->
       <div class="sc" id="s-draw">
-        <div class="sh"><div class="sh-t"><i class="ti ti-droplet"></i> قائمة انتظار السحب</div></div>
+        <div class="sh" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="sh-t"><i class="ti ti-droplet"></i> قائمة انتظار السحب</div>
+          <button class="btn" style="font-size:13px;padding:7px 12px" onclick="openDrawExport()"><i class="ti ti-file-export"></i> تصدير متقدم</button></div>
         <div id="drawList"><div class="empty"><i class="ti ti-clock"></i><p>جاري التحميل...</p></div></div>
       </div>
 
@@ -5413,16 +5417,54 @@ async function _supplyRefreshCurrentLevel(){
 }
 
 function openSupplyExport(){
-  openAdvExport({
+  openAdvExport(()=>({
     title:'تصدير — التجهيز والخزين', filename:'التجهيز',
     table:'blood_donations',
     select:'bottle_number,bottle_type,blood_type,component_type,status,draw_date,expiry_date,dispatch_date,hospital_name,dispatch_hospital,donors(full_name)',
-    dateField:'draw_date', nameField:'donors.full_name', orderBy:'bottle_number',
-    filters:['dateRange','bottleType','bloodType','bottleRange','specificBottles','name'],
+    dates:[{key:'draw',label:'تاريخ السحب',col:'draw_date',type:'date'},{key:'disp',label:'تاريخ الصرف',col:'dispatch_date',type:'date'},{key:'exp',label:'تاريخ الانتهاء',col:'expiry_date',type:'date'}],
+    orderBy:'bottle_number',
+    filters:[bbxBT(), bbxBL(), bbxMulti('comp','المكوّن','component_type',BBX_COMP), bbxMulti('st','الحالة','status',BBX_STATUS),
+      {type:'text',id:'hs',label:'الجهة المستلمة تحتوي',col:'dispatch_hospital',placeholder:'اسم المستشفى (اختياري)'},
+      ...bbxBN(), bbxName()],
     headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','الحالة','تاريخ السحب','تاريخ الانتهاء','تاريخ الصرف','الجهة المستلمة'],
     rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'—', r.component_type||'دم كامل',
       AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.draw_date), fd(r.expiry_date), r.dispatch_date?fd(r.dispatch_date):'—', (r.dispatch_hospital||r.hospital_name)||'—']
-  });
+  }));
+}
+
+// السحب / التريما / الفصل — أرشيف كل قسم
+function openDrawExport(){
+  openAdvExport(()=>({
+    title:'تصدير — وحدة السحب', filename:'وحدة_السحب', table:'blood_donations',
+    select:'bottle_number,bottle_type,blood_type,component_type,donation_type,draw_date,status,donors(full_name)',
+    baseFilters:[['parent_donation_id','is',null]],
+    dates:[{key:'draw',label:'تاريخ السحب',col:'draw_date',type:'date'}], orderBy:'bottle_number',
+    filters:[bbxBT(), bbxBL(), bbxMulti('dt','نوع التبرع','donation_type',['طوعي','تعويضي']), bbxMulti('st','الحالة','status',BBX_STATUS), ...bbxBN(), bbxName()],
+    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','نوع التبرع','الحالة','تاريخ السحب'],
+    rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'—', r.donation_type||'—', AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.draw_date)]
+  }));
+}
+function openTrimaExport(){
+  openAdvExport(()=>({
+    title:'تصدير — وحدة التريما', filename:'وحدة_التريما', table:'blood_donations',
+    select:'bottle_number,bottle_type,blood_type,component_type,draw_date,status,parent_donation_id,donors(full_name)',
+    baseFilters:[['bottle_type','eq','تريما']],
+    dates:[{key:'draw',label:'تاريخ السحب',col:'draw_date',type:'date'}], orderBy:'bottle_number',
+    filters:[bbxBL(), bbxMulti('comp','المكوّن','component_type',['دم مضغوط','صفائح دموية','دم كامل']), bbxMulti('st','الحالة','status',BBX_STATUS), ...bbxBN(), bbxName()],
+    headers:['رقم القنينة','اسم المتبرع','الفصيلة','المكوّن','الحالة','تاريخ السحب'],
+    rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.blood_type||'—', r.component_type||'دم كامل', AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.draw_date)]
+  }));
+}
+function openSeparationExport(){
+  openAdvExport(()=>({
+    title:'تصدير — الفصل (المكوّنات الناتجة)', filename:'الفصل', table:'blood_donations',
+    select:'bottle_number,bottle_type,blood_type,component_type,status,expiry_date,created_at,donors(full_name)',
+    baseFilters:[['parent_donation_id','not',['is',null]]],
+    dates:[{key:'sep',label:'تاريخ الفصل',col:'created_at',type:'ts'}], orderBy:'created_at',
+    filters:[bbxBT(), bbxBL(), bbxMulti('comp','المكوّن','component_type',BBX_COMP.filter(c=>c!=='دم كامل')), bbxMulti('st','الحالة','status',BBX_STATUS), ...bbxBN(), bbxName()],
+    headers:['رقم القنينة','اسم المتبرع','نوع القنينة','الفصيلة','المكوّن','الحالة','تاريخ الفصل','تاريخ الانتهاء'],
+    rowMap:r=>[r.bottle_number, r.donors?.full_name||'—', r.bottle_type, r.blood_type||'—', r.component_type||'—', AUDIT_STATUS_LABELS[r.status]||r.status, fd(r.created_at), fd(r.expiry_date)]
+  }));
 }
 
 // البلازما وCryo (بروتين بارد) والصفائح تُعرض وتُجمَّع بالفصيلة فقط (A, B, AB, O) بدون موجب/سالب — بقية المكونات تبقى بإشارتها.
@@ -6553,44 +6595,28 @@ function showSeqEndModal(btype, finished){
 let _AE_CONFIG = null;
 
 function openAdvExport(cfg){
-  _AE_CONFIG = cfg;
-  G('aeTitle').textContent = cfg.title;
-  let html = '';
-  if(cfg.filters.includes('dateRange')){
-    html += `<div class="fgrp"><label>من تاريخ</label><input type="date" id="ae-from"></div>
-             <div class="fgrp"><label>إلى تاريخ</label><input type="date" id="ae-to"></div>`;
-  }
-  if(cfg.filters.includes('bottleType')){
-    const types = cfg.bottleTypes || ['مفلتر','رباعي','ريفيوس','ثنائي','أحادي','تريما','رباعي SAG'];
-    html += `<div class="fgrp s2"><label>نوع القنينة (اختر وحدة أو أكثر — اتركه فاضي لكل الأنواع)</label>
-      <div class="chip-group" id="ae-bt">${types.map(t=>`<label class="chip"><input type="checkbox" value="${t}"> ${t}</label>`).join('')}</div></div>`;
-  }
-  if(cfg.filters.includes('bloodType')){
-    html += `<div class="fgrp s2"><label>الفصيلة (اختر وحدة أو أكثر — اتركها فاضية لكل الفصائل)</label>
-      <div class="chip-group" id="ae-blt">${['A+','A-','B+','B-','O+','O-','AB+','AB-'].map(t=>`<label class="chip"><input type="checkbox" value="${t}"> ${t}</label>`).join('')}</div></div>`;
-  }
-  if(cfg.filters.includes('rejectionType')){
-    html += `<div class="fgrp s2"><label>نوع الرفض (اختر وحدة أو الاثنين — اتركه فاضي للكل)</label>
-      <div class="chip-group" id="ae-rjt">
-        <label class="chip"><input type="checkbox" value="دائم"> دائم</label>
-        <label class="chip"><input type="checkbox" value="مؤقت"> مؤقت</label>
-      </div></div>`;
-  }
-  if(cfg.filters.includes('bottleRange')){
-    html += `<div class="fgrp"><label>تسلسل القنينة من</label><input type="text" inputmode="numeric" id="ae-bnfrom" placeholder="اختياري" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
-             <div class="fgrp"><label>إلى</label><input type="text" inputmode="numeric" id="ae-bnto" placeholder="اختياري" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>`;
-  }
-  if(cfg.filters.includes('specificBottles')){
-    html += `<div class="fgrp s2"><label>أرقام قناني معينة (مفصولة بفاصلة — لو معبّى، يتجاوز فلاتر النوع/الفصيلة/التسلسل فوق)</label>
-      <input type="text" id="ae-specific" placeholder="مثال: 21930, 21935, 21940"></div>`;
-  }
-  if(cfg.filters.includes('name')){
-    html += `<div class="fgrp s2"><label>بحث بالاسم</label><input type="text" id="ae-name" placeholder="اسم المتبرع (اختياري)"></div>`;
-  }
-  G('aeFiltersBody').innerHTML = html;
-  G('advExportModal').classList.add('on');
+  // v292: المحرك الجديد (export-engine.js) — يُحمّل عند أول استعمال
+  loadOneScript('export-engine.js').then(()=>bxOpen(typeof cfg==='function'?cfg():cfg)).catch(e=>toast('تعذر تحميل محرك التصدير: '+(e.message||e),'error'));
 }
-
+// خيارات مشتركة لفلاتر التصدير
+const BBX_BT=['مفلتر','رباعي','ريفيوس','ثنائي','أحادي','تريما','رباعي SAG'];
+const BBX_BL=['A+','A-','B+','B-','O+','O-','AB+','AB-'];
+const BBX_COMP=['دم كامل','دم مضغوط','بلازما','بروتين بارد','صفائح دموية'];
+const BBX_STATUS=Object.keys(AUDIT_STATUS_LABELS).map(k=>[k,AUDIT_STATUS_LABELS[k]]);
+const BBX_DIS=['HBsAg','HCV','Anti-HBc','HIV','Syphilis','سفلس VDRL'];
+const bbxMulti=(id,label,col,options)=>({type:'multi',id,label,col,options});
+const bbxBT=()=>bbxMulti('bt','نوع القنينة','bottle_type',BBX_BT);
+const bbxBL=()=>bbxMulti('bl','الفصيلة','blood_type',BBX_BL);
+const bbxBN=()=>[{type:'range',id:'bn',label:'تسلسل القنينة (من — إلى)',col:'bottle_number'},{type:'list',id:'sp',label:'أرقام قناني معينة',col:'bottle_number',placeholder:'مثال: 21930, 21935, 21940'}];
+const bbxName=()=>({type:'text',id:'nm',label:'بحث بالاسم',col:'donors.full_name',placeholder:'اسم المتبرع (اختياري)'});
+// نوع الإصابة (يُخزَّن مفصولاً بفاصلة: HBsAg, HCV ...)
+const bbxDis=()=>({type:'multi',id:'dis',label:'نوع الإصابة',col:'serology_type',options:BBX_DIS,apply:(q,sel)=>q.or(sel.map(d=>'serology_type.ilike.%'+d+'%').join(','))});
+// نتيجة الفحص
+const bbxRes=()=>({type:'multi',id:'res',label:'نتيجة الفحص',col:'serology_result',options:[['Negative','سالبة'],['Positive','موجبة'],['none','لم تُفحص']],
+  apply:(q,sel)=>q.or(sel.map(v=>v==='none'?'serology_result.is.null':'serology_result.eq.'+v).join(','))});
+// القنينة الأم للتريما (مفصولة بلا أب) تُخفى بوحدات المختبر وفق الأرشيف
+const BBX_HIDE_TRIMA_PARENT=['or','or','bottle_type.neq.تريما,status.neq.separated,parent_donation_id.not.is.null'];
+const bbxDedup=rows=>{ const seen=new Set(); return rows.filter(r=>{ const k=(r.donor_id||'')+'|'+r.bottle_number; if(!r.donor_id) return true; if(seen.has(k)) return false; seen.add(k); return true; }); };
 async function runAdvExport(format){
   const cfg = _AE_CONFIG;
   if(!cfg) return;
