@@ -3,7 +3,7 @@
 // تستعمل نفس محرّك الرئيسية (home-stats.js) لكن بفترة حرة (يومي/أسبوعي/شهري/نصف سنوي/سنوي/مخصص) وتصدير PDF/Excel.
 // كل حساب يرى الأقسام التي لديه صلاحيتها فقط، والمدير يرى الكل.
 // ================================================================
-let _ssKey=null, _ssKind='month', _ssAnchor=null, _ssFrom='', _ssTo='', _ssRes=null, _ssBlock=null, _ssTok=0;
+let _ssKey=null, _ssKind='day', _ssAnchor=null, _ssFrom='', _ssTo='', _ssRes=null, _ssBlock=null, _ssTok=0;
 const _SS_KINDS=[['day','يومي'],['week','أسبوعي'],['month','شهري'],['half','نصف سنوي'],['year','سنوي'],['custom','مخصص']];
 
 function ssEnsure(){
