@@ -1613,21 +1613,25 @@ tbody tr:hover td{background:#fafafa}
         <div id="camp-archive-view">
           <div class="sh" style="display:flex;align-items:center;justify-content:space-between">
             <div class="sh-t"><i class="ti ti-bus"></i> أرشيف حملات التبرع</div>
-            <button class="btn btn-p" style="font-size:15px;padding:7px 12px" onclick="showAddCampaignForm()"><i class="ti ti-plus"></i> حملة جديدة</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-p" style="font-size:15px;padding:7px 12px" onclick="showAddCampaignForm('volunteer')"><i class="ti ti-plus"></i> حملة طوعية جديدة</button>
+              <button class="btn btn-p" style="font-size:15px;padding:7px 12px;background:#0F766E;border-color:#0F766E" onclick="showAddCampaignForm('branch')"><i class="ti ti-building-hospital"></i> حملة فرع جديدة</button>
+            </div>
           </div>
+          <div id="campFilterBar" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px"></div>
           <div id="campArchiveList"></div>
         </div>
 
         <div id="camp-add-view" style="display:none">
-          <div class="sh"><div class="sh-t"><i class="ti ti-plus"></i> حملة جديدة</div></div>
+          <div class="sh"><div class="sh-t" id="camp-form-title"><i class="ti ti-plus"></i> حملة جديدة</div></div>
           <div class="fsec">
             <div class="fgrid">
-              <div class="fgrp s2"><label>اسم الحملة *</label><input type="text" id="camp-name" placeholder="مثال: حملة التبرع — جامعة واسط"></div>
-              <div class="fgrp"><label>تاريخ الحملة *</label><input type="date" id="camp-date"></div>
-              <div class="fgrp"><label>المكان / الدائرة</label><input type="text" id="camp-location" placeholder="مثال: كلية الهندسة"></div>
+              <div class="fgrp s2"><label id="camp-name-lbl">اسم الحملة *</label><input type="text" id="camp-name" placeholder="مثال: حملة التبرع — جامعة واسط"></div>
+              <div class="fgrp"><label id="camp-date-lbl">تاريخ الحملة *</label><input type="date" id="camp-date"></div>
+              <div class="fgrp"><label id="camp-loc-lbl">المكان / الدائرة</label><input type="text" id="camp-location" placeholder="مثال: كلية الهندسة"></div>
             </div>
             <div style="font-size:15.5px;font-weight:700;color:#374151;margin:14px 0 4px">المدى الكلي للحملة</div>
-            <div style="font-size:13.5px;color:#6B7280;margin-bottom:8px">أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)</div>
+            <div id="camp-range-note" style="font-size:13.5px;color:#6B7280;margin-bottom:8px">أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)</div>
             <div class="fgrid">
               <div class="fgrp"><label>من رقم *</label><input type="text" inputmode="numeric" id="camp-tot-from" oninput="campPreviewReset()"></div>
               <div class="fgrp"><label>إلى رقم *</label><input type="text" inputmode="numeric" id="camp-tot-to" oninput="campPreviewReset()"></div>

@@ -394,6 +394,9 @@ async function bulkConfirmRelease(){
 // ================================================================
 // WORKFLOW — CAMPAIGNS (حملات التبرع)
 // ================================================================
+let _campKind='volunteer', _campFilter='all';
+const CAMP_KIND_LBL={volunteer:'🚐 حملة طوعية',branch:'🏥 حملة فرع'};
+function campSetFilter(f){ _campFilter=f; loadCampaigns(); }
 async function loadCampaigns(){
   load(true);
   const{data:camps}=await db.from('campaigns').select('*').order('campaign_date',{ascending:false});
@@ -404,7 +407,11 @@ async function loadCampaigns(){
     counts[s.campaign_id]=counts[s.campaign_id]||{reserved:0,drawn:0,damaged:0,returned:0};
     counts[s.campaign_id][s.status]=(counts[s.campaign_id][s.status]||0)+1;
   });
-  const list=camps||[];
+  const allList=camps||[];
+  const nB=allList.filter(c=>c.campaign_kind==='branch').length, nV=allList.length-nB;
+  const fb=G('campFilterBar');
+  if(fb) fb.innerHTML=[['all','الكل ('+allList.length+')'],['volunteer','🚐 الطوعية ('+nV+')'],['branch','🏥 حملات الفروع ('+nB+')']].map(([k,l])=>`<span onclick="campSetFilter('${k}')" style="padding:6px 14px;border-radius:20px;cursor:pointer;font-weight:700;font-size:14.5px;${_campFilter===k?'background:#BE123C;color:#fff':'background:#F3F4F6;color:#374151'}">${l}</span>`).join('');
+  const list=allList.filter(c=>_campFilter==='all'||(_campFilter==='branch'?c.campaign_kind==='branch':c.campaign_kind!=='branch'));
   if(!list.length){
     G('campArchiveList').innerHTML='<div class="empty"><i class="ti ti-bus"></i><p>لا توجد حملات مسجّلة بعد</p></div>';
     return;
@@ -413,16 +420,25 @@ async function loadCampaigns(){
     const cnt=counts[c.id]||{reserved:0,drawn:0,damaged:0,returned:0};
     const total=cnt.reserved+cnt.drawn+cnt.damaged+cnt.returned;
     return `<div class="flow-card" onclick="openCampaignTracking('${c.id}','${sq(c.name)}')" style="cursor:pointer">
-      <div class="fc-av">🚐</div>
+      <div class="fc-av">${c.campaign_kind==='branch'?'🏥':'🚐'}</div>
       <div style="flex:1">
-        <div class="fc-name">${esc(c.name)}</div>
+        <div class="fc-name">${esc(c.name)} ${c.campaign_kind==='branch'?'<span class="pill pb" style="font-size:12px">حملة فرع</span>':''}</div>
         <div class="fc-sub">${fd(c.campaign_date)} ${c.location?'| '+esc(c.location):''} | إجمالي: ${total} — بانتظار: ${cnt.reserved} — نجح: ${cnt.drawn} — تالف: ${cnt.damaged}${cnt.returned?' — مرجّع: '+cnt.returned:''}</div>
       </div>
     </div>`;
   });
 }
 
-function showAddCampaignForm(){
+function showAddCampaignForm(kind){
+  _campKind = kind==='branch' ? 'branch' : 'volunteer';
+  const br=_campKind==='branch';
+  G('camp-form-title').innerHTML = br ? '<i class="ti ti-building-hospital"></i> حملة فرع جديدة' : '<i class="ti ti-plus"></i> حملة جديدة';
+  G('camp-name-lbl').textContent = br ? 'اسم الفرع *' : 'اسم الحملة *';
+  G('camp-name').placeholder = br ? 'مثال: فرع الصويرة' : 'مثال: حملة التبرع — جامعة واسط';
+  G('camp-date-lbl').textContent = br ? 'تاريخ الاستلام *' : 'تاريخ الحملة *';
+  G('camp-loc-lbl').textContent = br ? 'القضاء / الناحية' : 'المكان / الدائرة';
+  G('camp-location').placeholder = br ? 'مثال: قضاء الصويرة' : 'مثال: كلية الهندسة';
+  G('camp-range-note').textContent = br ? 'أول رقم وآخر رقم لقناني الفرع المستلمة' : 'أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)';
   G('camp-name').value=''; G('camp-location').value='';
   G('camp-date').value=new Date().toISOString().split('T')[0];
   G('campReserveRows').innerHTML='';
@@ -500,7 +516,7 @@ function campPreviewReset(){
 // Validates the whole form and shows every bottle as a tappable chip (tap = damaged). Nothing is saved yet.
 async function campPreviewBuild(){
   const name=G('camp-name').value.trim(), date=G('camp-date').value;
-  if(!name||!date){ toast('يرجى تعبئة اسم الحملة وتاريخها','error'); return; }
+  if(!name||!date){ toast(_campKind==='branch'?'يرجى تعبئة اسم الفرع وتاريخ الاستلام':'يرجى تعبئة اسم الحملة وتاريخها','error'); return; }
   const tf=campNum(G('camp-tot-from').value), tt=campNum(G('camp-tot-to').value);
   if(!Number.isInteger(tf)||!Number.isInteger(tt)||tf<1||tt<tf){ toast('اكتب المدى الكلي (من — إلى) بشكل صحيح','error'); return; }
   if(tt-tf+1>5000){ toast('المدى الكلي كبير جداً (أكثر من 5000 رقم) — راجع الأرقام','error'); return; }
@@ -530,7 +546,7 @@ async function campPreviewBuild(){
     if(msg){ load(false); toast('⛔ '+msg+'. ولا يمكن المتابعة','error',10000); return; }
   }catch(e){ load(false); toast('خطأ: '+e.message,'error'); return; }
   load(false);
-  _campPlan={name,date,location:G('camp-location').value.trim(),tf,tt,rows};
+  _campPlan={name,date,location:G('camp-location').value.trim(),tf,tt,rows,kind:_campKind};
   const sorted=rows.slice().sort((a,b)=>a.from-b.from);
   const rangeBar='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px;border:1px dashed #FCA5A5;border-radius:10px;background:#FFF7F7"><b style="font-size:14px;color:#991B1B">تحديد مدى تالف:</b><span style="font-size:13px">من</span><input type="number" id="camp-rf" inputmode="numeric" style="width:90px;padding:7px"><span style="font-size:13px">إلى</span><input type="number" id="camp-rt" inputmode="numeric" style="width:90px;padding:7px"><button class="btn" style="border-color:#991B1B;color:#991B1B" onclick="campMarkRange(true)">تحديد تالف</button><button class="btn" onclick="campMarkRange(false)">إلغاء التلف</button></div>';
   G('campPreviewBody').innerHTML=rangeBar+sorted.map(r=>{
@@ -562,14 +578,16 @@ async function saveCampaign(){
   const items=[];
   P.rows.forEach(r=>{ for(let k=r.from;k<=r.to;k++) items.push({type:r.type,num:k,dmg:dmg.has(r.type+'|'+k)}); });
   const nd=items.filter(i=>i.dmg).length;
-  if(!(await bbConfirm('حفظ الحملة «'+P.name+'»؟\n'+items.length+' قنينة: '+(items.length-nd)+' تُسجَّل مسحوبة وتكمل مسارها، و'+nd+' تالفة.'))) return;
+  if(!(await bbConfirm((P.kind==='branch'?'حفظ حملة الفرع «':'حفظ الحملة «')+P.name+'»؟\n'+items.length+' قنينة: '+(items.length-nd)+' تُسجَّل مسحوبة وتكمل مسارها، و'+nd+' تالفة.'))) return;
   load(true);
   let camp=null;
   try{
     // الأرقام يجب أن تكون حرّة تماماً لحظة الحفظ (تحقق ثانٍ قبل الإدخال)
     { const msg=await bbRangeClash(P.tf,P.tt,{ignoreSeqs:true}); if(msg){ load(false); toast('⛔ '+msg+'. ولا يمكن المتابعة','error',10000); return; } }
-    const ins=await db.from('campaigns').insert({name:P.name, campaign_date:P.date, location:P.location||null, created_by:SES?.user?.id}).select().single();
-    if(ins.error) throw ins.error;
+    const insRow={name:P.name, campaign_date:P.date, location:P.location||null, created_by:SES?.user?.id};
+    if(P.kind==='branch') insRow.campaign_kind='branch';   // الطوعية بدون هذا العمود فلا يتأثر عملها قبل تشغيل SQL
+    const ins=await db.from('campaigns').insert(insRow).select().single();
+    if(ins.error) throw new Error(ins.error.message+(/campaign_kind|column|schema/i.test(ins.error.message||'')?' — شغّل SQL «حملات الفروع» في Supabase أولاً':''));
     camp=ins.data;
     // 1) every number is first recorded as a slot (so a failure half-way leaves them visible & finishable in the campaign page)
     const slots=[];
@@ -602,8 +620,8 @@ async function saveCampaign(){
       if(ur.error) throw new Error('سُجّلت القناني لكن تعذّر تحديث حالة أرقام الحملة: '+ur.error.message);
       chunk.forEach(s=>{ if(s.status==='damaged') dmgDone++; else done++; });
     }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'campaigns',record_id:camp.id,new_values:{name:P.name,range:P.tf+'-'+P.tt,total:items.length,drawn:done,damaged:nd}});
-    toast('✅ تم إنشاء الحملة: '+done+' مسحوبة و'+nd+' تالفة','success',5000);
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'campaigns',record_id:camp.id,new_values:{kind:P.kind||'volunteer',name:P.name,range:P.tf+'-'+P.tt,total:items.length,drawn:done,damaged:nd}});
+    toast('✅ تم إنشاء '+(P.kind==='branch'?'حملة الفرع: ':'الحملة: ')+done+' مسحوبة و'+nd+' تالفة','success',5000);
     _campPlan=null;
     G('camp-add-view').style.display='none';
     G('camp-archive-view').style.display='block';
