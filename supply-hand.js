@@ -95,9 +95,10 @@ async function shLookup(id,enter){
   const sel=G('shs-'+id), info=G('shi-'+id), msg=G('shm-'+id);
   sel.innerHTML='<option value="">—</option>'; sel.disabled=true; info.textContent='—'; msg.textContent=''; msg.style.color='';
   if(!num){ shSummary(); return; }
-  const{data,error}=await db.from('blood_donations')
-    .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted')
+  let{data,error}=await db.from('blood_donations')
+    .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted,unit_suffix')
     .eq('bottle_number',num).eq('is_deleted',false);
+  if(error && /unit_suffix/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted').eq('bottle_number',num).eq('is_deleted',false));
   if(error){ msg.style.color='#B91C1C'; msg.textContent='تعذر البحث: '+error.message; return; }
   const today=new Date().toISOString().split('T')[0];
   let rows=data||[];
@@ -109,13 +110,13 @@ async function shLookup(id,enter){
     const st=expired ? 'منتهية الصلاحية' : [...new Set(rows.map(x=>AUDIT_STATUS_LABELS[x.status]||x.status))].join('، ');
     msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+num+' غير جاهزة للتجهيز — حالتها: '+st; shSummary(); return;
   }
-  ready.sort((a,b)=>SH_ORDER.indexOf(a.component_type||'دم كامل')-SH_ORDER.indexOf(b.component_type||'دم كامل'));
+  ready.sort((a,b)=>(SH_ORDER.indexOf(a.component_type||'دم كامل')-SH_ORDER.indexOf(b.component_type||'دم كامل'))||String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||'')));
   r.opts=ready;
   info.textContent=(ready[0].bottle_type||'—')+' — '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—');
-  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
+  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.unit_suffix?' — '+shEsc(String(x.bottle_number)+'-'+x.unit_suffix):''}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
   sel.disabled=false;
   shRefreshOptions();
-  if(ready.length===1){ const free=[...sel.options].find(o=>o.value && !o.disabled); if(free){ sel.value=free.value; shPick(id); } }
+  { const vis=[...sel.options].filter(o=>o.value && !o.disabled && !o.hidden); if(vis.length===1){ sel.value=vis[0].value; shPick(id); } }   // نوع واحد متاح → يُختار تلقائياً (مع حرفه)
   if(enter){ if(!sel.value) sel.focus(); else shAddRowIfLast(id); }
   shSummary();
 }
@@ -124,7 +125,15 @@ function shAddRowIfLast(id){ if(_shRows[_shRows.length-1].id===id){ shAddRow(); 
 // a component picked in one row is unavailable in the others (same bottle can't be dispatched twice)
 function shRefreshOptions(){
   const taken=new Set(_shRows.map(r=>r.pick).filter(Boolean));
-  _shRows.forEach(r=>{ const sel=G('shs-'+r.id); if(!sel) return; [...sel.options].forEach(o=>{ if(o.value) o.disabled = taken.has(o.value) && o.value!==r.pick; }); });
+  _shRows.forEach(r=>{ const sel=G('shs-'+r.id); if(!sel) return;
+    const shownComp=new Set();   // وحدات المكوّن الواحد (A/B/C): تظهر أول وحدة متاحة فقط، والحرف يُضاف تلقائياً
+    [...sel.options].forEach(o=>{ if(!o.value) return;
+      const x=(r.opts||[]).find(y=>y.id===o.value), comp=x?(x.component_type||'دم كامل'):o.value;
+      const free = !taken.has(o.value) || o.value===r.pick;
+      const show = free && !shownComp.has(comp);
+      if(show) shownComp.add(comp);
+      o.disabled=!free; o.hidden=!show; });
+  });
 }
 // الصفيحات / البلازما / Cryo: لا يُسأل عن نوع التعويض (يختفي الحقل بمجرد اختيار المكوّن)
 const SH_NOCOMP=['صفائح دموية','بلازما','بروتين بارد'];

@@ -134,18 +134,23 @@ function shpApply(r){
   if(!r.num){ row.className='shp-row'; msg.textContent=''; return; }
   if(!r.opts.length) return;                                    // الخطأ (غير موجودة / غير جاهزة) يبقى كما كتبه البحث
   msg.style.color=''; msg.textContent='';
-  const hit = r.opts.length===1 ? r.opts[0] : r.opts.find(x=>x.id===r.sel);
+  // القنينة قد يكون لها أكثر من وحدة من نفس المكوّن (التريما: A/B/C) — يُختار النوع فقط ويُضاف الحرف تلقائياً (أول وحدة غير مستعملة بسطر آخر)
+  const comps=[...new Set(r.opts.map(x=>x.component_type||'دم كامل'))];
+  const comp = comps.length===1 ? comps[0] : r.sel;
+  const takenIds=new Set(_shpRows.filter(x=>x.id!==r.id && x.pick).map(x=>x.pick));
+  const cands=comp ? r.opts.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
+  const hit = cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   if(info){
     let h=shpEsc(r.infoTxt||'—');
-    if(r.opts.length>1) h+=' <select onchange="shpSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+r.opts.map(x=>'<option value="'+x.id+'"'+(r.sel===x.id?' selected':'')+'>'+shpEsc(shpLbl(x.component_type||'دم كامل'))+'</option>').join('')+'</select>';
+    if(comps.length>1) h+=' <select onchange="shpSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpLbl(c))+'</option>').join('')+'</select>';
     info.innerHTML=h;
   }
+  if(hit===null){ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ كل وحدات «'+shpLbl(comp)+'» للقنينة '+r.num+' مُستعملة بالأسطر'; return; }
   if(!hit){ row.className='shp-row'; msg.style.color='#B45309'; msg.textContent='اختر المكوّن المراد تجهيزه للقنينة '+r.num; return; }
-  const dup=_shpRows.find(x=>x.id!==r.id && x.pick===hit.id);
-  if(dup){ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' مكررة بسطر آخر'; return; }
   r.pick=hit.id; r.state='ok'; row.className='shp-row ok'; r.real=hit.component_type||'دم كامل';
+  if(hit.unit_suffix){ msg.style.color='#0F766E'; msg.textContent='✓ '+r.num+'-'+hit.unit_suffix; }
 }
-function shpApplyAll(){ _shpRows.forEach(shpApply); shpProgress(); }
+function shpApplyAll(){ _shpRows.forEach(r=>{ r.pick=''; }); _shpRows.forEach(shpApply); shpProgress(); }
 
 async function shpLookup(id,enter){
   const r=_shpRows.find(x=>x.id===id); if(!r) return;
@@ -157,9 +162,10 @@ async function shpLookup(id,enter){
   if(!num){ shpApplyAll(); return; }
   const bad=(t)=>{ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent=t; shpProgress(); };
   try{
-    const{data,error}=await db.from('blood_donations')
-      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date')
+    let{data,error}=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,unit_suffix')
       .eq('bottle_number',num).eq('is_deleted',false);
+    if(error && /unit_suffix/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date').eq('bottle_number',num).eq('is_deleted',false));
     if(error) return bad('تعذر البحث: '+error.message);
     if(r.looked!==num) return;                                   // the user already typed another number
     const today=new Date().toISOString().split('T')[0], rows=(data||[]).slice();

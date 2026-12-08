@@ -5615,7 +5615,19 @@ async function bbPooledPlatelets(num){
     return (data||[]).filter(r=>String(r.pool_numbers).split(/[^0-9]+/).filter(Boolean).includes(String(num)));
   }catch(e){ return []; }
 }
-function bbBnLabel(r){ return r&&r.pool_numbers ? POOL_NAME : (r?.bottle_number||'—'); }
+function bbBnLabel(r){ return r&&r.pool_numbers ? POOL_NAME : ((r?.bottle_number||'—')+(r&&r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'')); }
+// حرف وحدة التريما (A/B/C) يُجلب بطلب منفصل ومحمي: لو العمود غير موجود بعد لا يتأثر عرض المخزن
+async function bbAttachSuffix(rows){
+  try{
+    const t=(rows||[]).filter(r=>r && r.bottle_type!=='' && r.id && (r.bottle_type==='تريما' || r.component_type==='صفائح دموية'));
+    for(let i=0;i<t.length;i+=150){ const part=t.slice(i,i+150);
+      const{data,error}=await db.from('blood_donations').select('id,unit_suffix').in('id',part.map(r=>r.id)).not('unit_suffix','is',null);
+      if(error) return rows;
+      const m=new Map((data||[]).map(x=>[x.id,x.unit_suffix])); part.forEach(r=>{ if(m.has(r.id)) r.unit_suffix=m.get(r.id); });
+    }
+  }catch(e){}
+  return rows;
+}
 function bloodBagCard(r, onclickJs, noChk){
   const color=bottleExpiryColor(r.draw_date, r.expiry_date);   // halo (glass frame): expiry status
   const liquid=bottleLiquidColor(r.component_type);             // contents: component type
@@ -5638,7 +5650,7 @@ async function loadSupplyList(bt){
   const ct=_supplySelectedComponent||'دم كامل';
   let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,draw_date,expiry_date,pool_numbers,donors(full_name)').eq('status','in_stock').in('blood_type',bbNoSign(ct)?[bt,bt+'+',bt+'-']:[bt]).eq('component_type',ct).eq('is_deleted',false)); data.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||''))); }catch(e){ toast('تعذر تحميل القائمة: '+e.message,'error'); }
   const titleBar=`<div style="font-size:18px;font-weight:700;color:#BE123C;margin-bottom:10px">${ct} — فصيلة ${bt} — ${(data||[]).length} قنينة</div>`;
-  if(data&&data.length){
+  if(data&&data.length){ await bbAttachSuffix(data);
     const bar=`<div id="supplyBulkBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px">
       <span id="supplyBulkCount">0 محدد</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -5895,6 +5907,7 @@ async function openPltStock(keep){
   m.classList.add('on');
   try{ await autoMarkExpiredDamaged(); }catch(e){}
   let rows=[]; try{ rows=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,draw_date,expiry_date,pool_numbers').eq('status','in_stock').eq('component_type','صفائح دموية').eq('is_deleted',false)); }catch(e){ toast('تعذر تحميل الصفيحات: '+e.message,'error'); }
+  await bbAttachSuffix(rows);
   rows.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||'')));
   _pltRows=rows; pltStockRender();
 }
@@ -7050,12 +7063,15 @@ if('serviceWorker' in navigator){
         <div class="fgrp" id="dm-exp-grp"><label>تاريخ النفاد (تلقائي)</label><input type="date" id="dm-exp" class="auto" readonly></div>
       </div>
       <div id="dm-trima-section" style="display:none;margin-top:10px;background:#F0F9FF;border:1px solid #BAE6FD;border-radius:10px;padding:12px">
-        <div style="font-size:15.5px;font-weight:700;color:#0369A1;margin-bottom:8px">جهاز التريما — حدد الناتج (دم مضغوط أو صفائح أو الاثنين):</div>
-        <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;margin-bottom:6px;cursor:pointer">
-          <input type="checkbox" id="dm-trima-blood" style="width:17px;height:17px"><span style="font-weight:600">دم مضغوط <span style="color:#757575;font-weight:400">(إكسباير ٤٥ يوم)</span></span>
+        <div style="font-size:15.5px;font-weight:700;color:#0369A1;margin-bottom:8px">جهاز التريما — اختر ناتج السحبة:</div>
+        <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;margin-bottom:6px;cursor:pointer">
+          <input type="radio" name="dm-trima-opt" id="dm-trima-o1" value="1" style="width:18px;height:18px"><span style="font-weight:700">قنينتا صفائح دموية <span style="color:#757575;font-weight:400">(2 صفائح)</span></span>
         </label>
-        <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;cursor:pointer">
-          <input type="checkbox" id="dm-trima-plt" style="width:17px;height:17px"><span style="font-weight:600">صفائح دموية <span style="color:#757575;font-weight:400">(إكسباير ٥ أيام)</span></span>
+        <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;margin-bottom:6px;cursor:pointer">
+          <input type="radio" name="dm-trima-opt" id="dm-trima-o2" value="2" style="width:18px;height:18px"><span style="font-weight:700">قنينتا صفائح + قنينة دم مضغوط <span style="color:#757575;font-weight:400">(2 صفائح + 1 دم مضغوط)</span></span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;cursor:pointer">
+          <input type="radio" name="dm-trima-opt" id="dm-trima-o3" value="3" style="width:18px;height:18px"><span style="font-weight:700">قنينة صفائح + قنينة دم مضغوط <span style="color:#757575;font-weight:400">(1 صفائح + 1 دم مضغوط)</span></span>
         </label>
       </div>
       <div class="fgrp" id="dm-note-grp" style="margin-top:10px"><label>📝 ملاحظة (اختيارية — تُحفظ مع القنينة إذا تلفت)</label><textarea id="dm-note" rows="2" placeholder="مثال: تسرّب أثناء السحب" style="width:100%;padding:10px;border:1.5px solid #EEF2F6;border-radius:10px;font-family:inherit;font-size:16px;resize:vertical;box-sizing:border-box"></textarea></div>

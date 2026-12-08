@@ -116,8 +116,7 @@ async function openDrawModal(id,name,dtype,bn,btyp){
   const isTrima = btyp==='تريما';
   const trimaSec=G('dm-trima-section'); if(trimaSec) trimaSec.style.display=isTrima?'block':'none';
   const expGrp=G('dm-exp-grp'); if(expGrp) expGrp.style.display=isTrima?'none':'block';
-  if(G('dm-trima-blood')) G('dm-trima-blood').checked=false;
-  if(G('dm-trima-plt'))   G('dm-trima-plt').checked=false;
+  document.querySelectorAll('input[name="dm-trima-opt"]').forEach(r=>{ r.checked=false; });
   calcDmExpiry();
   G('drawModal').classList.add('on');
 }
@@ -154,9 +153,10 @@ async function confirmDrawSuccess(){
   const btyp=G('dm-btyp-val').value;
 
   if(btyp==='تريما'){
-    const wantBlood=G('dm-trima-blood').checked;
-    const wantPlt=G('dm-trima-plt').checked;
-    if(!wantBlood && !wantPlt){ toast('يرجى تحديد ناتج واحد على الأقل (دم مضغوط أو صفائح)','error'); return; }
+    // ثلاثة خيارات: 1) صفيحتان  2) صفيحتان + دم مضغوط  3) صفيحة + دم مضغوط — كل قنينة سجل مستقل بنفس رقم السحبة
+    const opt=(document.querySelector('input[name="dm-trima-opt"]:checked')||{}).value;
+    const PLAN={'1':{plt:2,pc:0},'2':{plt:2,pc:1},'3':{plt:1,pc:1}}[opt];
+    if(!PLAN){ toast('يرجى اختيار ناتج السحبة (أحد الخيارات الثلاثة)','error'); return; }
     load(true);
     try{
       const{data:parent,error:pe}=await db.from('blood_donations')
@@ -165,21 +165,25 @@ async function confirmDrawSuccess(){
       if(pe) throw pe;
       const rows=[];
       TRIMA_OUTPUTS.forEach(o=>{
-        if((o.type==='دم مضغوط' && !wantBlood) || (o.type==='صفائح دموية' && !wantPlt)) return;
+        const n = o.type==='دم مضغوط' ? PLAN.pc : (o.type==='صفائح دموية' ? PLAN.plt : 0);
         const e=new Date(draw); e.setDate(e.getDate()+o.days);
-        rows.push({
+        for(let k=0;k<n;k++) rows.push({
           donor_id:parent.donor_id, bottle_number:parent.bottle_number, bottle_type:parent.bottle_type,
           donation_type:parent.donation_type, component_type:o.type, parent_donation_id:id,
           draw_date:draw, donation_date:draw, expiry_date:e.toISOString().split('T')[0],
           status:'pending_lab', created_by:SES?.user?.id, collection_form_id:parent.collection_form_id||null
         });
       });
+      // ترتيب الناتج: الصفائح أولاً ثم الدم المضغوط، وكل قنينة تأخذ حرفاً (A, B, C) بنفس رقم السحبة
+      rows.sort((a,b)=>(a.component_type==='صفائح دموية'?0:1)-(b.component_type==='صفائح دموية'?0:1));
+      rows.forEach((r,i)=>{ r.unit_suffix=String.fromCharCode(65+i); });
       const{error:ie}=await db.from('blood_donations').insert(rows);
+      if(ie && /unit_suffix/.test(ie.message||'')) throw new Error('يلزم تشغيل SQL حروف التريما (trima-letters.sql) في Supabase قبل استعمال الخيارات الثلاثة');
       if(ie) throw ie;
       const{error:ue}=await db.from('blood_donations').update({draw_date:draw,status:'separated'}).eq('id',id);
       if(ue) throw ue;
       await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'separated',components:rows.map(r=>r.component_type).join(', ')}});
-      toast('✅ تم تسجيل سحب التريما — '+rows.length+' مكوّن أُرسل للمختبر','success',4500);
+      toast('✅ تم تسجيل سحب التريما — '+rows.length+' قنينة ('+rows.filter(r=>r.component_type==='صفائح دموية').length+' صفائح'+(rows.some(r=>r.component_type==='دم مضغوط')?' + دم مضغوط':'')+') أُرسلت للمختبر','success',4500);
       G('drawModal').classList.remove('on');
       await reloadDrawView();
     }catch(e){ toast('خطأ: '+e.message,'error'); }
