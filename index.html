@@ -2687,6 +2687,8 @@ async function bbDupWarn(num,exceptId){
 async function releaseBottleNumber(type,num){
   if(!type||num==null) return;
   type=seqKey(type);
+  // الإرجاع الموحّد (v300): دالة سيرفر واحدة تمنع التكرار وتمنع إدخال رقم مأخوذ. بدون إنترنت أو قبل تحديث السيرفر نستعمل الطريقة القديمة (تُحفظ محلياً وتُرسل لاحقاً)
+  if(IS_ONLINE){ try{ const r=await db.rpc('bn_release',{p_type:type,p_num:num}); if(!r.error) return; if(!/bn_release|PGRST202|Could not find/i.test(r.error.message||'')) throw new Error('تعذر إرجاع رقم القنينة '+num+' للمخزن: '+r.error.message); }catch(e){ if(/تعذر إرجاع/.test(e.message||'')) throw e; } }
   const{data:ex}=await db.from('bottle_number_pool').select('id').eq('bottle_type',type).eq('bottle_number',num).limit(1);
   if(ex&&ex.length) return;
   const{error}=await db.from('bottle_number_pool').insert({bottle_type:type,bottle_number:num,created_by:SES?.user?.id});
