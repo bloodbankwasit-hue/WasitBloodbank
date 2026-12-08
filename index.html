@@ -5722,7 +5722,8 @@ async function openBottleDetail(id){
   load(false);
   if(error||!r){ toast('تعذر تحميل بيانات القنينة','error'); return; }
   G('bd-id').value=r.id;
-  G('bd-num-big').textContent=r.bottle_number||'—';
+  try{ await bbAttachSuffix([r]); }catch(e){}
+  G('bd-num-big').textContent=(r.bottle_number||'—')+(r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'');
   G('bd-donor-name').textContent=esc(r.donors?.full_name||'—');
   G('bd-draw-date').textContent=fd(r.draw_date);
   G('bd-storage').textContent='— قيد الإضافة —';

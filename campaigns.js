@@ -264,6 +264,7 @@ async function loadPendingReleaseList(cat){
     ? _prAllRows.filter(r=>r.status==='rejected_positive')
     : _prAllRows.filter(r=>r.status!=='rejected_positive' && (r.component_type||'دم كامل')===cat);
 
+  try{ await bbAttachSuffix(list); }catch(e){}   // حرف وحدة التريما (A/B/C)
   const titleBar=`<div style="font-size:19px;font-weight:700;color:#BE123C;margin-bottom:10px">${cat==='__infected'?'⛔ مصابة':cat} — ${list.length} قنينة</div>`;
 
   if(!list.length){

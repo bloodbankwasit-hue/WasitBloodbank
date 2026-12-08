@@ -73,6 +73,7 @@ async function dstLoadWaiting(){
       .select('id,bottle_number,bottle_type,blood_type,component_type,damage_reason,damaged_date,bottle_note,donors(full_name)')
       .eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null).order('damaged_date',{ascending:false}).order('id'));
   }catch(e){ box.innerHTML='<div class="empty"><i class="ti ti-alert-triangle"></i><p>تعذّر التحميل: '+esc(e.message||'')+'<br>تأكد من تشغيل ملف SQL الخاص بالمخزن</p></div>'; return; }
+  try{ await bbAttachSuffix(_dstRows); }catch(e){}   // حرف وحدة التريما (A/B/C)
   dstRenderWaiting();
 }
 function dstRenderWaiting(){
@@ -102,7 +103,7 @@ function dstRenderWaiting(){
         <input type="checkbox" class="dst-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
         <div class="fc-av">${BAG}</div>
         <div style="flex:1;min-width:0">
-          <div class="fc-name">قنينة ${esc(r.bottle_number)} — ${esc(r.blood_type||'—')} — ${esc(r.component_type||'دم كامل')}</div>
+          <div class="fc-name">قنينة ${esc(r.bottle_number)}${r.unit_suffix?'-'+esc(r.unit_suffix):''} — ${esc(r.blood_type||'—')} — ${esc(r.component_type||'دم كامل')}</div>
           <div class="fc-sub">${esc(r.damage_reason||'—')} | ${fd(r.damaged_date)} | ${esc(r.donors?.full_name||'—')}</div>
           ${r.bottle_note?`<div style="font-size:14px;color:#92400E;background:#FFFBEB;border-radius:8px;padding:5px 8px;margin-top:5px">📝 ${esc(r.bottle_note)}</div>`:''}
         </div>
