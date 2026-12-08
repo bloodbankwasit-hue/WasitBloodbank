@@ -3425,7 +3425,7 @@ async function syncQueue(){
       // انقطاع/ضعف شبكة: ليس فشلاً — تبقى العملية (والباقي) معلّقة وتُستأنف تلقائياً، ولا يُمسح شيء محلياً
       if(window._bbSessionDead || navigator.onLine===false || /failed to fetch|networkerror|load failed|network request failed|timed? ?out|ECONN|jwt expired|PGRST30[0-9]/i.test(String((e&&e.message)||e))){ _netStop=true; break; }
       await updateOpStatus(op.id,'failed',(e&&e.message)||e);
-      const lbl=op.type==='w'?(op.data.label||op.data.name):({reception:'استقبال',draw:'سحب',lab:'مختبر',supply:'صرف'})[op.type]||op.type;
+      const lbl=op.type==='w'?(op.data.label||op.data.name):({reception:'استقبال',draw:'سحب',lab:'مختبر',supply:'صرف',typechange:'تغيير نوع قنينة'})[op.type]||op.type;
       _failed.push(lbl+(op.type==='reception'&&op.data.full_name?' — '+op.data.full_name:'')+': '+bbReason((e&&e.message)||e));
       if(op.type==='reception'){ try{ if(window.bbm) await bbm.removeLocal([op.data.local_id,op.data.local_donor_id]); }catch(x){} }
       if(op.type==='reception' && op.data.local_id) bbofDrop(op.data.local_id);
@@ -3471,6 +3471,20 @@ function bbMapDeep(x,m){
   if(Array.isArray(x)) return x.map(v=>bbMapDeep(v,m));
   if(x&&typeof x==='object'){ const o={}; for(const k in x) o[k]=bbMapDeep(x[k],m); return o; }
   return x;
+}
+
+// فحص سلامة الأرقام تلقائياً (v300): مرة كل ~12 ساعة عند فتح التطبيق بالاتصال، وينبّه فقط إن وُجدت مشكلة — بلا حاجة لأي إجراء من المستخدم
+async function bbAutoIntegrity(){
+  if(!IS_ONLINE || navigator.onLine===false) return;
+  try{ if(!(hasPermission('settings')||(UPROF&&UPROF.role==='admin'))) return; }catch(e){ return; }
+  let last=0; try{ last=Number(localStorage.getItem('bb_integ_at')||0); }catch(e){}
+  if(Date.now()-last<12*3600*1000) return;
+  const r=await _rawDb.rpc('integrity_report');
+  if(r.error||!r.data) return;                       // لا نزعج المستخدم بفشل الفحص نفسه
+  try{ localStorage.setItem('bb_integ_at',String(Date.now())); }catch(e){}
+  if(r.data.ok) return;
+  const n=(r.data.issues||[]).length;
+  toast('⚠️ فحص السلامة التلقائي وجد '+n+' مشكلة في الأرقام/التسلسلات — افتح الإعدادات ← فحص سلامة النظام لعرضها','error',20000);
 }
 async function processQueuedOp(op){
   const db=_rawDb;   // الإعادة تذهب مباشرة للسيرفر دائماً (لا تُعاد للطابور ولا تُقرأ من النسخة المحلية) (v136)
@@ -3549,6 +3563,8 @@ async function processQueuedOp(op){
     }
     if(_usedLocal){ // نُقدّم عدّاد السيرفر بعد الرقم المحلي، أو نحذفه من مخزن الأرقام المعادة
       try{
+        // رقم أُرجع للمخزن (حذف/إلغاء بالطابور) ثم أُعيد استعماله محلياً: لا يجوز أن يبقى بالمخزن وهو مأخوذ
+        await db.from('bottle_number_pool').delete().eq('bottle_type',seqKey(d.bottle_type)).eq('bottle_number',d.bottle_number);
         if(d.pool_id) await db.from('bottle_number_pool').delete().eq('id',d.pool_id);
         else if(d.seq_id) await db.from('bottle_sequences').update({current_number:d.bottle_number+1}).eq('id',d.seq_id).lt('current_number',d.bottle_number+1);
         else if(d.renewed_cycle){ const _q=await db.from('bottle_sequences').select('id').eq('bottle_type',seqKey(d.bottle_type)).eq('is_active',true).order('created_at',{ascending:false}).limit(1); const _sid=_q.data&&_q.data[0]&&_q.data[0].id; if(_sid) await db.from('bottle_sequences').update({current_number:d.bottle_number+1}).eq('id',_sid).lt('current_number',d.bottle_number+1); }
@@ -3559,6 +3575,44 @@ async function processQueuedOp(op){
       if(!(d.local_id && bbIdMap()['af:'+d.local_id])){ const _fi=await bbAssignForm(newDon.id,d.bottle_type); if(d.local_id){ bbofMarkSynced(d.local_id,_fi); if(_fi) bbIdMapSet('af:'+d.local_id,'1'); } }
       if(d.local_donor_id) bbIdMapSet(d.local_donor_id,dn.id);
       try{ if(window.bbm) await bbm.removeLocal([d.local_id,d.local_donor_id]); }catch(x){}
+    }
+  } else if(op.type==='typechange'){
+    // تغيير نوع القنينة بدون إنترنت: يُعاد على السيرفر بنفس ترتيب change_bottle_type (v300)
+    const _id=(bbIdMap()[d.donation_id])||d.donation_id;
+    const{data:_row,error:_re}=await db.from('blood_donations').select('id,bottle_type,bottle_number,status,is_deleted').eq('id',_id).maybeSingle();
+    if(_re) throw _re;
+    if(!_row||_row.is_deleted) return;                      // حُذف الاسم: لا شيء نعمله (رجع رقمه بالمعتاد)
+    const _done=(_row.bottle_type===d.new_type && Number(_row.bottle_number)===Number(d.new_number));
+    let _claimed=false, _num=Number(d.new_number);
+    if(!_done){
+      if(_row.status!=='pending_draw') throw new Error('لا يمكن تغيير النوع: القنينة لم تعد بانتظار السحب');
+      const _oldT=_row.bottle_type, _oldN=Number(_row.bottle_number);
+      let _conf=await bbNumConflict(_num);
+      if(_conf && d.renewed){ try{ const _rn=await seqAutoRenew(seqKey(d.new_type)); if(_rn&&_rn.renewed) _conf=await bbNumConflict(_num); }catch(x){} }
+      if(_conf){
+        const r=await db.rpc('claim_bottle_number',{p_type:d.new_type});
+        if(r.error||!r.data||!r.data.number) throw new Error('تعذر حجز رقم للنوع الجديد: '+((r.error&&r.error.message)||''));
+        _num=Number(r.data.number); _claimed=true;
+        window.BB_SYNC_CONFLICTS=window.BB_SYNC_CONFLICTS||[];
+        window.BB_SYNC_CONFLICTS.push('تغيير النوع إلى «'+d.new_type+'» — الرقم المطبوع '+d.new_number+' كان مستخدماً، الرقم الجديد '+_num+' (أعد طباعة الملصق)');
+      }
+      const{error:_ue}=await db.from('blood_donations').update({bottle_type:d.new_type,bottle_number:_num}).eq('id',_id).eq('is_deleted',false);
+      if(_ue) throw _ue;
+      // الرقم القديم يرجع لمخزن نوعه بعد التحديث (كي لا يسقطه حارس المخزن لأنه ما زال مأخوذاً)
+      if(_oldN>0){ const{error:_pe}=await db.from('bottle_number_pool').insert({bottle_type:seqKey(_oldT),bottle_number:_oldN}); if(_pe && !/duplicate|unique|مكرر|23505/i.test(_pe.message||'')) throw _pe; }
+      if(!_claimed){
+        try{
+          await db.from('bottle_number_pool').delete().eq('bottle_type',seqKey(d.new_type)).eq('bottle_number',_num);
+          if(d.pool_id) await db.from('bottle_number_pool').delete().eq('id',d.pool_id);
+          else if(d.seq_id) await db.from('bottle_sequences').update({current_number:_num+1}).eq('id',d.seq_id).lt('current_number',_num+1);
+          else if(d.renewed){ const _q=await db.from('bottle_sequences').select('id').eq('bottle_type',seqKey(d.new_type)).eq('is_active',true).order('created_at',{ascending:false}).limit(1); const _sid=_q.data&&_q.data[0]&&_q.data[0].id; if(_sid) await db.from('bottle_sequences').update({current_number:_num+1}).eq('id',_sid).lt('current_number',_num+1); }
+        }catch(x){}
+      }
+    }
+    // الاستمارة: إن تغيّرت مجموعتها تُنقل القنينة لاستمارة النوع الجديد وتُعاد طباعتها (تُعاد المحاولة دائماً حتى تنجح)
+    if(bbFormGroup(d.old_type)!==bbFormGroup(d.new_type)){
+      const _fi=await bbAssignForm(_id,d.new_type);
+      if(!_fi) throw new Error('تعذر نقل القنينة لاستمارة النوع الجديد');
     }
   } else if(op.type==='draw'){
     const{error}=await db.from('blood_donations').update({
@@ -3646,6 +3700,7 @@ function bbOpDesc(op){
   if(op.type==='draw') return 'سحب دم';
   if(op.type==='lab'){ const f=d.fieldUpdates||{}; return 'مختبر — '+('serology_result' in f?'نتيجة فيروسات':'')+(('serology_result' in f)&&('blood_type' in f)?' + ':'')+('blood_type' in f?('تصنيف فصيلة '+(f.blood_type||'')):''); }
   if(op.type==='supply') return 'صرف قنينة';
+  if(op.type==='typechange') return 'تغيير نوع قنينة — '+(d.old_type||'')+' ← '+(d.new_type||'')+(d.new_number?(' (قنينة '+d.new_number+')'):'');
   if(op.type==='w') return d.label||d.name||'عملية';
   return op.type;
 }
@@ -4296,6 +4351,7 @@ async function showApp(){
   await autoMarkExpiredDamaged();
   refreshExpiryNotifications();
   bbAutoBackupInit();
+  setTimeout(()=>{ try{ bbAutoIntegrity(); }catch(e){} },6000);
 }
 
 // The notifications tab itself is permission-gated — an account only sees it (badge included)

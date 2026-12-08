@@ -397,13 +397,15 @@
     const used=await usedNumbers(), camp=new Set((st.camp||[]).map(Number)), locSet=new Set((loc.used||[]).map(Number));
     const ren=loc.renew[sqk]||null;   // تجديد محلي (بدون نت): تسلسل جديد من القالب بدأ الآن
     const seqCreated=ren?ren.at:((st.seqs[sqk]&&st.seqs[sqk].created_at)?Date.parse(st.seqs[sqk].created_at):0);   // الأرقام المستخدمة قبل بدء التسلسل الحالي = دورة سابقة (لا تُتخطّى)
-    const blocked=n=>(used.has(n)&&used.get(n)>=seqCreated)||camp.has(n)||locSet.has(n);
+    // رقم أُرجع للمخزن محلياً بدون نت (حذف اسم / تغيير نوع) يُستعمل فوراً حتى لو كان حُجز محلياً قبل قليل
+    let _lpn=new Set(); try{ (await loadAll('bottle_number_pool')||[]).forEach(x=>{ if(x&&String(x.id).startsWith('local-')) _lpn.add(x.bottle_type+'|'+Number(x.bottle_number)); }); }catch(e){}
+    const blocked=(n,fromLocalPool)=>(used.has(n)&&used.get(n)>=seqCreated)||camp.has(n)||(locSet.has(n)&&!fromLocalPool);
     // الأرقام المعادة: لقطة السيرفر + ما أُعيد محلياً بدون نت (انسحاب/حذف/تغيير نوع) حتى يُستعمل فوراً
     const _srvIds=new Set((st.pool||[]).map(x=>String(x.id)));
     let _loc=[]; try{ _loc=(await loadAll('bottle_number_pool'))||[]; }catch(e){}
     const _seen=new Set((st.pool||[]).map(x=>x.bottle_type+'|'+Number(x.bottle_number)));
     const poolAll=(st.pool||[]).concat(_loc.filter(x=>x&&x.bottle_type===sqk&&x.bottle_number!=null&&!_seen.has(x.bottle_type+'|'+Number(x.bottle_number))));
-    const pool=poolAll.filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number))).sort((x,y)=>x.bottle_number-y.bottle_number);
+    const pool=poolAll.filter(x=>x.bottle_type===sqk && !blocked(Number(x.bottle_number),_lpn.has(x.bottle_type+'|'+Number(x.bottle_number)))).sort((x,y)=>x.bottle_number-y.bottle_number);
     if(pool.length) return {number:Number(pool[0].bottle_number),poolId:_srvIds.has(String(pool[0].id))?pool[0].id:null};
     const seq=ren?{id:null,current_number:ren.start,end_number:ren.end}:st.seqs[sqk]; if(!seq) return null;
     let n=Math.max(Number(seq.current_number),Number(loc.next[sqk]||0));
@@ -424,6 +426,8 @@
     const loc=(await metaGet('bn_local'))||{used:[],next:{}};
     loc.used=(loc.used||[]).concat([Number(n)]); loc.next=loc.next||{}; loc.next[sqk]=Math.max(Number(loc.next[sqk]||0),Number(n)+1);
     await metaSet('bn_local',loc);
+    // استُعمل رقم كان معاداً محلياً: نحذفه من المخزن المحلي كي لا يُعطى مرتين
+    try{ const rows=await loadAll('bottle_number_pool'); const keep=rows.filter(x=>!(x&&String(x.id).startsWith('local-')&&Number(x.bottle_number)===Number(n))); if(keep.length!==rows.length){ rows.length=0; keep.forEach(x=>rows.push(x)); await metaSet('tb_bottle_number_pool',rows); } }catch(e){}
   }
   // سجلات محلية مؤقتة (تبرع/متبرع حُفظ بدون إنترنت) كي تراها شاشات السحب والمختبر على نفس الحاسبة
   async function addLocal(donation,donor){

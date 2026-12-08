@@ -408,12 +408,29 @@ async function saveDonorEdit(printAfter){
       // النوعان ضمن تسلسل واحد (أحادي/ثنائي/رباعي/رباعي SAG/مفلتر): الرقم نفسه يبقى، يتغيّر النوع فقط ولا حاجة لدالة السيرفر
       sameSeqType=true;
     } else if(md.dataset.status==='pending_draw' && newType && newType!==md.dataset.origType){
-      if(!IS_ONLINE) throw new Error('تغيير نوع القنينة يحتاج اتصالاً بالإنترنت (يأخذ رقماً جديداً من السيرفر)');
+      if(!IS_ONLINE){
+        // بدون إنترنت: الرقم الجديد من حاسبة الجهاز (يُطبع على الملصق فوراً)، والقديم يرجع لمخزن نوعه محلياً، ويُثبَّت كله بالسيرفر عند المزامنة بنفس ترتيب دالة السيرفر
+        const oldType=md.dataset.origType, oldNum=parseInt(G('ed-bnum').dataset.keep)||null, nk=seqKey(newType);
+        if(!(window.bbm && bbm.allocBN)) throw new Error('تغيير النوع بدون إنترنت غير متاح على هذا الجهاز (لا توجد نسخة محلية للتسلسل)');
+        const a=await bbm.allocBN(nk);
+        if(a && a.finished){ try{ showSeqEndModal(nk,true); }catch(x){} throw new Error('انتهى تسلسل «'+newType+'» — لا يمكن تغيير النوع'); }
+        if(!a || !a.number) throw new Error('لا توجد نسخة محلية لتسلسل «'+newType+'» على هذا الجهاز — اتصل بالإنترنت مرة واحدة ثم أعد المحاولة');
+        const q=await enqueueOp('typechange',{donation_id:donId,old_type:oldType,new_type:newType,old_number:oldNum,new_number:a.number,pool_id:a.poolId||null,seq_id:a.seqId||null,renewed:!!a.renewed});
+        if(q==null) throw new Error('تعذر حفظ العملية محلياً — لم يتغيّر شيء');
+        await bbm.commitBN(nk,a.number);
+        try{ await bbm.applyLocal('blood_donations',[['update',[{bottle_type:newType,bottle_number:a.number}]],['eq',['id',donId]]]); }catch(x){}
+        if(oldNum){ try{ await bbm.applyWrite('bottle_number_pool',[['insert',[{bottle_type:seqKey(oldType),bottle_number:oldNum}]]]); }catch(x){} }
+        G('ed-bnum').value=a.number; delete G('ed-bnum').dataset.keep; md.dataset.origType=newType;
+        sameSeqType=false;
+        try{ const _q=await getPendingQueue(); updateOfflineBar('offline',_q.length+' عملية معلّقة'); }catch(x){}
+        toast('🔁 (بدون إنترنت) تغيّر النوع إلى «'+newType+'» — رقم القنينة الجديد: '+a.number+(oldNum?(' (الرقم القديم '+oldNum+' رجع للمخزن)'):'')+'. أعد طباعة الملصق. يُثبَّت بالسيرفر عند عودة الإنترنت.','warning',9000);
+      } else {
       const{data:cr,error:ce}=await db.rpc('change_bottle_type',{p_donation:donId,p_new_type:newType});
       if(ce) throw new Error(ce.message||'تعذر تغيير نوع القنينة');
       G('ed-bnum').value=cr.bottle_number; delete G('ed-bnum').dataset.keep; md.dataset.origType=newType;
       sameSeqType=false;
       toast('🔁 تغيّر النوع إلى «'+newType+'» — رقم القنينة الجديد: '+cr.bottle_number+' (الرقم القديم '+cr.old_number+' رجع للمخزن). أعد طباعة الملصق إن كان مطبوعاً.','info',9000);
+      }
     }
     if(donorId){
       const nm=G('ed-name').value.trim();
