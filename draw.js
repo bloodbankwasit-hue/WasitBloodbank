@@ -171,7 +171,7 @@ async function confirmDrawSuccess(){
           donor_id:parent.donor_id, bottle_number:parent.bottle_number, bottle_type:parent.bottle_type,
           donation_type:parent.donation_type, component_type:o.type, parent_donation_id:id,
           draw_date:draw, donation_date:draw, expiry_date:e.toISOString().split('T')[0],
-          status:'pending_lab', created_by:SES?.user?.id, collection_form_id:parent.collection_form_id||null
+          status:'pending_lab', created_by:SES?.user?.id, collection_form_id:null   // سطر واحد فقط بالاستمارة (الأم)؛ المكوّنات لا تُربط بها
         });
       });
       // ترتيب الناتج: الصفائح أولاً ثم الدم المضغوط، وكل قنينة تأخذ حرفاً (A, B, C) بنفس رقم السحبة
