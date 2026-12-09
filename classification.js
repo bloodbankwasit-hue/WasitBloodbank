@@ -27,8 +27,8 @@ const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positiv
 let _cmEditOld=null;
 const CLS_FV = {
   unit:'classification', childDmg:true, undoKind:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
-  // أصل التريما يُخفى (ناتجاه يظهران كقنينة واحدة) والفحص يتم مرة واحدة للسحبة
-  filter:m=>!(m.bottle_type==='تريما' && m.status==='separated' && !m.parent_donation_id),
+  // سحبة التريما تُمثَّل بسجل الأم وحده (هو الوحيد المربوط بالاستمارة): يُفحص/يُصنَّف مرة واحدة للسحبة، والنتيجة تنتقل لناتجيها (A/B/C) عبر applyLabUpdate
+  // (إخفاء الأم هنا كان يُضيّع السحبة كلها من هذه الشاشة لأن ناتجيها غير مربوطين بالاستمارة)
   dedup:m=>m.donor_id+'|'+m.bottle_number,
   stateOf(m){
     const done=!!m.blood_type;

@@ -77,6 +77,12 @@ async function applyLabUpdate(id, fieldUpdates){
     const{error:sibErr}=await db.from('blood_donations').update(payload)
       .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
     if(sibErr) throw new Error('حُفظت نتيجة القنينة لكن تعذّر تطبيقها على المكوّنات المرتبطة بنفس الرقم: '+sibErr.message);
+    // قنينة مفصولة صُنّفت بعد أن خرجت مكوّناتها من «بانتظار المختبر» (مثلاً أُصيبت قبل التصنيف): تُكمَّل فصيلة مكوّناتها الفارغة فقط (لا تُستبدل فصيلة موجودة)
+    if(isSepParent && fieldUpdates.blood_type){
+      const{error:btErr}=await db.from('blood_donations').update({blood_type:fieldUpdates.blood_type})
+        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['rejected_positive','pending_release','in_stock','damaged']).eq('is_deleted',false).is('blood_type',null).neq('id',id);
+      if(btErr) throw new Error('حُفظت الفصيلة لكن تعذّر تطبيقها على مكوّنات القنينة: '+btErr.message);
+    }
     // فحص موجب لقنينة مفصولة: مكوّناتها التي دخلت المخزن المؤقت/الرصيد تُعلَّم مصابة أيضاً (سلامة الدم)
     if(isSepParent && 'serology_result' in fieldUpdates && effSer==='Positive'){
       const pp={...payload, status:'rejected_positive'};
