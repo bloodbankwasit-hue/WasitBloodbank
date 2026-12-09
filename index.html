@@ -7083,9 +7083,15 @@ if('serviceWorker' in navigator){
         <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;margin-bottom:6px;cursor:pointer">
           <input type="radio" name="dm-trima-opt" id="dm-trima-o2" value="2" style="width:18px;height:18px"><span style="font-weight:700">قنينتا صفائح + قنينة دم مضغوط <span style="color:#757575;font-weight:400">(2 صفائح + 1 دم مضغوط)</span></span>
         </label>
-        <label style="display:flex;align-items:center;gap:8px;padding:10px;border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;cursor:pointer">
-          <input type="radio" name="dm-trima-opt" id="dm-trima-o3" value="3" style="width:18px;height:18px"><span style="font-weight:700">قنينة صفائح + قنينة دم مضغوط <span style="color:#757575;font-weight:400">(1 صفائح + 1 دم مضغوط)</span></span>
-        </label>
+        <div style="border:1.5px solid #BAE6FD;background:#fff;border-radius:8px;padding:10px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="radio" name="dm-trima-opt" id="dm-trima-o3" value="3" style="width:18px;height:18px"><span style="font-weight:700">اختيار حر <span style="color:#757575;font-weight:400">(حدّد: قنينة صفائح و/أو قنينة دم مضغوط)</span></span>
+          </label>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 26px 0">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="dm-trima-o3-plt" checked style="width:17px;height:17px" onchange="G('dm-trima-o3').checked=true"><span style="font-weight:600">قنينة صفائح</span></label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="dm-trima-o3-pc" checked style="width:17px;height:17px" onchange="G('dm-trima-o3').checked=true"><span style="font-weight:600">قنينة دم مضغوط</span></label>
+          </div>
+        </div>
       </div>
       <div class="fgrp" id="dm-note-grp" style="margin-top:10px"><label>📝 ملاحظة (اختيارية — تُحفظ مع القنينة إذا تلفت)</label><textarea id="dm-note" rows="2" placeholder="مثال: تسرّب أثناء السحب" style="width:100%;padding:10px;border:1.5px solid #EEF2F6;border-radius:10px;font-family:inherit;font-size:16px;resize:vertical;box-sizing:border-box"></textarea></div>
       <div id="dm-med-section" style="display:none;margin-top:10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:12px">

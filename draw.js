@@ -117,6 +117,7 @@ async function openDrawModal(id,name,dtype,bn,btyp){
   const trimaSec=G('dm-trima-section'); if(trimaSec) trimaSec.style.display=isTrima?'block':'none';
   const expGrp=G('dm-exp-grp'); if(expGrp) expGrp.style.display=isTrima?'none':'block';
   document.querySelectorAll('input[name="dm-trima-opt"]').forEach(r=>{ r.checked=false; });
+  if(G('dm-trima-o3-plt')) G('dm-trima-o3-plt').checked=true; if(G('dm-trima-o3-pc')) G('dm-trima-o3-pc').checked=true;
   calcDmExpiry();
   G('drawModal').classList.add('on');
 }
@@ -155,8 +156,10 @@ async function confirmDrawSuccess(){
   if(btyp==='تريما'){
     // ثلاثة خيارات: 1) صفيحتان  2) صفيحتان + دم مضغوط  3) صفيحة + دم مضغوط — كل قنينة سجل مستقل بنفس رقم السحبة
     const opt=(document.querySelector('input[name="dm-trima-opt"]:checked')||{}).value;
-    const PLAN={'1':{plt:2,pc:0},'2':{plt:2,pc:1},'3':{plt:1,pc:1}}[opt];
+    // الخيار 3 حرّ: صفيحة و/أو دم مضغوط (واحدة من كل نوع كحد أقصى)
+    const PLAN={'1':{plt:2,pc:0},'2':{plt:2,pc:1},'3':{plt:(G('dm-trima-o3-plt')&&G('dm-trima-o3-plt').checked)?1:0,pc:(G('dm-trima-o3-pc')&&G('dm-trima-o3-pc').checked)?1:0}}[opt];
     if(!PLAN){ toast('يرجى اختيار ناتج السحبة (أحد الخيارات الثلاثة)','error'); return; }
+    if(PLAN.plt+PLAN.pc===0){ toast('في الاختيار الحر حدّد قنينة صفائح أو دم مضغوط (أو الاثنتين)','error'); return; }
     load(true);
     try{
       const{data:parent,error:pe}=await db.from('blood_donations')
