@@ -128,9 +128,11 @@ async function saLoad(){
 // سجلات «تجهيز بكتاب» (قيد فقط بدون قناني) — جدول dispatch_book_records. إذا لم يُنشأ بعد يُتجاهل بصمت.
 async function saLoadBookRecs(from,to,q){
   try{
-    let r=db.from('dispatch_book_records').select('id,record_date,patient,hospital,comp').eq('is_deleted',false).order('record_date',{ascending:false}).limit(1000);
-    if(from) r=r.gte('record_date',from); if(to) r=r.lte('record_date',to);
-    const{data,error}=await r; if(error) return [];
+    const _q=cols=>{ let r=db.from('dispatch_book_records').select(cols).eq('is_deleted',false).order('record_date',{ascending:false}).limit(1000);
+      if(from) r=r.gte('record_date',from); if(to) r=r.lte('record_date',to); return r; };
+    let{data,error}=await _q('id,record_date,patient,hospital,comp,blood_group');
+    if(error) ({data,error}=await _q('id,record_date,patient,hospital,comp'));   // عمود الفصيلة غير موجود بعد
+    if(error) return [];
     let list=data||[]; const t=(q||'').toLowerCase();
     if(t) list=list.filter(x=>String(x.patient).toLowerCase().includes(t)||String(x.hospital).toLowerCase().includes(t));
     return list;
@@ -183,12 +185,12 @@ function saExtHtml(){
         +(open?'<div class="sa2-body">'+(p.bottles.length?saChips(p.bottles,false):'<div style="color:#6B7280">'+(o.items.map(r=>saEsc(saLbl(r.component_type||'—'))+' '+saX(r.blood_type||'—')+' × '+r.qty).join(' · ')||'لا تفاصيل')+'</div>')+(!p.bottles.length&&p.label?'':'')+'</div>':'')
         +'</div>'; });
 }
-function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.hospital||'—','تجهيز بكتاب',(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'—']); }
-const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','المستشفى','النوع','نوع التعويض'];
+function saBookRecsRows(list){ return list.map((r,i)=>[i+1,saD(r.record_date),r.patient||'—',r.blood_group||'—',r.hospital||'—','تجهيز بكتاب',(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'—']); }
+const SA_BOOKREC_HEADS=['#','التاريخ','اسم المريض','الفصيلة','المستشفى','النوع','نوع التعويض'];
 function saBookRecsHtml(list){
   if(!list.length) return '';
   return '<div class="sa2-sec">🧾 تجهيز بكتاب — قيد فقط <small>'+list.length+' قيد — لا تُسحب قناني من الرصيد</small></div>'
-    +saDays(list,r=>r.record_date,r=>'<div class="sa2-card"><div class="sa2-head" style="cursor:default"><div class="sa2-ic" style="background:#EDE9FE;color:#5B21B6">🧾</div><div><div class="sa2-t">'+saEsc(r.patient||'—')+'</div><div class="sa2-s"><span>'+saEsc(r.hospital||'—')+'</span></div></div><div class="sa2-act"><span class="sa2-b p">'+((r.comp&&r.comp!=='تجهيز بكتاب')?saEsc(r.comp):'تجهيز بكتاب')+'</span><button class="btn" onclick="saBookRecEdit(\''+r.id+'\')"><i class="ti ti-edit"></i> تعديل</button><button class="btn" style="color:#B91C1C" onclick="saBookRecDel(\''+r.id+'\')"><i class="ti ti-trash"></i> حذف</button></div></div></div>');
+    +saDays(list,r=>r.record_date,r=>'<div class="sa2-card"><div class="sa2-head" style="cursor:default"><div class="sa2-ic" style="background:#EDE9FE;color:#5B21B6">🧾</div><div><div class="sa2-t">'+saEsc(r.patient||'—')+'</div><div class="sa2-s"><span>'+saEsc(r.hospital||'—')+'</span>'+(r.blood_group?'<span>🩸 '+saEsc(r.blood_group)+'</span>':'')+'</div></div><div class="sa2-act"><span class="sa2-b p">'+((r.comp&&r.comp!=='تجهيز بكتاب')?saEsc(r.comp):'تجهيز بكتاب')+'</span><button class="btn" onclick="saBookRecEdit(\''+r.id+'\')"><i class="ti ti-edit"></i> تعديل</button><button class="btn" style="color:#B91C1C" onclick="saBookRecDel(\''+r.id+'\')"><i class="ti ti-trash"></i> حذف</button></div></div></div>');
 }
 
 // ---------- الأرشيف ----------
@@ -244,13 +246,16 @@ function saBookRecEdit(id){
   const r=_saBookRecs.find(x=>x.id===id); if(!r) return;
   const cur=(r.comp&&r.comp!=='تجهيز بكتاب')?r.comp:'';
   saModal('تعديل قيد «تجهيز بكتاب»',`<div class="fgrp"><label>اسم المريض *</label><input type="text" id="sbe-pat" value="${saEsc(r.patient||'')}"></div>${saHospIn('sbe-hosp',r.hospital)}
+    <div class="fgrp"><label>الفصيلة</label><select id="sbe-grp"><option value="">—</option>${['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(g=>`<option value="${g}" ${r.blood_group===g?'selected':''}>${g}</option>`).join('')}</select></div>
     <div class="fgrp"><label>نوع التعويض *</label>${saCompSelect('sbe-comp',cur)}</div><div class="fgrp"><label>التاريخ *</label><input type="date" id="sbe-date" value="${String(r.record_date||'').slice(0,10)}"></div>`,
   async()=>{
     if(_saBusy) return; const v=i=>(G(i)?.value||'').trim(), comp=saCompVal('sbe-comp');
     if(!v('sbe-pat')||!v('sbe-hosp')||!comp||!v('sbe-date')){ toast('أكمل المريض والمستشفى ونوع التعويض والتاريخ','error'); return; }
     _saBusy=true; load(true);
-    try{ const upd={patient:v('sbe-pat'),hospital:v('sbe-hosp'),comp,record_date:v('sbe-date')};
-      const{error}=await db.from('dispatch_book_records').update(upd).eq('id',id); if(error) throw error;
+    try{ const upd={patient:v('sbe-pat'),hospital:v('sbe-hosp'),comp,record_date:v('sbe-date')}, g=v('sbe-grp');
+      let{error}=await db.from('dispatch_book_records').update(g||r.blood_group?{...upd,blood_group:g||null}:upd).eq('id',id);
+      if(error && /blood_group/i.test(error.message||'')) ({error}=await db.from('dispatch_book_records').update(upd).eq('id',id));
+      if(error) throw error;
       await saAudit('edit_book_record',{before:{patient:r.patient,hospital:r.hospital,comp:r.comp,date:r.record_date},after:upd},null);
       G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل','success'); await saLoad();
     }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }

@@ -13,7 +13,7 @@ const RECEIPT_CSS = `@font-face{font-family:'Simplified Arabic';font-style:norma
 .header{height:50.5mm;position:relative;text-align:center}.authority{position:absolute;right:0;top:4mm;width:76mm;white-space:nowrap;font-size:14.5pt;line-height:1.4}.heading{position:absolute;top:5.5mm;left:72mm;right:65mm;font-size:21pt;line-height:1.5;white-space:nowrap}.heading span{display:block;direction:ltr;font-size:18pt}.logo{position:absolute;left:0;top:0;width:38mm;height:32mm;object-fit:contain}.missing-logo{position:absolute;left:0;top:0;width:38mm;height:32mm;border:1px dashed #bbb;display:grid;place-content:center;color:#999;font-size:9pt}
 .barcode{position:absolute;top:27.5mm;left:69mm;width:128mm;height:16mm;text-align:center}.barcode svg{width:124mm;height:10mm;display:block;margin:0 auto}.barcode small{font-size:11.5pt;display:block;line-height:1.2;margin-top:.5mm}
 .bag{position:absolute;left:0;top:45.5mm;width:36mm;height:27mm;border:1mm solid #222;text-align:center;background:white;font-size:22pt;z-index:1}.bag div{height:13mm;display:grid;place-content:center}.bag div+div{border-top:.8mm solid #222;font-size:21pt;direction:ltr}
-.data{width:100%;border-collapse:separate;border-spacing:0 2.5mm;margin-top:-1.2mm;table-layout:fixed;font-size:17pt}.data td{height:9.5mm;border:.2mm solid #e2e2e2;padding:0 2mm;text-align:center;vertical-align:middle}.data .label{background:#d5d5d5;font-size:17pt;white-space:nowrap;border-color:#d5d5d5}.ltr{direction:ltr;unicode-bidi:isolate}.data .empty{border:0}.data .section{height:9mm;font-size:18pt;background:#fff}.exam{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16pt}.exam th{font-size:17pt;height:8.5mm;background:#d5d5d5;border:.2mm solid #e2e2e2}.exam td{height:13.6mm;text-align:center;border:.2mm solid #e2e2e2;font-size:17pt}.toolbar{text-align:center;margin:5mm;font-weight:400}.toolbar button{padding:10px 30px;font-size:16px}
+.data{width:100%;border-collapse:separate;border-spacing:0 2.5mm;margin-top:-1.2mm;table-layout:fixed;font-size:17pt}.data td{height:9.5mm;border:.2mm solid #e2e2e2;padding:0 2mm;text-align:center;vertical-align:middle}.data .label{background:#d5d5d5;font-size:17pt;white-space:nowrap;border-color:#d5d5d5}.ltr{direction:ltr;unicode-bidi:isolate}.data td[data-field]:not(.label){text-align:right;padding-right:3mm}.data .empty{border:0}.data .section{height:9mm;font-size:18pt;background:#fff}.exam{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16pt}.exam th{font-size:17pt;height:8.5mm;background:#d5d5d5;border:.2mm solid #e2e2e2}.exam td{height:13.6mm;text-align:center;border:.2mm solid #e2e2e2;font-size:17pt}.toolbar{text-align:center;margin:5mm;font-weight:400}.toolbar button{padding:10px 30px;font-size:16px}
 .authority,.heading,.data .label,.data .section,.exam th{font-family:'PT Bold Heading',Tahoma,Arial,sans-serif;font-synthesis:none}.data .label,.data .section,.exam th{line-height:1.05}.data td:not(.label):not(.section),.exam td,.bag div{font-family:'Simplified Arabic',Tahoma,Arial,sans-serif;line-height:1.1}.heading span{font-family:Tahoma,Arial,sans-serif}
 .infect{position:absolute;left:0;top:31mm;width:64mm;height:12.5mm;border:1mm solid #B91C1C;color:#B91C1C;text-align:center;font-size:15pt;line-height:10.5mm;white-space:nowrap;padding:0;border-radius:2mm;font-weight:700;z-index:2}
 @media print{body{background:white}.sheet{margin:0}.toolbar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -110,15 +110,16 @@ function _rcFit(ctx,text,font,maxW,ppm,ltr){
   if(wmax>avail) s2=s2*avail/wmax;
   return {lines:l2?[l1,l2]:[l1],size:s2};
 }
-function _rcDrawText(ctx,text,cx,cy,font,maxW,ppm,ltr,color){
+function _rcDrawText(ctx,text,cx,cy,font,maxW,ppm,ltr,color,alignRight){
   var fit=_rcFit(ctx,text,font,maxW,ppm,ltr), fam=font.family||'Tahoma, Arial, sans-serif', wt=font.weight>=600?'bold':'normal';
-  ctx.font=wt+' '+fit.size+'px '+fam; ctx.fillStyle=color||'#111'; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  ctx.font=wt+' '+fit.size+'px '+fam; ctx.fillStyle=color||'#111'; ctx.textAlign=alignRight?'right':'center'; ctx.textBaseline='alphabetic';
   try{ ctx.direction=ltr?'ltr':'rtl'; }catch(e){}
   var lh=fit.size*(fit.lines.length>1?1.15:1.0);
   var m=ctx.measureText('Mهح'), asc=m.fontBoundingBoxAscent||fit.size*0.9, dsc=m.fontBoundingBoxDescent||fit.size*0.2;
   var total=(asc+dsc)+(fit.lines.length-1)*lh, top=cy*ppm-total/2;
   fit.lines.forEach(function(line,i){ ctx.fillText(line,cx*ppm,top+asc+i*lh); });
 }
+var _RC_RIGHT={donorName:1,motherName:1,identityNumber:1,occupation:1,birthYear:1,age:1,gender:1,phone:1,address:1,donationType:1,donationDate:1,donationTime:1,patientName:1,hospitalName:1};
 async function renderReceiptCanvas(data,ppm){
   ppm=ppm||10; data=data||{};
   var L=RECEIPT_LAYOUT, cv=document.createElement('canvas');
@@ -147,6 +148,7 @@ async function renderReceiptCanvas(data,ppm){
   L.fields.forEach(function(f){
     var v=data[f.name]; v=(v===undefined||v===null)?'':String(v).replace(/\u0629(?=\s|$)/g,'\u0647'); if(!v) return;
     if(f.name==='barcodeValue'){ _rcDrawText(ctx,v,f.x+f.w/2,L.barcodeSlot.y+L.barcodeSlot.h+3.4,f.font,f.w,ppm,true,f.font.color); return; }
+    if(_RC_RIGHT[f.name]){ var _px=Math.max(f.pad,1)+1.2; _rcDrawText(ctx,v,f.x+f.w-_px,f.y+f.h/2,f.font,f.w-_px-Math.max(f.pad,1),ppm,f.ltr,f.font.color,true); return; }
     _rcDrawText(ctx,v,f.x+f.w/2,f.y+f.h/2,f.font,f.w-2*Math.max(f.pad,1),ppm,f.ltr,f.font.color);
   });
   // The app's own barcode (JsBarcode, CODE128, value = donor number) drawn with a whole-pixel bar width.

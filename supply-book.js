@@ -4,6 +4,7 @@
 // لا قناني ولا سحب من الرصيد: كل قنينة = سجل واحد في dispatch_book_records (comp = نوع التعويض) يظهر بالأرشيف والإحصائيات منفصلاً عن التجهيز الطبيعي.
 // ================================================================
 const SB_TYPES=['عوض','بثمن','مجاني (الإدارة)','أخرى'];
+const SB_GROUPS=['A+','A-','B+','B-','AB+','AB-','O+','O-'];
 let _sbRows=[], _sbBusy=false;
 const sbEsc=s=>(typeof esc==='function'?esc(s):String(s==null?'':s));
 
@@ -21,8 +22,9 @@ function sbEnsure(){
   <div class="modal" style="width:min(900px,98vw);max-height:94vh">
     <div class="modal-title"><i class="ti ti-file-text"></i> تجهيز بكتاب — قيد فقط</div>
     <div class="modal-body">
-      <div class="fgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="fgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
         <div class="fgrp"><label>اسم المريض *</label><input type="text" id="sb-pat" placeholder="اسم المريض"></div>
+        <div class="fgrp"><label>الفصيلة *</label><select id="sb-grp"><option value="">— اختر —</option>${SB_GROUPS.map(g=>`<option value="${g}">${g}</option>`).join('')}</select></div>
         <div class="fgrp"><label>المستشفى *</label>
           <select id="sb-hosp" onchange="G('sb-hosp-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${hosp.map(h=>`<option value="${sbEsc(h)}">${sbEsc(h)}</option>`).join('')}<option value="أخرى">أخرى</option></select>
           <input type="text" id="sb-hosp-o" placeholder="اكتب اسم المستشفى" style="display:none;margin-top:5px"></div>
@@ -39,7 +41,7 @@ function sbEnsure(){
 }
 function sbOpen(){
   sbEnsure();
-  ['sb-pat','sb-hosp-o','sb-cnt'].forEach(i=>G(i).value=''); G('sb-hosp').value=''; G('sb-hosp-o').style.display='none';
+  ['sb-pat','sb-hosp-o','sb-cnt'].forEach(i=>G(i).value=''); G('sb-hosp').value=''; G('sb-grp').value=''; G('sb-hosp-o').style.display='none';
   _sbRows=[]; G('sb-rows').innerHTML='';
   G('supplyBookModal').classList.add('on'); setTimeout(()=>G('sb-pat').focus(),50);
 }
@@ -70,19 +72,25 @@ async function sbSubmit(){
   let hosp=G('sb-hosp').value; if(hosp==='أخرى') hosp=G('sb-hosp-o').value.trim();
   const n=parseInt(G('sb-cnt').value)||0;
   if(!pat){ toast('اكتب اسم المريض','error'); G('sb-pat').focus(); return; }
+  const grp=G('sb-grp').value; if(!grp){ toast('اختر الفصيلة','error'); G('sb-grp').focus(); return; }
   if(!hosp){ toast('اختر المستشفى','error'); return; }
   if(!(n>0)){ toast('اكتب عدد القناني','error'); G('sb-cnt').focus(); return; }
   const miss=_sbRows.findIndex(r=>!r.t); if(miss>=0){ toast('اختر نوع التعويض للقنينة '+(miss+1),'error'); return; }
   const sum={}; _sbRows.forEach(r=>{ const k=sbLbl(r); sum[k]=(sum[k]||0)+1; });
-  if(!(await bbConfirm('تسجيل «تجهيز بكتاب» للمريض «'+pat+'» — '+hosp+':\n'+Object.entries(sum).map(([k,v])=>k+' ← '+v).join('، ')+'\n(قيد فقط، لا يُسحب من الرصيد)؟'))) return;
+  if(!(await bbConfirm('تسجيل «تجهيز بكتاب» للمريض «'+pat+'» (فصيلة '+grp+') — '+hosp+':\n'+Object.entries(sum).map(([k,v])=>k+' ← '+v).join('، ')+'\n(قيد فقط، لا يُسحب من الرصيد)؟'))) return;
   _sbBusy=true; load(true);
   const _q0=(typeof bbqEnter==='function')?bbqEnter():null;
   try{
     const today=new Date().toLocaleDateString('en-CA');
-    const rows=_sbRows.map(r=>({record_date:today,patient:pat,hospital:hosp,comp:sbLbl(r)}));
-    const{error}=await db.from('dispatch_book_records').insert(rows);
+    const rows=_sbRows.map(r=>({record_date:today,patient:pat,hospital:hosp,comp:sbLbl(r),blood_group:grp}));
+    let{error}=await db.from('dispatch_book_records').insert(rows);
+    if(error && /blood_group/i.test(error.message||'')){
+      // عمود الفصيلة غير موجود بعد في السيرفر: نحفظ القيد بدونها ونُنبّه (لا يضيع القيد)
+      ({error}=await db.from('dispatch_book_records').insert(rows.map(({blood_group,...r})=>({...r,comp:r.comp}))));
+      if(!error) toast('⚠️ حُفظ القيد لكن الفصيلة ('+grp+') لم تُحفظ: شغّل سطر SQL إضافة عمود الفصيلة ثم أعد التسجيل','warning',14000);
+    }
     if(error) throw new Error(error.message+(/dispatch_book_records|relation|does not exist/i.test(error.message||'')?' — شغّل SQL جدول «التجهيز بكتاب» في Supabase':''));
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'dispatch_book_records',record_id:null,new_values:{patient:pat,hospital:hosp,type:'تجهيز بكتاب',count:n,types:sum}}); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'dispatch_book_records',record_id:null,new_values:{patient:pat,blood_group:grp,hospital:hosp,type:'تجهيز بكتاب',count:n,types:sum}}); }catch(e){}
     toast('✅ سُجّل «تجهيز بكتاب» ('+n+') للمريض '+pat,'success',4500);
     G('supplyBookModal').classList.remove('on');
   }catch(e){ toast('خطأ: '+(e.message||e),'error',9000); }
