@@ -68,7 +68,7 @@ function _trOv(){
   o.innerHTML='<div class="modal" style="width:min(560px,97vw);max-height:94vh;display:flex;flex-direction:column"><div class="modal-title" id="trT"></div><div class="modal-body" id="trB" style="overflow:auto"></div><div class="modal-foot" id="trF"></div></div>';
   document.body.appendChild(o); return o;
 }
-function trClose(){ const o=G('trOv'); if(o) o.remove(); }
+function trClose(){ _trDonSeq++; clearTimeout(_trDonTimer); const o=G('trOv'); if(o) o.remove(); }
 function trOpen(id){
   if(!IS_ONLINE){ toast('الإضافة والتعديل تحتاج اتصالاً بالإنترنت','error'); return; }
   const r=id?_trRows.find(x=>String(x.id)===String(id)):null; _trEditId=r?r.id:null; _trDonor=r&&r.donor_id?(_trDon[r.donor_id]||{id:r.donor_id}):null;
@@ -96,28 +96,42 @@ function _trLinkedShow(){
   const b=G('tr-linked'); if(!b) return;
   b.innerHTML=_trDonor?`<span class="pill py">🔗 مرتبط بالمتبرع رقم ${esc(String(_trDonor.donor_number||'—'))} — ${esc(_trDonor.full_name||'')}</span> <button class="btn" style="padding:2px 8px" onclick="_trDonor=null;_trLinkedShow()">فك الربط</button>`:'';
 }
-let _trDonTimer=null;
+let _trDonTimer=null, _trDonSeq=0, _trDonRes=[];
+function _trDonHide(){ const L=G('tr-ll'); if(L){ L.classList.remove('show'); L.innerHTML=''; } }
 function trDonSearch(v){
-  clearTimeout(_trDonTimer); const L=G('tr-ll'); v=(v||'').trim();
-  if(v.length<3){ if(L) L.classList.remove('show'); return; }
+  clearTimeout(_trDonTimer); v=(v||'').trim(); const my=++_trDonSeq;
+  if(v.length<3){ _trDonHide(); return; }
   _trDonTimer=setTimeout(async()=>{
     try{
       const d=v.replace(/\D/g,''), safe=v.replace(/[^0-9A-Za-z؀-ۿ ]/g,'').trim().split(/\s+/)[0]||'';
       const c=[]; if(safe.length>=3) c.push('full_name.ilike.*'+safe+'*'); if(d.length>=8){ c.push('national_id.eq.'+d); c.push('mobile.eq.'+d); }
       if(!c.length) return;
       const{data,error}=await db.from('donors').select('id,donor_number,full_name,birth_year,mobile,national_id').or(c.join(',')).limit(8); if(error) throw error;
-      if(!L) return;
-      L.innerHTML=(data||[]).map(x=>`<div class="ac-item" onclick='trDonPick(${JSON.stringify(x).replace(/'/g,"&#39;")})'><b>${esc(x.full_name)}</b> <span style="color:#6B7280;font-size:13px">رقم ${esc(String(x.donor_number||'—'))} — ${x.birth_year||''} ${x.mobile?'— '+esc(x.mobile):''}</span></div>`).join('')||'<div class="ac-item" style="color:#9CA3AF">لا نتائج</div>';
+      const L=G('tr-ll'); const q=G('tr-lq');
+      // نتيجة متأخرة: النافذة أُغلقت أو الحقل فُرّغ أو بحث أحدث بدأ ← لا نعرض شيئاً
+      if(!L || !q || my!==_trDonSeq || q.value.trim().length<3) return;
+      _trDonRes=data||[];
+      L.innerHTML=_trDonRes.map((x,i)=>`<div class="ac-item" data-i="${i}"><b>${esc(x.full_name)}</b> <span style="color:#6B7280;font-size:13px">رقم ${esc(String(x.donor_number||'—'))} — ${x.birth_year||''} ${x.mobile?'— '+esc(x.mobile):''}</span></div>`).join('')||'<div class="ac-item" style="color:#9CA3AF;cursor:default">لا نتائج</div>';
       L.classList.add('show');
     }catch(e){ console.log('donor search:',e); }
   },300);
 }
 function trDonPick(d){
-  _trDonor=d; _trLinkedShow(); const L=G('tr-ll'); if(L) L.classList.remove('show'); const q=G('tr-lq'); if(q) q.value='';
+  clearTimeout(_trDonTimer); _trDonSeq++;
+  _trDonor=d; _trLinkedShow(); _trDonHide(); const q=G('tr-lq'); if(q) q.value='';
   if(!G('tr-name').value.trim()) G('tr-name').value=d.full_name||'';
   if(!G('tr-nid').value.trim() && d.national_id) G('tr-nid').value=d.national_id;
   if(!G('tr-mob').value.trim() && d.mobile) G('tr-mob').value=d.mobile;
 }
+// اختيار من القائمة (mousedown حتى لا يسبقه فقدان التركيز) + إغلاقها بالنقر خارجها أو Escape أو مغادرة الحقل
+document.addEventListener('mousedown',e=>{
+  const L=G('tr-ll'); if(!L || !L.classList.contains('show')) return;
+  const it=e.target.closest&&e.target.closest('#tr-ll .ac-item');
+  if(it){ e.preventDefault(); const x=_trDonRes[+it.dataset.i]; if(x) trDonPick(x); else _trDonHide(); return; }
+  if(!(e.target.closest&&e.target.closest('#tr-lq'))) _trDonHide();
+},true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && G('tr-ll') && G('tr-ll').classList.contains('show')){ _trDonHide(); e.stopPropagation(); } },true);
+document.addEventListener('focusout',e=>{ if(e.target&&e.target.id==='tr-lq') setTimeout(()=>{ if(document.activeElement!==G('tr-lq')) _trDonHide(); },200); });
 async function trSave(){
   if(!IS_ONLINE){ toast('الحفظ يحتاج اتصالاً بالإنترنت','error'); return; }
   const name=G('tr-name').value.trim().replace(/\s+/g,' '), reason=G('tr-reason').value.trim(), note=G('tr-note').value.trim()||null;
