@@ -289,7 +289,7 @@ async function loadPendingReleaseList(cat){
       <div class="fc-av">${infected?'⛔':complete?'⏳':'🕓'}</div>
       <div style="flex:1">
         <div class="fc-name fc-bn">${bbBnLabel(r)}</div>
-        <div class="fc-sub fc-dn">${r.pool_numbers?'القناني: '+esc(r.pool_numbers)+' | ':name+' | '+(r.bottle_type||'—')+' | '}${r.component_type||'دم كامل'} | ${btTag} | ${fd(r.draw_date)}</div>
+        <div class="fc-sub fc-dn">${bbIsPool(r)?'القناني: '+esc(r.pool_numbers)+' | ':name+' | '+(r.bottle_type||'—')+' | '}${r.component_type||'دم كامل'} | ${btTag} | ${fd(r.draw_date)}</div>
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
           ${!complete ? `<span class="pill py">${serTag}</span>` : ''}
           ${complete && !infected ? `<span class="pill py">⏳ بانتظار التأكيد</span>` : ''}

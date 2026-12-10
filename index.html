@@ -5629,7 +5629,9 @@ async function bbPooledPlatelets(num){
     return (data||[]).filter(r=>String(r.pool_numbers).split(/[^0-9]+/).filter(Boolean).includes(String(num)));
   }catch(e){ return []; }
 }
-function bbBnLabel(r){ return r&&r.pool_numbers ? POOL_NAME : ((r?.bottle_number||'—')+(r&&r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'')); }
+// دمج حقيقي = رقمان فأكثر في pool_numbers. رقم واحد = صفيحة مفردة أُرسلت للمخزن المؤقت بدون دمج (تُعرض برقمها العادي)
+function bbIsPool(r){ const v=r&&r.pool_numbers; if(!v) return false; const a=Array.isArray(v)?v:String(v).split(/[^0-9]+/).filter(Boolean); return a.length>1; }
+function bbBnLabel(r){ return bbIsPool(r) ? POOL_NAME : ((r?.bottle_number||'—')+(r&&r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'')); }
 // حرف وحدة التريما (A/B/C) يُجلب بطلب منفصل ومحمي: لو العمود غير موجود بعد لا يتأثر عرض المخزن
 async function bbAttachSuffix(rows){
   try{
@@ -5649,7 +5651,7 @@ function bloodBagCard(r, onclickJs, noChk){
     ${noChk?'':`<input type="checkbox" class="sup-chk" value="${r.id}" data-bn="${r.bottle_number||''}" data-bt="${r.bottle_type}" onclick="event.stopPropagation();updateSupplyBulkBar()">`}
     <div class="bb-card" onclick="${onclickJs}">
       <svg viewBox="68 34 228 298" class="bb-svg"><use href="#bb-halo" fill="${color}" stroke="${color}"/><use href="#bb-sep"/><use href="#bb-liquid" fill="${liquid}"/><use href="#bb-label"/></svg>
-      <div class="bb-num">${bbBnLabel(r)}</div>${r.pool_numbers?`<div style="font-size:12.5px;color:#475569;line-height:1.3;word-break:break-word">${esc(r.pool_numbers)}</div>`:''}
+      <div class="bb-num">${bbBnLabel(r)}</div>${bbIsPool(r)?`<div style="font-size:12.5px;color:#475569;line-height:1.3;word-break:break-word">${esc(r.pool_numbers)}</div>`:''}
       <div class="bb-bt">${bbBt(r.blood_type,r.component_type)||'—'} ${r.component_type&&r.component_type!=='دم كامل'?'· '+r.component_type:''}</div>
       <div class="bb-dates">
         <span>سحب: ${fd(r.draw_date)}</span>
