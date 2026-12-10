@@ -177,9 +177,9 @@ async function confirmDrawSuccess(){
           status:'pending_lab', created_by:SES?.user?.id, collection_form_id:null   // سطر واحد فقط بالاستمارة (الأم)؛ المكوّنات لا تُربط بها
         });
       });
-      // ترتيب الناتج: الصفائح أولاً ثم الدم المضغوط، وكل قنينة تأخذ حرفاً (A, B, C) بنفس رقم السحبة
+      // ترتيب الناتج: الصفائح أولاً ثم الدم المضغوط، وكل قنينة تأخذ حرفاً (I، II، III — أرقام رومانية حتى لا تلتبس بالفصيلة A/B) بنفس رقم السحبة
       rows.sort((a,b)=>(a.component_type==='صفائح دموية'?0:1)-(b.component_type==='صفائح دموية'?0:1));
-      rows.forEach((r,i)=>{ r.unit_suffix=String.fromCharCode(65+i); });
+      rows.forEach((r,i)=>{ r.unit_suffix=['I','II','III'][i]; });
       const{error:ie}=await db.from('blood_donations').insert(rows);
       if(ie && /unit_suffix/.test(ie.message||'')) throw new Error('يلزم تشغيل SQL حروف التريما (trima-letters.sql) في Supabase قبل استعمال الخيارات الثلاثة');
       if(ie) throw ie;

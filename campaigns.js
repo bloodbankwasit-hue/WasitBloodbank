@@ -323,7 +323,7 @@ function updatePrBulkBar(){
   const bar=G('prBulkBar'); if(!bar) return;
   bar.style.display=n?'flex':'none';
   if(n) G('prBulkCount').textContent=n+' محدد';
-  const pb=G('prPoolBtn'); if(pb) pb.style.display = (_prSelectedCat==='صفائح دموية') ? '' : 'none';
+  const pb=G('prPoolBtn'); if(pb) pb.style.display = (_prSelectedCat==='صفائح دموية' && _prCanPool()) ? '' : 'none';
 }
 function prBulkDamage(){
   const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
@@ -334,7 +334,10 @@ function prBulkDamage(){
 // دمج صفيحات (Bolling): عدة أكياس صفيحات من الفصل تُجمع بقنينة واحدة تُجهَّز كقنينة واحدة.
 // الشروط: صفيحات سليمة بالمخزن المؤقت، من غير التريما، بنفس الفصيلة (A/B/AB/O). الإكسباير = أقرب إكسباير بين المجمّعة.
 // المجمَّعة الأصلية تصير «separated» (خرجت من الرصيد) وتبقى مربوطة بالقنينة الجديدة (pooled_into).
+// الدمج لمسؤول الفصل أو المدير فقط (موظف التصنيف يؤكد الرصيد ولا يدمج)
+function _prCanPool(){ return typeof bbCanPlt==='function' ? !!bbCanPlt() : (UPROF?.role==='admin'); }
 async function prBulkPool(){
+  if(!_prCanPool()){ toast('⛔ دمج الصفيحات لمسؤول الفصل أو المدير فقط','error',5000); return; }
   const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
   if(ids.length<2){ toast('اختر قنينتين صفيحات على الأقل للدمج','error'); return; }
   const rows=_prAllRows.filter(r=>ids.includes(r.id));
