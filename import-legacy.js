@@ -140,7 +140,7 @@ async function lgRun(){
     }
     done=base+rows.length+p.upd.length;
     show('إضافة المصابين والمرفوضين…');
-    const rrows=p.rej.map(r=>({full_name:r.name,age:r.age||null,rejection_reason:r.reason,rejection_date:r.date||new Date().toISOString().split('T')[0],rejection_type:r.type,notes:r.note||null,created_by:uid}));
+    const rrows=p.rej.map(r=>({full_name:r.name,age:r.age||null,rejection_reason:r.reason,rejection_date:r.date||bbToday(),rejection_type:r.type,notes:r.note||null,created_by:uid}));
     const b2=done; res.rej=await _lgBatch('rejected_donors',rrows,n=>{ done=b2+n; show('إضافة المصابين والمرفوضين…'); });
     try{ await db.from('audit_log').insert({user_id:uid,user_name:UPROF?.full_name,action:'INSERT',table_name:'donors',record_id:null,new_values:{legacy_import:{donors_added:res.ins.ok,donors_failed:res.ins.bad,donors_updated:res.upd.ok,rejected_added:res.rej.ok,rejected_failed:res.rej.bad}}}); }catch(e){}
     const bad=res.ins.bad+res.upd.bad+res.rej.bad;

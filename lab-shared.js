@@ -95,7 +95,7 @@ async function applyLabUpdate(id, fieldUpdates){
   if(newPos && cur?.serology_result!=='Positive' && cur?.donors?.full_name){
     const{error:rejErr}=await db.from('rejected_donors').insert({
       full_name:cur.donors.full_name, rejection_reason:'إصابة: '+effSerType,
-      rejection_date:new Date().toISOString().split('T')[0], rejection_type:'دائم',
+      rejection_date:bbToday(), rejection_type:'دائم',
       created_by:SES?.user?.id
     });
     if(rejErr){

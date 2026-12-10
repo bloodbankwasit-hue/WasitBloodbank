@@ -154,7 +154,7 @@ async function confirmUnInfect(){
       .select('id,status,bottle_note').eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number)
       .eq('serology_result','Positive').eq('is_deleted',false);
     if(re) throw re;
-    const today=new Date().toISOString().split('T')[0];
+    const today=bbToday();
     const stamp='أُلغيت الإصابة ('+(oldType||'موجب')+') بفحص ثانٍ سالب: '+reason;
     const damageReason='إصابة ملغاة بعد فحص ثانٍ — القنينة غير صالحة للاستخدام';
     for(const r of (rows||[])){
@@ -253,7 +253,7 @@ async function loadRejected(page=1){
   }
 }
 
-function showRejModal(){ G('rj-dt').value=new Date().toISOString().split('T')[0]; G('rjModal').classList.add('on'); }
+function showRejModal(){ G('rj-dt').value=bbToday(); G('rjModal').classList.add('on'); }
 function closeRjModal(){
   G('rjModal').classList.remove('on');
   ['rj-nm','rj-age','rj-rsn','rj-note'].forEach(id=>G(id).value='');

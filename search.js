@@ -60,5 +60,5 @@ function exportSearch(){
   const csv='\uFEFF'+[hd.join(','),...rows.map(r=>r.join(','))].join('\n');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  a.download=`بحث_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+  a.download=`بحث_${bbToday()}.csv`; a.click();
 }

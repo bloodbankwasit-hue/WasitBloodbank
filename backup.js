@@ -45,7 +45,7 @@ async function exportFullBackup(){
       backup.tables[t]=all;
     }
     const blob=new Blob([JSON.stringify(backup)], {type:'application/json'});
-    const filename='نسخة_احتياطية_مصرف_الدم_'+new Date().toISOString().split('T')[0]+'.json';
+    const filename='نسخة_احتياطية_مصرف_الدم_'+bbToday()+'.json';
     await shareOrDownloadFile(blob, filename, 'application/json');
     const total=Object.values(backup.tables).reduce((s,rows)=>s+rows.length,0);
     toast('✅ تم تصدير النسخة الاحتياطية بنجاح — '+total+' سجل','success',4500);

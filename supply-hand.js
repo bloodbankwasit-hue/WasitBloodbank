@@ -100,7 +100,7 @@ async function shLookup(id,enter){
     .eq('bottle_number',num).eq('is_deleted',false);
   if(error && /unit_suffix/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted').eq('bottle_number',num).eq('is_deleted',false));
   if(error){ msg.style.color='#B91C1C'; msg.textContent='تعذر البحث: '+error.message; return; }
-  const today=new Date().toISOString().split('T')[0];
+  const today=bbToday();
   let rows=data||[];
   { const pooled=await bbPooledPlatelets(num); pooled.forEach(p=>{ if(!rows.some(x=>x.id===p.id)) rows.push(p); }); }
   if(!rows.length){ msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+num+' غير موجودة'; shSummary(); return; }

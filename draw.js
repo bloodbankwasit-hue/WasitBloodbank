@@ -61,7 +61,7 @@ function openBulkDrawModal(){
   if(!ids.length){ toast('يرجى تحديد متبرع واحد على الأقل','error'); return; }
   G('bdm-ids').value=ids.join(',');
   G('bdm-info').innerHTML=ids.length+' متبرع محدد — سيُسجَّل نجاح السحب للكل بنفس التاريخ (لا يشمل قناني التريما)'+bbNumsHtml(ids);
-  G('bdm-date').value=new Date().toISOString().split('T')[0];
+  G('bdm-date').value=bbToday();
   G('bulkDrawModal').classList.add('on');
 }
 async function confirmBulkDraw(){
@@ -106,7 +106,7 @@ async function openDrawModal(id,name,dtype,bn,btyp){
   G('dm-donor-name').textContent=name;
   G('dm-bnum-big').textContent=bn||'—';
   G('dm-btyp-sub').textContent=btyp||'—';
-  G('dm-draw').value=new Date().toISOString().split('T')[0];
+  G('dm-draw').value=bbToday();
   G('dm-med-reason').value='سكري';
   G('dm-med-other').value='';
   if(G('dm-note')) G('dm-note').value='';
@@ -271,7 +271,7 @@ async function confirmMedicalReject(){
     const donorName = d?.donors?.full_name || '';
     const{error:rejErr}=await db.from('rejected_donors').insert({
       full_name:donorName, rejection_reason:reason,
-      rejection_date:new Date().toISOString().split('T')[0], rejection_type:'مؤقت',
+      rejection_date:bbToday(), rejection_type:'مؤقت',
       created_by:SES?.user?.id
     });
     if(rejErr){

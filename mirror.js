@@ -301,7 +301,7 @@
   async function applyRpc(name,a){
     a=a||{};
     try{
-      const now=new Date().toISOString(), today=now.slice(0,10);
+      const now=new Date().toISOString(), today=bbToday();
       const ins=async(t,row)=>{ await applyWrite(t,[['insert',[row]]]); };
       if(name==='soft_delete_donations'){
         await applyWrite('blood_donations',[['update',[{is_deleted:true,exit_reason:a.p_reason||null}]],['in',['id',a.p_ids||[]]]]);

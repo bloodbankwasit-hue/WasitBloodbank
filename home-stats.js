@@ -4,7 +4,7 @@
 // كل وحدة تُحسب على تاريخ عملها الفعلي: الفحص (serology_date) والتصنيف (blood_type_date).
 // ================================================================
 window.HS_VER='296';
-let _hsKind='day', _hsAnchor=null, _hsToken=0;
+let _hsKind='day', _hsAnchor=null, _hsToken=0, _hsAuto=false, _hsAutoDay=null;   // _hsAuto: المرساة هي «الفترة الحالية» التلقائية (لم يتنقّل المستخدم) فتتجدد مع تغيّر اليوم
 const _HS_KINDS=[['day','يومي'],['week','أسبوعي'],['month','شهري'],['half','نصف سنوي'],['year','سنوي']];
 
 function _hsYmd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -209,8 +209,8 @@ function hsSections(res){
     out.push({title:t,headers:pct?['البند','العدد','النسبة'] :['البند','العدد'],rows:p.map(([k,v])=>pct?[k,v,Math.round((+v||0)*100/tot)+'%']:[k,v]),lists:p.map(x=>[undefined,x[2],undefined])}); });
   return out;
 }
-function hsSetKind(k){ _hsKind=k; _hsAnchor=_hsYmd(new Date()); loadRoleHome(); }
-function hsMove(dir){ _hsAnchor=hsShift(_hsKind,_hsAnchor,dir); loadRoleHome(); }
+function hsSetKind(k){ _hsKind=k; _hsAnchor=_hsYmd(new Date()); _hsAuto=true; _hsAutoDay=_hsAnchor; loadRoleHome(); }
+function hsMove(dir){ _hsAnchor=hsShift(_hsKind,_hsAnchor,dir); _hsAuto=false; loadRoleHome(); }
 
 // طبقات الإحصائيات: الصفحة تعرض عناوين الكتل فقط. لا يُحمَّل شيء حتى يضغط المستخدم على كتلة (وإن كانت كتلة واحدة فقط فتُفتح تلقائياً).
 // تغيير الفترة (يومي/شهري…) يعيد تحميل الكتل المفتوحة فقط. النتيجة تُحفظ 60 ثانية وتُلغى عند أي كتابة.
@@ -240,7 +240,10 @@ async function loadRoleHome(){
   const box=G('roleHome'); if(!box) return;
   const blocks=hsVisibleBlocks();
   if(!blocks.length){ box.innerHTML=''; return; }
-  if(!_hsAnchor) _hsAnchor=_hsYmd(new Date());
+  { const _t=_hsYmd(new Date());
+    // التطبيق قد يبقى مفتوحاً من الأمس: ما لم يتنقّل المستخدم يدوياً، تتحدث الفترة الحالية لليوم الجديد
+    if(_hsAuto && _hsAutoDay && _hsAutoDay!==_t){ _hsAnchor=_t; _hsAutoDay=_t; }
+    if(!_hsAnchor){ _hsAnchor=_t; _hsAuto=true; _hsAutoDay=_t; } }
   const r=hsRange(_hsKind,_hsAnchor), key=_hsKey();
   if(window._hsEpoch!==key){ window._hsEpoch=key; window._hsSrc=[]; window._hsLists=[]; window._hsBlk={}; }
   if(blocks.length===1) window._hsOpen.add(blocks[0].title);
@@ -365,3 +368,5 @@ function _hsListRej(list){
   return '<div style="color:#6B7280;margin-bottom:8px">العدد: <b>'+fnum(list.length)+'</b></div><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F3F4F6"><th style="padding:6px">الاسم</th><th>السبب</th><th>النوع</th><th>التاريخ</th></tr></thead><tbody>'
     +list.map(r=>'<tr style="border-top:1px solid #F1F5F9"><td style="padding:6px;font-weight:700">'+esc(r.full_name||'—')+'</td><td>'+esc(r.rejection_reason||'')+'</td><td style="text-align:center">'+esc(r.rejection_type||'')+'</td><td style="text-align:center">'+esc(typeof fd==='function'?fd(r.rejection_date):r.rejection_date)+'</td></tr>').join('')+'</tbody></table>';
 }
+// عودة التطبيق للواجهة بعد منتصف الليل: يتجدد «اليوم» تلقائياً (إن لم يتنقّل المستخدم)
+try{ document.addEventListener('visibilitychange',()=>{ if(!document.hidden && _hsAuto && _hsAutoDay && _hsAutoDay!==_hsYmd(new Date()) && G('roleHome')) loadRoleHome(); }); }catch(e){}

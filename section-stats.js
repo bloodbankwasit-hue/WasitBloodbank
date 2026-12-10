@@ -83,7 +83,7 @@ function ssExport(fmt){
     const tbl=s=>`<table border="1" style="border-collapse:collapse;margin-bottom:14px"><tr><th colspan="${s.headers.length}" style="background:#F3F4F6">${E(s.title)}</th></tr><tr style="background:#BE123C;color:#fff;font-weight:bold">${s.headers.map(h=>`<th>${E(h)}</th>`).join('')}</tr>${s.rows.map(rw=>'<tr>'+rw.map(c=>`<td>${E(c)}</td>`).join('')+'</tr>').join('')}</table>`;
     const html=`<html dir="rtl"><head><meta charset="UTF-8"></head><body><h2>مصرف الدم — واسط</h2><h3>${E(title)}</h3><p>الفترة: ${E(period)} | ${now}</p>${sections.map(tbl).join('')}</body></html>`;
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+html],{type:'application/vnd.ms-excel;charset=utf-8'}));
-    a.download=title+'_'+new Date().toISOString().split('T')[0]+'.xls'; a.click(); toast('✅ تم تصدير Excel','success',3000); return;
+    a.download=title+'_'+bbToday()+'.xls'; a.click(); toast('✅ تم تصدير Excel','success',3000); return;
   }
   const tbl=s=>`<h3>${E(s.title)}</h3><table><thead><tr>${s.headers.map(h=>`<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(rw=>'<tr>'+rw.map(c=>`<td>${E(c)}</td>`).join('')+'</tr>').join('')}</tbody></table>`;
   printHtmlDocument(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${E(title)}</title><style>

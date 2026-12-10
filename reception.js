@@ -275,7 +275,7 @@ function newDonor(){
 // WORKFLOW — RECEPTION (الاستقبال)
 // ================================================================
 function setupReception(){
-  if(G('rc-date')) G('rc-date').value=fd(new Date().toISOString().split('T')[0]);
+  if(G('rc-date')) G('rc-date').value=fd(bbToday());
   if(G('rc-time')) G('rc-time').value=new Date().toTimeString().substring(0,5);
   fetchNextDonorNumberPreview();
 }
@@ -374,7 +374,7 @@ async function saveReception(){
       donation_type:G('rc-dtype').value,
       patient_name:G('rc-pat').value.trim()||null,
       hospital_name:getHospName()||null,
-      donation_date:new Date().toISOString().split('T')[0],
+      donation_date:bbToday(),
       donation_time:new Date().toTimeString().substring(0,5),
       existing_donor_id:G('s-reception')?.dataset?.existingDonorId||null,
       blood_pressure:G('rc-bp').value.trim()||null,
@@ -573,7 +573,7 @@ function resetReception(){
   try{ bbAddrRemember(G('rc-addr')?.value); }catch(e){}
   ['rc-name','rc-by','rc-age','rc-mom','rc-nid','rc-mob','rc-addr','rc-job','rc-pat','rc-hosp','rc-hosp-other','rc-bp','rc-pulse','rc-temp','rc-weight','rc-hgb'].forEach(id=>{const e=G(id);if(e)e.value='';});
   const _ho=G('rc-hosp-other'); if(_ho) _ho.style.display='none';
-  if(G('rc-date')){ const t=new Date().toISOString().split('T')[0]; G('rc-date').value=fd(t); }
+  if(G('rc-date')){ const t=bbToday(); G('rc-date').value=fd(t); }
   if(G('rc-time')){ G('rc-time').value=new Date().toTimeString().substring(0,5); }
   fetchNextDonorNumberPreview();
   if(G('rc-btype')) G('rc-btype').value='';

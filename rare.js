@@ -90,7 +90,7 @@ async function _rareFilteredData(forExport,offset){
       eligible = diffDays>=77;
       if(!eligible){
         const ed=new Date(last); ed.setDate(ed.getDate()+77);
-        eligibleDate=ed.toISOString().split('T')[0];
+        eligibleDate=_bbYmd(ed);
       }
     }
     return {...d, last_donation: d.last_donation_date, eligible, eligible_date: eligibleDate};
@@ -271,7 +271,7 @@ async function exportRarePDF(){
 
     doc.addImage(cv.toDataURL('image/jpeg',0.85),'JPEG',0,0,595,842);
     const blob=doc.output('blob');
-    const fname=`فصائل_نادرة_${bg||'الكل'}_${new Date().toISOString().split('T')[0]}.pdf`;
+    const fname=`فصائل_نادرة_${bg||'الكل'}_${bbToday()}.pdf`;
     await shareOrDownloadFile(blob,fname,'application/pdf');
     toast('✅ تم تصدير القائمة','success');
   }catch(e){
@@ -308,7 +308,7 @@ async function exportRareExcel(){
   const blob = new Blob(['\uFEFF'+html], {type:'application/vnd.ms-excel;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `الفصائل_النادرة_${new Date().toISOString().split('T')[0]}.xls`;
+  a.download = `الفصائل_النادرة_${bbToday()}.xls`;
   a.click();
   toast('✅ تم تصدير '+filtered.length+' سجل لإكسل','success',3500);
 }

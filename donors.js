@@ -522,7 +522,7 @@ async function exportDonors(){
   const csv='\uFEFF'+[hd.join(','),...rows.map(r=>r.join(','))].join('\n');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  a.download=`مصرف_الدم_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+  a.download=`مصرف_الدم_${bbToday()}.csv`; a.click();
   toast('تم التصدير بنجاح','success');
 }
 

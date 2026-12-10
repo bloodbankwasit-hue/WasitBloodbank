@@ -444,7 +444,7 @@ function showAddCampaignForm(kind){
   G('camp-location').placeholder = br ? 'مثال: قضاء الصويرة' : 'مثال: كلية الهندسة';
   G('camp-range-note').textContent = br ? 'أول رقم وآخر رقم لقناني الفرع المستلمة' : 'أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)';
   G('camp-name').value=''; G('camp-location').value='';
-  G('camp-date').value=new Date().toISOString().split('T')[0];
+  G('camp-date').value=bbToday();
   G('campReserveRows').innerHTML='';
   G('camp-tot-from').value=''; G('camp-tot-to').value='';
   addCampReserveRow();

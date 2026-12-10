@@ -1174,7 +1174,7 @@ tbody tr:hover td{background:#fafafa}
       <div class="sc on" id="s-dashboard">
         <div id="roleHome"></div>
         <div class="sg" id="dashCards">
-          <div class="sc-card" style="cursor:pointer" onclick="openDashDrill('متبرعو اليوم — '+fd(new Date().toISOString().split('T')[0]),new Date().toISOString().split('T')[0],new Date().toISOString().split('T')[0])"><div class="sc-ico">🩸</div><div class="sc-val" id="st0">—</div><div class="sc-lbl">متبرعو اليوم</div></div>
+          <div class="sc-card" style="cursor:pointer" onclick="openDashDrill('متبرعو اليوم — '+fd(bbToday()),bbToday(),bbToday())"><div class="sc-ico">🩸</div><div class="sc-val" id="st0">—</div><div class="sc-lbl">متبرعو اليوم</div></div>
           <div class="sc-card" style="cursor:pointer" onclick="openDashDrill('إجمالي الشهر',_dashMonthStart(),_dashToday())"><div class="sc-ico">📅</div><div class="sc-val" id="st1">—</div><div class="sc-lbl">إجمالي الشهر</div></div>
           <div class="sc-card" style="cursor:pointer" onclick="openDashDrill('طوعيون الشهر',_dashMonthStart(),_dashToday(),{donation_type:'طوعي'})"><div class="sc-ico">🤲</div><div class="sc-val" id="st2">—</div><div class="sc-lbl">طوعيون الشهر</div></div>
           <div class="sc-card" style="cursor:pointer" onclick="openDashDrill('تعويضيو الشهر',_dashMonthStart(),_dashToday(),{donation_type:'تعويضي'})"><div class="sc-ico">🩹</div><div class="sc-val" id="st3">—</div><div class="sc-lbl">تعويضيو الشهر</div></div>
@@ -3253,6 +3253,8 @@ async function cacheRejectedDonors(){
 const BB_TEMP_REJECT_DAYS=120;
 // مدة الرفض المؤقت: rejection_days إن وُجدت، وإلا المدة الافتراضية. الرفض يسري من تاريخ الرفض ويستمر حتى آخر يوم من المدة (شامل).
 function _bbYmd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// «اليوم» بتوقيت الجهاز (العراق) لا UTC — حتى لا يُسجَّل ما بعد منتصف الليل بتاريخ الأمس. كل تاريخ «اليوم» بالتطبيق يمر من هنا
+function bbToday(){ return _bbYmd(new Date()); }
 function bbRejLeft(r){
   if(!r||r.rejection_type!=='مؤقت'||!r.rejection_date) return null;
   const d=new Date(String(r.rejection_date).slice(0,10)+'T00:00:00'); if(isNaN(d)) return null;
@@ -3611,7 +3613,7 @@ async function processQueuedOp(op){
     }
   } else if(op.type==='supply'){
     const{error}=await db.from('blood_donations').update({
-      status:'dispatched',hospital_name:d.hospital_name,dispatch_date:d.dispatch_date||new Date().toISOString().split('T')[0]
+      status:'dispatched',hospital_name:d.hospital_name,dispatch_date:d.dispatch_date||bbToday()
     }).eq('id',d.donation_id);
     if(error) throw error;
   }
@@ -4409,7 +4411,7 @@ async function nav(name, el){
 // ADD DONOR
 // ================================================================
 function setDefaults(){
-  const td=new Date().toISOString().split('T')[0];
+  const td=bbToday();
   const tn=new Date().toTimeString().substring(0,5);
   const dd=G('f-ddate'), dt=G('f-dtime');
   if(dd) dd.value=td; if(dt) dt.value=tn;
@@ -5514,7 +5516,7 @@ async function supplyGroups(force){
     v={groups:(data.groups||[]).map(x=>({c:x.c||'دم كامل',b:x.b,n:Number(x.n)})),damaged:Number(data.damaged||0),expired:Number(data.expired||0)};
   }catch(e){   // الدالة غير منفذة بعد → الطريقة القديمة (أبطأ لكنها تعمل)
     const rows=await bbFetchAll(()=>db.from('blood_donations').select('id,component_type,blood_type,expiry_date').eq('status','in_stock').eq('is_deleted',false));
-    const today=new Date().toISOString().split('T')[0], m={}; let expired=0;
+    const today=bbToday(), m={}; let expired=0;
     rows.forEach(r=>{ const k=(r.component_type||'دم كامل')+'|'+(r.blood_type||''); m[k]=(m[k]||0)+1; if(r.expiry_date&&r.expiry_date<today) expired++; });
     const{count}=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null);
     v={groups:Object.entries(m).map(([k,n])=>{ const p=k.split('|'); return {c:p[0],b:p[1]||null,n}; }),damaged:count||0,expired};
@@ -5566,7 +5568,7 @@ async function loadSupplyByComponent(componentType){
 // Any in-stock bottle whose expiry date has passed is moved to 'damaged' automatically,
 // with no reason prompt (the reason is implicit: expiry), the moment the supply screen loads.
 async function autoMarkExpiredDamaged(){
-  const today=new Date().toISOString().split('T')[0];
+  const today=bbToday();
   const{data}=await db.from('blood_donations').select('id').eq('status','in_stock').eq('is_deleted',false).lt('expiry_date',today);
   if(data && data.length){
     const ids=data.map(r=>r.id);
@@ -5797,7 +5799,7 @@ async function sepRun(groups){
         .eq('id',id).single();
       if(pe) throw pe;
       // كل مكوّن يرث حالة الفحص الحالية للأم؛ وإن كانت الأم بالرصيد فالمكوّن الجديد يمر بالمخزن المؤقت لمراجعته
-      const todayYmd=new Date().toISOString().split('T')[0];
+      const todayYmd=bbToday();
       const rows=g.comps.map(c=>{
         const e=new Date(parent.draw_date); e.setDate(e.getDate()+c.days);
         const isDmg=g.dmg.has(c.type);
@@ -5887,7 +5889,7 @@ async function confirmDamage(){
   load(true);
   const _q0=bbqEnter();
   try{
-    const upd={status:'damaged', damage_reason:reason, damaged_date:new Date().toISOString().split('T')[0]};
+    const upd={status:'damaged', damage_reason:reason, damaged_date:bbToday()};
     if(note) upd.bottle_note=note;     // only sent when written, so saving without a note never depends on the column
     const{error}=await db.from('blood_donations').update(upd).in('id',ids);
     if(error) throw error;
@@ -6027,7 +6029,7 @@ async function saveDispatch(){
   load(true);
   let r=null; const _q0=bbqEnter();
   try{
-    const _d=new Date().toISOString().split('T')[0];
+    const _d=bbToday();
     r=await db.from('blood_donations').update({status:'dispatched',hospital_name:hosp,dispatch_date:_d}).eq('id',id);
     if(!r.error) await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'dispatched',hospital:hosp}});
   }finally{ load(false); await bbqLeave(_q0); }
@@ -6707,7 +6709,7 @@ function exportRowsToExcel(title, headers, rows, filename){
   const blob = new Blob(['\uFEFF'+html], {type:'application/vnd.ms-excel;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${filename}_${new Date().toISOString().split('T')[0]}.xls`;
+  a.download = `${filename}_${bbToday()}.xls`;
   a.click();
   toast('✅ تم تصدير '+rows.length+' سجل لإكسل','success',3500);
 }

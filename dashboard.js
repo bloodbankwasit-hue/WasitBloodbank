@@ -2,7 +2,7 @@
 // DASHBOARD — 5 summary cards, each a layer-1 tile that drills into a detail view (stats +
 // list) for that period, plus a per-blood-type stock grid that drills into the actual bottles.
 // ================================================================
-function _dashToday(){ return new Date().toISOString().split('T')[0]; }
+function _dashToday(){ return bbToday(); }
 function _dashMonthStart(){ return _dashToday().substring(0,7)+'-01'; }
 async function loadDash(){
   const today=_dashToday(), ms=_dashMonthStart();
@@ -132,10 +132,10 @@ function openDashAllTimeChoice(){
   const yearAgo=new Date(); yearAgo.setFullYear(yearAgo.getFullYear()-1);
   const sixMoAgo=new Date(); sixMoAgo.setMonth(sixMoAgo.getMonth()-6);
   G('ddList').innerHTML=`<div class="comp-stock-grid">
-    <div class="comp-stock-card" style="cursor:pointer" onclick="openDashDrill('آخر سنة كاملة','${yearAgo.toISOString().split('T')[0]}','${today}')">
+    <div class="comp-stock-card" style="cursor:pointer" onclick="openDashDrill('آخر سنة كاملة','${_bbYmd(yearAgo)}','${today}')">
       <div class="comp-stock-icon">📅</div><div class="comp-stock-name">آخر سنة كاملة</div>
     </div>
-    <div class="comp-stock-card" style="cursor:pointer" onclick="openDashDrill('آخر ٦ أشهر','${sixMoAgo.toISOString().split('T')[0]}','${today}')">
+    <div class="comp-stock-card" style="cursor:pointer" onclick="openDashDrill('آخر ٦ أشهر','${_bbYmd(sixMoAgo)}','${today}')">
       <div class="comp-stock-icon">🗓️</div><div class="comp-stock-name">آخر ٦ أشهر</div>
     </div>
     <div class="comp-stock-card" style="cursor:pointer" onclick="openDashDrill('منذ البداية','2000-01-01','${today}')">

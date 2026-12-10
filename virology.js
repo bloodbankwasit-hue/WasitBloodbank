@@ -191,7 +191,7 @@ async function saveVirologyEdit(id,ser,serType,note){
       if((rr||[]).some(r=>r.status==='dispatched')) throw new Error('هذه القنينة أو أحد مكوّناتها مجهّزة — لا يمكن تعديل نتيجتها');
       if(oldSer==='Positive' && (rr||[]).some(r=>r.destruction_report_id && r.status==='rejected_positive')) throw new Error('هذه القنينة المصابة أُتلفت بمحضر رسمي — لا يمكن تعديل نتيجتها');
     }
-    const today=new Date().toISOString().split('T')[0];
+    const today=bbToday();
     const stamp='تعديل نتيجة الفيروسات ('+(oldSer==='Positive'?('إصابة: '+(oldType||'')):'سالبة')+' ← '+(ser==='Positive'?('إصابة: '+serType):'سالبة')+'): '+reason;
     for(const r of rows){
       const upd={serology_result:ser, serology_type:serType, serology_date:labToday(), bottle_note:((ser==='Positive'&&note)?note+' | ':(r.bottle_note?r.bottle_note+' | ':''))+stamp};
