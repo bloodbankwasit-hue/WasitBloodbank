@@ -196,6 +196,7 @@ function _trkItemHtml(it){
 // ---------------------------------------------------------------- عرض النتيجة
 function _trkRender(P, num, focusId){
   const rows=P.rows||[];
+  const warnHtml=(P.warnings&&P.warnings.length)?'<div class="hint" style="margin:8px 0;font-size:12px;color:var(--warn,#b45309)">⚠ بعض الأقسام الجانبية تعذّر جلبها: '+P.warnings.map(w=>esc(String(w))).join(' | ')+'</div>':'';
   const byId=new Map(rows.map(r=>[r.id,r]));
   const byDonor=new Map(); rows.forEach(r=>{ if(r.donor_id) byDonor.set(r.donor_id,r); });
   const ctx={ byId, byDonor, forms:new Map((P.forms||[]).map(f=>[f.id,f])), reps:new Map((P.reports||[]).map(r=>[r.id,r])) };
@@ -233,7 +234,7 @@ function _trkRender(P, num, focusId){
       +'</div>';
   });
   html+='<div class="trk-foot">آخر تحديث للبيانات من الخادم: '+esc(bbDmyTime(P.now))+'</div>';
-  return html;
+  return warnHtml+html;
 }
 
 // ---------------------------------------------------------------- تشغيل البحث
@@ -253,7 +254,7 @@ async function _trkRunInto(out, n, focusId, backHtml){
 function _trkErr(e){
   const m=String((e&&e.message)||e||'');
   if(/غير مصرّح/.test(m)) return 'التتبع للمدير فقط.';
-  if(/Could not find the function|does not exist|PGRST202|42883|42P01/i.test(m)) return 'ملف التتبع غير مركَّب بقاعدة البيانات بعد. شغّل bottle-track.sql في Supabase مرة واحدة.';
+  if(/Could not find the function|PGRST202/i.test(m)) return 'ملف التتبع غير مركَّب بقاعدة البيانات بعد. شغّل bottle-track.sql في Supabase مرة واحدة.';
   if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE) return 'التتبع يحتاج اتصالاً بالإنترنت.';
   return 'تعذّر التتبع: '+esc(m);
 }
