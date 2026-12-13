@@ -60,7 +60,7 @@ function shpEnsureModal(){
   document.body.appendChild(m);
 }
 
-function shpOpen(nums){
+function shpOpen(nums){   // nums: أرقام قديماً، أو أزواج {id,num} (القناني المحددة بمعرّفها الدقيق)
   shpEnsureModal();
   ['shp-hosp-o','shp-cnt','shp-book','shp-bdate'].forEach(i=>G(i).value='');
   G('shp-hosp').value=''; G('shp-hosp-o').style.display='none';
@@ -71,7 +71,7 @@ function shpOpen(nums){
   if(nums && nums.length){
     G('shp-cnt').value=String(nums.length);
     G('shp-rows').innerHTML='';
-    nums.forEach(n=>{ shpAddRow(); const r=_shpRows[_shpRows.length-1]; G('shpn-'+r.id).value=n; });
+    nums.forEach(p=>{ const o=(p&&typeof p==='object')?p:{id:'',num:p}; shpAddRow(); const r=_shpRows[_shpRows.length-1]; G('shpn-'+r.id).value=o.num; r.want=o.id||''; r.wantNum=String(o.num); });
     shpRenumber(); shpProgress();
     _shpRows.slice().forEach(r=>shpLookup(r.id));
   }
@@ -139,7 +139,8 @@ function shpApply(r){
   const comp = comps.length===1 ? comps[0] : r.sel;
   const takenIds=new Set(_shpRows.filter(x=>x.id!==r.id && x.pick).map(x=>x.pick));
   const cands=comp ? r.opts.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
-  const hit = cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
+  const wantHit = r.want ? cands.find(x=>x.id===r.want && !takenIds.has(x.id)) : null;   // الوحدة المحددة بالضبط (مثلاً A/B/C) إن وُجدت
+  const hit = wantHit || cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   if(info){
     let h=shpEsc(r.infoTxt||'—');
     if(comps.length>1) h+=' <select onchange="shpSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpLbl(c))+'</option>').join('')+'</select>';
@@ -177,8 +178,11 @@ async function shpLookup(id,enter){
       const st=expired ? 'منتهية الصلاحية' : [...new Set(rows.map(x=>(typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[x.status])||x.status))].join('، ');
       return bad('⛔ القنينة '+num+' غير جاهزة للتجهيز — حالتها: '+st);
     }
+    if(r.want && String(num)!==String(r.wantNum)) r.want='';   // غُيّر الرقم يدوياً: لا علاقة له بالقنينة المحددة سابقاً
+    const w = r.want ? ready.find(x=>x.id===r.want) : null;
+    if(r.want && !w) return bad('⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد');
     r.opts=ready;
-    { const c0=ready[0].component_type||'دم كامل'; r.sel=''; r.infoTxt=(bbBt(ready[0].blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  —  '+(ready[0].bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
+    { const f=w||ready[0], c0=f.component_type||'دم كامل'; r.sel=w?c0:''; r.infoTxt=(bbBt(f.blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  —  '+(f.bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
     shpApplyAll();
     if(enter && r.pick) shpNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }

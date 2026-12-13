@@ -2602,7 +2602,7 @@ async function openOpeningStock(){
 }
 async function openSupplyHosp(nums){
   try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة تجهيز المستشفيات','error'); return; }
-  shpOpen(Array.isArray(nums)?nums:null);
+  shpOpen(Array.isArray(nums)?nums:null);   // nums: أرقام، أو أزواج {id,num} من التجهيز المحدد
 }
 async function openSecStats(key){
   try{ await loadOneScript('section-stats.js'); }catch(e){ toast('تعذر تحميل الإحصائيات','error'); return; }
@@ -5696,24 +5696,42 @@ function bulkDamage(){
   openDamageModal(ids);
 }
 // «تجهيز» من القناني المحددة: يسأل (باي هاند / مستشفيات) ثم يفتح نافذة التجهيز الاعتيادية (باي هاند تُملأ أرقام المحدد فيها)
-function bulkDispatch(){
-  const ids=[...document.querySelectorAll('.sup-chk:checked')].map(c=>c.value);
-  if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
-  const nums=bbSelNums(ids);
+// أزواج {id,num} للقناني المحددة (بمعرّفها الدقيق): تُمرَّر لنافذة التجهيز فيُختار تلقائياً نفس المكوّن/الوحدة المحددة بدل اختياره يدوياً
+function bbSelPairs(ids,extra){
+  const out=[]; (ids||[]).forEach(id=>{ const el=document.querySelector('input[type=checkbox][value="'+String(id).replace(/"/g,'')+'"][data-bn]'); const bn=(el&&el.dataset.bn)||(extra&&extra[id])||''; if(bn) out.push({id:String(id),num:String(bn)}); });
+  return out.sort((a,b)=>((+a.num)-(+b.num))||(a.id<b.id?-1:a.id>b.id?1:0));
+}
+// «تجهيز» من القناني المحددة أو من نافذة القنينة الفردية: يسأل (باي هاند / مستشفيات) ثم يفتح نافذة التجهيز الاعتيادية
+function bbOpenDispChoose(ids,extra){
+  const pairs=bbSelPairs(ids,extra);
+  if(!pairs.length){ toast('القناني المحددة بلا رقم ولا يمكن تجهيزها من هنا','error'); return; }
+  if(pairs.length<ids.length) toast('تنبيه: '+(ids.length-pairs.length)+' قنينة محددة بلا رقم لم تُدرج بالتجهيز','warning');
   let m=G('bulkDispChoose'); if(m) m.remove();
   m=document.createElement('div'); m.id='bulkDispChoose'; m.className='overlay on';
-  m.innerHTML='<div class="modal" style="width:min(420px,94vw)"><div class="modal-title">تجهيز '+ids.length+' قنينة</div><div class="modal-body" style="display:flex;flex-direction:column;gap:10px">'
+  m.innerHTML='<div class="modal" style="width:min(420px,94vw)"><div class="modal-title">تجهيز '+pairs.length+' قنينة</div><div class="modal-body" style="display:flex;flex-direction:column;gap:10px">'
     +'<button class="btn btn-p" style="justify-content:center;font-size:18px;padding:14px" onclick="bulkDispGo(\'hand\')"><i class="ti ti-hand-grab"></i> تجهيز by hand</button>'
     +'<button class="btn" style="justify-content:center;font-size:18px;padding:14px;background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC" onclick="bulkDispGo(\'hosp\')"><i class="ti ti-building-hospital"></i> تجهيز مستشفيات</button>'
     +'<button class="btn" style="justify-content:center" onclick="G(\'bulkDispChoose\').remove()">إلغاء</button></div></div>';
-  m._nums=nums; document.body.appendChild(m);
+  m._pairs=pairs; document.body.appendChild(m);
+}
+function bulkDispatch(){
+  const ids=[...document.querySelectorAll('.sup-chk:checked')].map(c=>c.value);
+  if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
+  bbOpenDispChoose(ids);
+}
+// زر «تجهيز» داخل نافذة القنينة الفردية
+function bdDispatchOne(){
+  const el=G('bd-id'), id=el&&el.value; if(!id) return;
+  const ex={}; if(el.dataset.bn) ex[id]=el.dataset.bn;
+  G('bottleDetailModal').classList.remove('on');
+  bbOpenDispChoose([id],ex);
 }
 async function bulkDispGo(kind){
-  const m=G('bulkDispChoose'); const nums=(m&&m._nums)||[]; if(m) m.remove();
-  if(kind==='hosp'){ await openSupplyHosp(nums); return; }
+  const m=G('bulkDispChoose'); const pairs=(m&&m._pairs)||[]; if(m) m.remove();
+  if(kind==='hosp'){ await openSupplyHosp(pairs); return; }
   await openSupplyHand();
   try{
-    nums.forEach((n,i)=>{ if(i>0) shAddRow(true); const r=_shRows[i]; const el=G('shn-'+r.id); if(el) el.value=n; });
+    pairs.forEach((p,i)=>{ if(i>0) shAddRow(true); const r=_shRows[i]; const el=G('shn-'+r.id); if(el) el.value=p.num; r.want=p.id; r.wantNum=p.num; });
     for(const r of _shRows.slice()){ await shLookup(r.id); }
   }catch(e){}
 }
@@ -5734,7 +5752,7 @@ async function openBottleDetail(id){
     .eq('id',id).single();
   load(false);
   if(error||!r){ toast('تعذر تحميل بيانات القنينة','error'); return; }
-  G('bd-id').value=r.id;
+  G('bd-id').value=r.id; G('bd-id').dataset.bn=r.bottle_number||'';
   try{ await bbAttachSuffix([r]); }catch(e){}
   G('bd-num-big').textContent=(r.bottle_number||'—')+(r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'');
   G('bd-donor-name').textContent=esc(r.donors?.full_name||'—');
@@ -7253,7 +7271,7 @@ if('serviceWorker' in navigator){
     <button id="bd-separate-btn" class="btn" style="display:none;width:100%;justify-content:center;margin-top:12px;border-color:#0369A1;color:#0369A1" onclick="openSeparateModal()"><i class="ti ti-git-fork"></i> فصل المكونات</button>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn" id="bd-damage-btn" style="flex:1;justify-content:center;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal([G('bd-id').value])"><i class="ti ti-trash"></i> تلف</button>
-      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="toast('قيد الإضافة','warning')"><i class="ti ti-package"></i> تجهيز</button>
+      <button class="btn btn-p" style="flex:1;justify-content:center" onclick="bdDispatchOne()"><i class="ti ti-package"></i> تجهيز</button>
     </div>
     <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="G('bottleDetailModal').classList.remove('on')"><i class="ti ti-x"></i> إغلاق</button>
   </div>

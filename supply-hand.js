@@ -111,12 +111,16 @@ async function shLookup(id,enter){
     msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+num+' غير جاهزة للتجهيز — حالتها: '+st; shSummary(); return;
   }
   ready.sort((a,b)=>(SH_ORDER.indexOf(a.component_type||'دم كامل')-SH_ORDER.indexOf(b.component_type||'دم كامل'))||String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||'')));
+  if(r.want && String(num)!==String(r.wantNum)) r.want='';   // غُيّر الرقم يدوياً: لا علاقة له بالقنينة المحددة سابقاً
+  const wOpt = r.want ? ready.find(x=>x.id===r.want) : null;
+  if(r.want && !wOpt){ msg.style.color='#B91C1C'; msg.textContent='⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد'; shSummary(); return; }
   r.opts=ready;
-  info.textContent=(ready[0].bottle_type||'—')+' — '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—');
+  info.textContent=wOpt ? ((wOpt.bottle_type||'—')+' — '+(bbBt(wOpt.blood_type,wOpt.component_type)||'—')) : ((ready[0].bottle_type||'—')+' — '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
   sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.unit_suffix?' — '+shEsc(String(x.bottle_number)+'-'+x.unit_suffix):''}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
   sel.disabled=false;
   shRefreshOptions();
-  { const vis=[...sel.options].filter(o=>o.value && !o.disabled && !o.hidden); if(vis.length===1){ sel.value=vis[0].value; shPick(id); } }   // نوع واحد متاح → يُختار تلقائياً (مع حرفه)
+  if(wOpt){ sel.value=wOpt.id; shPick(id); }   // المكوّن/الوحدة التي حدّدها المستخدم بالتجهيز تُختار تلقائياً
+  else { const vis=[...sel.options].filter(o=>o.value && !o.disabled && !o.hidden); if(vis.length===1){ sel.value=vis[0].value; shPick(id); } }   // نوع واحد متاح → يُختار تلقائياً (مع حرفه)
   if(enter){ if(!sel.value) sel.focus(); else shAddRowIfLast(id); }
   shSummary();
 }
