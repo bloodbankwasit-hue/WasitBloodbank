@@ -63,7 +63,7 @@ function colOverlay(forms, by, groups){
 function _colMetaFor(rows, formNo, dateStr){
   const bags = [...new Set(rows.map(r=>r.bagType).filter(Boolean))].join(' / ');
   const d = new Date();
-  return { batch: formNo!=null ? String(formNo) : '', date: dateStr || (d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')), bagTypes: bags };
+  return { batch: '', formNo: formNo!=null ? String(formNo) : '', date: dateStr || (d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')), bagTypes: bags };
 }
 function _colRow(x){
   // لا نملأ نتائج الفحوصات: الاستمارة تُعبّأ يدوياً بعد الفحص
