@@ -45,7 +45,7 @@ const FV = (function(){
 
   // قنينة مصابة (فحص موجب أو حالتها «مرفوض دائم»): تُعلَّم مصابة في كل الأقسام بدون زر عمل، ويبقى اسمها بالاستمارة
   const isInf = m => !!m && m.status!=='pending_draw' && m.exit_reason!=='medical_reject' && (m.status==='rejected_positive' || m.serology_result==='Positive');
-  function eff(u,m){
+  function effBase(u,m){
     const st=u.cfg.stateOf(m);
     if(!isInf(m)){
       // فحص الفايروسات السالب يظهر «سليم» بكل الأقسام (كما تظهر المصابة): وحدة الفحص تعرض نتيجتها بنفسها
@@ -57,6 +57,12 @@ const FV = (function(){
     const why = m.serology_type ? ' ('+m.serology_type+')' : '';
     if(u.cfg.noInfect) return Object.assign({},st,{t:(st.t?st.t+' — ':'')+'🦠 مصابة'+why});
     return {k:'infected', t:'🦠 قنينة مصابة'+why+' — تذهب للإتلاف (لا يُعمل عليها)'};
+  }
+  // الفصيلة متى تحددت تظهر بكل الأقسام (وحدة التصنيف تعرضها بنفسها) — نص فقط، لا تغيّر حالة البطاقة
+  function eff(u,m){
+    const st=effBase(u,m);
+    if(!m || !m.blood_type || u.cfg.unit==='classification' || m.status==='pending_draw' || m.exit_reason==='medical_reject' || !st.t || st.t.indexOf('الفصيلة')>=0) return st;
+    return Object.assign({},st,{t:st.t+' — 🩸 الفصيلة: '+m.blood_type});
   }
   function scrollTopHost(u){
     try{
