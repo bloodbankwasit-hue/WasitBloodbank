@@ -193,8 +193,8 @@ function osLogRender(){
 // ───────────── نافذة العملية (تجهيز مستشفى / باي هاند / إتلاف) ─────────────
 function osEnsureAct(){
   if(G('openingActModal')) return;
-  const hosp=[...(G('rc-hosp')?.options||[])].filter(o=>o.value && o.value!=='أخرى').map(o=>o.value);
-  const hospSel=(id)=>`<select id="${id}" onchange="G('${id}-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${hosp.map(h=>`<option value="${osEsc(h)}">${osEsc(h)}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="${id}-o" placeholder="اكتب اسم المستشفى" style="display:none;margin-top:5px">`;
+  const hospNow=()=>[...(G('rc-hosp')?.options||[])].filter(o=>o.value && o.value!=='أخرى').map(o=>o.value);   // لحظة الفتح (تتبع تعديل المستشفيات)
+  const hospSel=(id)=>`<select id="${id}" onchange="G('${id}-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${hospNow().map(h=>`<option value="${osEsc(h)}">${osEsc(h)}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="${id}-o" placeholder="اكتب اسم المستشفى" style="display:none;margin-top:5px">`;
   const m=document.createElement('div'); m.className='overlay'; m.id='openingActModal';
   m.innerHTML=`<style>
     #openingActModal input,#openingActModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}

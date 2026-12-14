@@ -38,7 +38,7 @@ const OPTIONAL = [
   './store.js',
   './rare.js',
   './temp-reject.js',
-  './receipt-template.js','./label-template.js','./collection-template.js','./collection-form.js','./forms-view.js','./view-only.js','./backup-auto.js','./supply-hand.js','./supply-hosp.js','./supply-book.js','./undo-work.js','./opening-stock.js','./mirror.js','./supply-arch.js','./section-stats.js','./tabler/tabler-icons.min.css','./tabler/fonts/tabler-icons.woff2','./tabler/fonts/tabler-icons.woff',
+  './receipt-template.js','./label-template.js','./collection-template.js','./collection-form.js','./forms-view.js','./view-only.js','./backup-auto.js','./supply-hand.js','./supply-hosp.js','./supply-book.js','./undo-work.js','./opening-stock.js','./hospitals.js','./mirror.js','./supply-arch.js','./section-stats.js','./tabler/tabler-icons.min.css','./tabler/fonts/tabler-icons.woff2','./tabler/fonts/tabler-icons.woff',
   './reception.js',
   './search.js',
   './sequences.js',

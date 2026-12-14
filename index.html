@@ -1475,6 +1475,11 @@ tbody tr:hover td{background:#fafafa}
         <div style="height:1px;background:#EEF2F6;margin:16px 0"></div>
         <div class="sh"><div class="sh-t">⚙️ إعدادات النظام</div></div>
         <div class="setg">
+          <div class="setc" onclick="openHospMgr()">
+            <div class="setc-ico"><i class="ti ti-building-hospital"></i></div>
+            <div class="setc-t">المستشفيات</div>
+            <div class="setc-d">إضافة مستشفى جديد أو تعديل اسم مستشفى أو حذفه من القوائم — التعديل يسري على كل الشاشات والأرشيف (للمدير فقط)</div>
+          </div>
           <div class="setc" onclick="openExpiryCfg()">
             <div class="setc-ico"><i class="ti ti-clock-hour-4"></i></div>
             <div class="setc-t">مدة الصلاحية (الإكسباير) لكل نوع</div>
@@ -4283,6 +4288,7 @@ function bbAskLogout(){
 async function showApp(){
   try{ document.body.classList.toggle('view-only',bbViewOnly()); let vb=G('voBar'); if(bbViewOnly()){ if(!vb){ vb=document.createElement('div'); vb.id='voBar'; vb.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:9990;background:#1E293B;color:#fff;text-align:center;padding:6px;font-size:14px;font-weight:700;opacity:.95;pointer-events:none'; vb.textContent='👁️ وضع المعاينة فقط — لا إضافة ولا تعديل'; document.body.appendChild(vb); } } else if(vb) vb.remove(); }catch(e){}
   try{ expLoad(); }catch(e){}
+  try{ hospLoad(); }catch(e){}
   G('loginPage').style.display='none';
   G('app').classList.add('on');
   applyMobileLayout();
@@ -4535,7 +4541,57 @@ async function expCfgSave(){
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
   finally{ load(false); }
 }
-setInterval(()=>{ try{ if(typeof db!=='undefined' && SES) expLoad(); }catch(e){} },600000);
+setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); hospLoad(); } }catch(e){} },600000);
+
+// ================================================================
+// قائمة المستشفيات — تُدار من الإعدادات (بطاقة «المستشفيات») وتُحفظ بجدول app_settings (مفتاح hospitals).
+// قائمة الاستقبال (rc-hosp) هي المصدر؛ شاشات التجهيز/الأرشيف/الرصيد القديم تنسخها عند الفتح، وهذه الدالة تحدّث ما فُتح منها.
+// تُخزَّن نسخة محلية للعمل بلا نت، وإن لم يوجد شيء تُستعمل القائمة المكتوبة أصلاً بالصفحة.
+// ================================================================
+const HOSP_DEF = (()=>{ try{ return [...document.querySelectorAll('#rc-hosp option')].map(o=>o.value).filter(v=>v && v!=='أخرى'); }catch(e){ return []; } })();
+let HOSP_CFG = null;   // [{name,on}] أو null = الافتراضية
+function hospClean(v){
+  const seen=new Set(), out=[];
+  (Array.isArray(v)?v:[]).forEach(x=>{ const n=String((x&&x.name)||'').trim().replace(/\s+/g,' '); if(!n||n==='أخرى'||seen.has(n)) return; seen.add(n); out.push({name:n,on:x.on!==false}); });
+  return out;
+}
+function hospList(){ return HOSP_CFG || HOSP_DEF.map(n=>({name:n,on:true})); }
+function hospActive(){ return hospList().filter(x=>x.on).map(x=>x.name); }
+function hospFillSelect(sel){
+  if(!sel) return;
+  const cur=sel.value, act=hospActive();
+  sel.innerHTML='<option value="">— اختر —</option>'+act.map(h=>'<option value="'+esc(h)+'">'+esc(h)+'</option>').join('')+'<option value="أخرى">أخرى</option>';
+  if(cur && (act.includes(cur)||cur==='أخرى')) sel.value=cur;
+}
+function hospRefreshUi(){
+  try{
+    ['rc-hosp','sh-hosp','shp-hosp','sb-hosp','oa-hosp'].forEach(id=>hospFillSelect(G(id)));
+    const opts=hospActive().map(h=>'<option value="'+esc(h)+'">').join('');
+    let dl=G('bb-hosp-dl'); if(!dl){ dl=document.createElement('datalist'); dl.id='bb-hosp-dl'; document.body.appendChild(dl); }
+    dl.innerHTML=opts;
+    const sa=G('sa-hosp-dl'); if(sa) sa.innerHTML=opts;
+    ['f-hosp','ed-hosp','sr-hosp'].forEach(id=>{ const e=G(id); if(e) e.setAttribute('list','bb-hosp-dl'); });
+  }catch(e){}
+}
+function hospApply(v){
+  if(!Array.isArray(v)) return false;
+  HOSP_CFG=hospClean(v);
+  hospRefreshUi();
+  return true;
+}
+try{ const _h=localStorage.getItem('bb_hosp_cfg'); if(_h) hospApply(JSON.parse(_h)); else hospRefreshUi(); }catch(e){}
+async function hospLoad(){
+  try{
+    const r=await db.from('app_settings').select('value').eq('key','hospitals').maybeSingle();
+    if(r.error) return;
+    if(r.data && Array.isArray(r.data.value) && hospApply(r.data.value)){ try{ localStorage.setItem('bb_hosp_cfg',JSON.stringify(HOSP_CFG)); }catch(e){} }
+  }catch(e){}
+}
+async function openHospMgr(){
+  if(UPROF?.role!=='admin'){ toast('⛔ إدارة المستشفيات للمدير فقط','error'); return; }
+  try{ await loadOneScript('hospitals.js'); }catch(e){ toast('تعذر تحميل شاشة المستشفيات (تحتاج اتصالاً لأول مرة)','error'); return; }
+  hospMgrOpen();
+}
 
 function calcExpiry(){
   const draw=G('f-draw').value; if(!draw) return;
