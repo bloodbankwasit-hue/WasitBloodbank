@@ -1828,22 +1828,40 @@ tbody tr:hover td{background:#fafafa}
 
       <!-- ========== SUPPLY ========== -->
       <div class="sc" id="s-supply">
-        <div class="sh" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <div class="sh-t"><i class="ti ti-package"></i> خزين القناني</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn" style="font-size:15px;padding:7px 12px" onclick="openSupplyExport()"><i class="ti ti-file-export"></i> تصدير متقدم</button>
-            <button id="openingBtn" class="btn" style="background:#FFFBEB;border:1.5px solid #FCD34D;color:#92400E;font-weight:800;font-size:15px;padding:7px 12px" onclick="openOpeningStock()"><i class="ti ti-packages"></i> الرصيد الخارجي</button>
-            <button id="viewDamagedBtn" class="btn" style="border-color:#7F1D1D;color:#7F1D1D;font-size:15px;padding:7px 12px" onclick="bbGoSection('damaged_store')">🗑️ القناني التالفة (0)</button>
-          </div>
+        <style>
+          #s-supply .sup-grp{display:grid;gap:8px;margin-bottom:10px}
+          #s-supply .sup-main{grid-template-columns:repeat(4,minmax(0,1fr))}
+          #s-supply .sup-tools{grid-template-columns:repeat(6,minmax(0,1fr))}
+          #s-supply .sup-b{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:50px;padding:8px 10px;border-radius:12px;font-weight:800;font-size:15px;line-height:1.35;text-align:center;box-sizing:border-box;white-space:normal;border:1.5px solid}
+          #s-supply .sup-main .sup-b{min-height:56px;font-size:16px}
+          #s-supply .sup-b i{font-size:19px;flex:none}
+          #s-supply .sup-b.g{background:#DCFCE7;color:#166534;border-color:#86EFAC}
+          #s-supply .sup-b.p{background:#EDE9FE;color:#5B21B6;border-color:#C4B5FD}
+          #s-supply .sup-b.y{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
+          #s-supply .sup-b.b{background:#E0F2FE;color:#075985;border-color:#7DD3FC}
+          #s-supply .sup-b.r{background:#FEE2E2;color:#991B1B;border-color:#FCA5A5}
+          #s-supply .sup-b.n{background:#fff;color:#374151;border-color:#D1D5DB}
+          #s-supply .sup-b.d{background:#fff;color:#7F1D1D;border-color:#7F1D1D}
+          #s-supply .sup-lbl{font-size:12.5px;font-weight:800;color:#6B7280;margin:2px 2px 6px}
+          @media(max-width:1100px){#s-supply .sup-tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+          @media(max-width:700px){#s-supply .sup-main,#s-supply .sup-tools{grid-template-columns:repeat(2,minmax(0,1fr))} #s-supply .sup-main .sup-b{font-size:15px}}
+        </style>
+        <div class="sh"><div class="sh-t"><i class="ti ti-package"></i> خزين القناني</div></div>
+        <div class="sup-lbl">التجهيز</div>
+        <div class="sup-grp sup-main">
+          <button class="btn sup-b g" onclick="openSupplyHand()"><i class="ti ti-hand-grab"></i><span>تجهيز by hand</span></button>
+          <button class="btn sup-b g" onclick="openSupplyHosp()"><i class="ti ti-building-hospital"></i><span>تجهيز مستشفيات</span></button>
+          <button class="btn sup-b p" onclick="openSupplyBook()"><i class="ti ti-file-text"></i><span>تجهيز بكتاب</span></button>
+          <button class="btn sup-b y" onclick="openSupplyReturn()"><i class="ti ti-arrow-back-up"></i><span>الاسترجاع</span></button>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
-          <button class="btn" style="background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyHand()"><i class="ti ti-hand-grab"></i> تجهيز by hand</button>
-          <button class="btn" style="background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyHosp()"><i class="ti ti-building-hospital"></i> تجهيز مستشفيات</button>
-          <button class="btn" style="background:#EDE9FE;color:#5B21B6;border:1.5px solid #C4B5FD;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyBook()"><i class="ti ti-file-text"></i> تجهيز بكتاب</button>
-          <button class="btn" style="background:#FEF3C7;color:#92400E;border:1.5px solid #FCD34D;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyReturn()"><i class="ti ti-arrow-back-up"></i> الاسترجاع</button>
-          <button class="btn" style="background:#E0F2FE;color:#075985;border:1.5px solid #7DD3FC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyArch('hospital')"><i class="ti ti-archive"></i> الأرشيف</button>
-          <button class="btn" style="background:#E0F2FE;color:#075985;border:1.5px solid #7DD3FC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyArch('stats')"><i class="ti ti-chart-bar"></i> إحصائيات التجهيز</button>
-          <button class="btn" style="background:#FEE2E2;color:#991B1B;border:1.5px solid #FCA5A5;font-weight:800;font-size:16px;padding:10px 16px;margin-right:auto;white-space:nowrap" onclick="toast('الإتلاف — قيد التصميم','info',4000)"><i class="ti ti-trash"></i> إتلاف</button>
+        <div class="sup-lbl">السجلات والأدوات</div>
+        <div class="sup-grp sup-tools" style="margin-bottom:14px">
+          <button class="btn sup-b b" onclick="openSupplyArch('hospital')"><i class="ti ti-archive"></i><span>الأرشيف</span></button>
+          <button class="btn sup-b b" onclick="openSupplyArch('stats')"><i class="ti ti-chart-bar"></i><span>إحصائيات التجهيز</span></button>
+          <button id="openingBtn" class="btn sup-b y" onclick="openOpeningStock()"><i class="ti ti-packages"></i><span>الرصيد الخارجي</span></button>
+          <button class="btn sup-b n" onclick="openSupplyExport()"><i class="ti ti-file-export"></i><span>تصدير متقدم</span></button>
+          <button id="viewDamagedBtn" class="btn sup-b d" onclick="bbGoSection('damaged_store')">🗑️ القناني التالفة (0)</button>
+          <button class="btn sup-b r" onclick="toast('الإتلاف — قيد التصميم','info',4000)"><i class="ti ti-trash"></i><span>إتلاف</span></button>
         </div>
         <div id="supplyTypeGrid" class="comp-stock-grid" style="margin-bottom:16px"></div>
         <div id="supplyGrid"></div>

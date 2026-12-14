@@ -10,6 +10,7 @@ const SRV_COMPS = [ ['دم كامل','دم كامل'], ['دم مضغوط','دم 
 const SRV_BTYPES = ['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي','تريما'];
 const SRV_BT8 = ['A+','A-','B+','B-','O+','O-','AB+','AB-'], SRV_ABO = ['A','B','AB','O'];
 const SRV_SANE = 500, SRV_PATIENT = '__patient__', SRV_PATIENT_LBL = 'المريض / المتبرع (استرجاع مباشر)';
+const srvRid=()=>{ try{ return crypto.randomUUID(); }catch(e){ return 'r'+Date.now()+Math.random().toString(36).slice(2,8); } };
 let _srvRows = [], _srvSeq = 0, _srvBusy = false;
 const srvEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
 const srvCompLbl = c => (SRV_COMPS.find(x=>x[0]===c)||[c,c])[1];
@@ -43,7 +44,7 @@ function srvEnsureModal(){
     </style>
     <div class="modal" style="width:min(1300px,98vw);max-height:94vh">
       <div class="modal-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span><i class="ti ti-arrow-back-up"></i> الاسترجاع</span>
-        <button class="btn" style="font-size:14px;padding:5px 10px" onclick="srvHistory()"><i class="ti ti-history"></i> سجل الاسترجاع</button></div>
+        <button class="btn" style="font-size:14px;padding:5px 10px" onclick="srvHistory()"><i class="ti ti-history"></i> أرشيف الاسترجاع</button></div>
       <div class="modal-body">
         <div class="srv-head">
           <div class="fgrp"><label>اسم المستشفى *</label>
@@ -348,7 +349,7 @@ async function srvSubmit(){
     }
     if(done.length){
       try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'supply_return',record_id:null,
-        new_values:{hospital:h.hosp===SRV_PATIENT?null:h.label,source:h.hosp===SRV_PATIENT?'patient':'hospital',notes:h.notes||null,count:done.length,bottles:done}}); }catch(e){ console.log('return audit:',e); }
+        new_values:{rid:srvRid(),hospital:h.hosp===SRV_PATIENT?null:h.label,source:h.hosp===SRV_PATIENT?'patient':'hospital',notes:h.notes||null,count:done.length,bottles:done}}); }catch(e){ console.log('return audit:',e); }
     }
     if(failed){
       toast('⛔ توقّف عند القنينة '+failed.r.num+': '+(failed.e.message||failed.e)+(done.length?' — أُضيفت قبلها '+done.length+' (تظهر بالأخضر)، أصلح السطر ثم احفظ لإكمال الباقي':''),'error',10000);
@@ -362,20 +363,5 @@ async function srvSubmit(){
   }finally{ _srvBusy=false; load(false); srvProgress(); if(_q0!==null && typeof bbqLeave==='function') await bbqLeave(_q0); }
 }
 
-// سجل الاسترجاع: آخر العمليات (من سجل التدقيق)
-async function srvHistory(){
-  let m=G('supplyReturnHist');
-  if(!m){ m=document.createElement('div'); m.className='overlay'; m.id='supplyReturnHist'; m.style.zIndex=9200; m.onclick=e=>{ if(e.target===m) m.classList.remove('on'); }; document.body.appendChild(m); }
-  const shell=h=>{ m.innerHTML='<div class="modal" style="width:min(760px,96vw);max-height:90vh"><div class="modal-title"><i class="ti ti-history"></i> سجل الاسترجاع</div><div class="modal-body" style="max-height:70vh;overflow:auto">'+h+'</div><div class="modal-foot"><button class="btn" onclick="G(\'supplyReturnHist\').classList.remove(\'on\')">إغلاق</button></div></div>'; };
-  shell('<div class="empty"><p>جاري التحميل…</p></div>'); m.classList.add('on');
-  try{
-    const{data,error}=await db.from('audit_log').select('created_at,user_name,new_values').eq('table_name','supply_return').order('created_at',{ascending:false}).limit(100);
-    if(error) throw error;
-    if(!(data||[]).length){ shell('<div class="empty"><p>لا توجد عمليات استرجاع مسجّلة بعد</p></div>'); return; }
-    shell(data.map(x=>{ const v=x.new_values||{}, b=(v.bottles||[]);
-      return '<div style="border:1px solid #E5E7EB;border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'
-        +srvEsc(v.source==='patient'?SRV_PATIENT_LBL:(v.hospital||'—'))+'</b><span style="color:#6B7280;font-size:14px">'+srvEsc((typeof bbDmyTime==='function'?bbDmyTime(x.created_at):x.created_at)||'')+' — '+srvEsc(x.user_name||'')+'</span></div>'
-        +'<div style="margin-top:4px;font-size:15px">'+(v.count||b.length)+' قنينة: '+b.map(y=>'<span style="display:inline-block;background:#F3F4F6;border-radius:8px;padding:1px 8px;margin:2px;font-weight:800">'+srvEsc(y.num)+(y.kind==='new'?' <small style="color:#B45309">جديدة</small>':'')+'</span>').join('')+'</div>'
-        +(v.notes?'<div style="margin-top:4px;color:#92400E;font-size:14px">📝 '+srvEsc(v.notes)+'</div>':'')+'</div>'; }).join(''));
-  }catch(e){ shell('<div class="empty"><p>تعذّر التحميل: '+srvEsc(e.message||e)+'</p></div>'); }
-}
+// سجل الاسترجاع: يفتح تبويب «أرشيف الاسترجاع» (فيه التعديل)
+function srvHistory(){ srvClose(); if(typeof openSupplyArch==='function') openSupplyArch('return'); }

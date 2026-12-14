@@ -6,7 +6,7 @@ const SA_BT = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
 const SA_CT = ['دم كامل','دم مضغوط','دم مفلتر','صفائح دموية','بلازما','بروتين بارد'];
 const SA_CL = {'دم كامل':'دم','دم مضغوط':'دم مضغوط','دم مفلتر':'دم مفلتر','صفائح دموية':'صفيحات دموية','بلازما':'بلازما','بروتين بارد':'Cryo'};
 const SA_KIND = {hand:'باي هاند', hospital:'مستشفيات'};
-let _saExt=[], _saBookRecs=[], _saTab='hospital', _saData=[], _saStats=null, _saBooksRaw=[], _saOpen=new Set(), _saBusy=false, _saHosp=null;
+let _saRet=[], _saExt=[], _saBookRecs=[], _saTab='hospital', _saData=[], _saStats=null, _saBooksRaw=[], _saOpen=new Set(), _saBusy=false, _saHosp=null;
 const saEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
 const saD = v => v ? fd(v) : '—';
 const saLbl = c => SA_CL[c]||c;
@@ -73,6 +73,7 @@ function saEnsure(){
       <div class="sa-tabs">
         <div class="sa-tab" id="sat-hospital" onclick="saTab('hospital')">🏥 أرشيف المستشفيات</div>
         <div class="sa-tab" id="sat-hand" onclick="saTab('hand')">🤝 أرشيف الباي هاند</div>
+        <div class="sa-tab" id="sat-return" onclick="saTab('return')">↩️ أرشيف الاسترجاع</div>
         <div class="sa-tab" id="sat-stats" onclick="saTab('stats')">📊 إحصائيات التجهيز</div>
       </div>
       <div class="sa-bar">
@@ -97,10 +98,11 @@ function saClear(){ ['sa-from','sa-to','sa-q'].forEach(i=>G(i).value=''); saLoad
 let _saQt=null; function saQ(){ clearTimeout(_saQt); _saQt=setTimeout(()=>{ if(_saTab==='stats') saRenderStats(); else saLoad(); },350); }
 function saTab(t){
   _saTab=t; _saOpen.clear(); _saHosp=null;
-  ['hospital','hand','stats'].forEach(k=>G('sat-'+k).classList.toggle('on',k===t));
+  ['hospital','hand','return','stats'].forEach(k=>G('sat-'+k).classList.toggle('on',k===t));
   G('sa-qwrap').style.display = '';
   G('sa-q').value='';
-  G('sa-qlbl').textContent = t==='hospital' ? 'بحث: مستشفى / رقم كتاب / رقم قنينة' : t==='stats' ? 'بحث برقم الكتاب أو المستشفى (يظهر بجدول الكتب)' : 'بحث: مريض / مستشفى / رقم قنينة';
+  document.querySelectorAll('#supplyArchModal .sa-bar button[onclick^="saExport"]').forEach(b=>b.style.display=t==='return'?'none':'');
+  G('sa-qlbl').textContent = t==='return' ? 'بحث: مستشفى / رقم قنينة / ملاحظة' : t==='hospital' ? 'بحث: مستشفى / رقم كتاب / رقم قنينة' : t==='stats' ? 'بحث برقم الكتاب أو المستشفى (يظهر بجدول الكتب)' : 'بحث: مريض / مستشفى / رقم قنينة';
   saLoad();
 }
 async function saLoad(){
@@ -115,6 +117,9 @@ async function saLoad(){
       _saExt=await saLoadExt(from,to);
       const ar=await db.rpc('dispatch_archive',{p_kind:'hospital',p_from:from,p_to:to,p_q:null}); _saBooksRaw=ar.error?[]:(ar.data||[]);
       saRenderStats();
+    } else if(_saTab==='return'){
+      _saRet=await saLoadReturns(from,to,G('sa-q').value.trim());
+      saRenderReturns();
     } else {
       const{data,error}=await db.rpc('dispatch_archive',{p_kind:_saTab,p_from:from,p_to:to,p_q:G('sa-q').value.trim()||null}); if(error) throw error;
       _saData=data||[];
@@ -681,4 +686,63 @@ function saExport(fmt){
     ${d.sections.map(tbl).join('')}
     <div class="ft"><span>تطبيق كرار</span><span>${saEsc(UPROF?.full_name||'')}</span></div>
     <script>setTimeout(function(){window.print()},500)<\/script></body></html>`);
+}
+
+
+// ================================================================
+// أرشيف الاسترجاع: يُقرأ من سجل التدقيق (supply_return = العملية، supply_return_edit = تعديل عليها؛ آخر تعديل يغلب).
+// التعديل (المستشفى/المصدر/الملاحظات) يُحفظ كسجل جديد بدون المساس بسجل العملية الأصلي ولا بأرصدة القناني.
+// ================================================================
+const saRetLocalDay = iso => { try{ return _bbYmd(new Date(iso)); }catch(e){ return String(iso||'').slice(0,10); } };
+async function saLoadReturns(from,to,q){
+  const{data,error}=await db.from('audit_log').select('id,created_at,user_name,table_name,new_values').in('table_name',['supply_return','supply_return_edit']).order('created_at',{ascending:false}).limit(2000);
+  if(error) throw error;
+  if(data && data._cached) throw new Error('لا يوجد اتصال — الأرشيف يُقرأ من الخادم');
+  const rows=(data||[]).slice().reverse();                 // من الأقدم للأحدث ليُطبَّق التعديل بترتيبه
+  const ops=new Map();
+  rows.forEach(r=>{ const v=r.new_values||{};
+    if(r.table_name==='supply_return'){ const rid=v.rid||('a'+r.id); ops.set(rid,{rid,auditId:r.id,created:r.created_at,date:saRetLocalDay(r.created_at),by:r.user_name,hospital:v.hospital||null,source:v.source||'hospital',notes:v.notes||'',bottles:v.bottles||[],edits:0,orig:{hospital:v.hospital||null,source:v.source||'hospital',notes:v.notes||''}}); }
+    else { const o=ops.get(v.rid); if(o){ if('hospital' in v) o.hospital=v.hospital||null; if(v.source) o.source=v.source; if('notes' in v) o.notes=v.notes||''; o.edits++; o.lastEditBy=r.user_name; o.lastEditAt=r.created_at; } } });
+  let list=[...ops.values()].sort((a,b)=>String(b.created).localeCompare(String(a.created)));
+  if(from) list=list.filter(o=>o.date>=from); if(to) list=list.filter(o=>o.date<=to);
+  if(q){ const t=q.toLowerCase(); list=list.filter(o=>(o.hospital||'').toLowerCase().includes(t)||(o.notes||'').toLowerCase().includes(t)||(o.source==='patient'&&'مريض مباشر'.includes(t))||o.bottles.some(b=>String(b.num).includes(t))); }
+  return list;
+}
+const saRetSrc = o => o.source==='patient' ? 'المريض / المتبرع (استرجاع مباشر)' : (o.hospital||'—');
+function saRenderReturns(){
+  const body=G('sa-body'), list=_saRet;
+  if(!list.length){ body.innerHTML='<div class="empty"><i class="ti ti-arrow-back-up"></i><p>لا توجد عمليات استرجاع'+(G('sa-q').value||G('sa-from').value||G('sa-to').value?' مطابقة للفلتر':' محفوظة')+'</p></div>'; return; }
+  const tot=list.reduce((n,o)=>n+(o.bottles||[]).length,0);
+  const can=UPROF?.role==='admin'||hasPermission('supply'), vo=typeof bbViewOnly==='function'&&bbViewOnly();
+  body.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><span class="sa2-b n">${list.length} عملية</span><span class="sa2-b g">${tot} قنينة</span></div>`
+    +saDays(list,o=>o.date,o=>{
+      const i=list.indexOf(o), open=_saOpen.has('ret:'+o.rid);
+      return `<div class="sa2-card${open?' open':''}"><div class="sa2-head" onclick="saRetToggle('${o.rid}')"><div class="sa2-ic">↩️</div>
+        <div><div class="sa2-t">${saEsc(saRetSrc(o))}</div><div class="sa2-s"><span>👤 ${saEsc(o.by||'—')}</span>${o.edits?'<span class="sa2-b o">عُدِّلت '+o.edits+' مرة</span>':''}</div>
+          <div class="sa2-badges"><span class="sa2-b n">${o.bottles.length} قنينة</span>${o.bottles.some(b=>b.kind==='new')?'<span class="sa2-b o">فيها قناني جديدة</span>':''}</div>
+          ${o.notes?'<div style="margin-top:6px;color:#92400E;font-size:13.5px;overflow-wrap:anywhere">📝 '+saEsc(o.notes)+'</div>':''}</div>
+        <div class="sa2-act" onclick="event.stopPropagation()">${can&&!vo?'<button class="btn" onclick="saRetEdit(\''+o.rid+'\')"><i class="ti ti-edit"></i> تعديل</button>':''}<i class="ti ti-chevron-down sa2-chev"></i></div></div>
+        ${open?'<div class="sa2-body"><div class="sa2-chips">'+o.bottles.map(b=>'<span class="sa2-chip">'+saEsc(b.num)+(b.comp?' <small style="color:#6B7280;font-weight:700">'+saEsc(saLbl(b.comp))+'</small>':'')+(b.kind==='new'?' <small style="color:#B45309">جديدة</small>':(b.from?' <small style="color:#6B7280">من '+saEsc(b.from)+'</small>':''))+'</span>').join('')+'</div>'
+          +(o.edits?'<div style="margin-top:8px;font-size:13px;color:#6B7280">آخر تعديل: '+saEsc(o.lastEditBy||'')+' — '+saEsc(bbDmyTime(o.lastEditAt))+'</div>':'')+'</div>':''}</div>`; });
+}
+function saRetToggle(rid){ const k='ret:'+rid; _saOpen.has(k)?_saOpen.delete(k):_saOpen.add(k); saRenderReturns(); }
+function saRetEdit(rid){
+  const o=_saRet.find(x=>x.rid===rid); if(!o) return;
+  saModal('تعديل عملية استرجاع ('+o.bottles.length+' قنينة)',
+    `<div class="fgrp"><label>المصدر</label><select id="sre-src" onchange="G('sre-hosp').disabled=this.value==='patient'"><option value="hospital"${o.source!=='patient'?' selected':''}>مستشفى</option><option value="patient"${o.source==='patient'?' selected':''}>المريض / المتبرع (استرجاع مباشر)</option></select></div>
+     ${saHospIn('sre-hosp',o.source==='patient'?'':o.hospital)}
+     <div class="fgrp"><label>ملاحظات</label><textarea id="sre-notes" rows="3" style="width:100%;font-family:inherit;font-size:16px">${saEsc(o.notes||'')}</textarea></div>
+     <div style="font-size:12.5px;color:#6B7280">التعديل يخص سجل الاسترجاع فقط. أرقام القناني ورصيدها لا تتغير؛ لتصحيح قنينة استخدم الأرشيف أو أدوات المخزون.</div>`,
+  async()=>{
+    if(_saBusy) return; const src=G('sre-src').value, h=(G('sre-hosp').value||'').trim(), notes=(G('sre-notes').value||'').trim();
+    if(src!=='patient' && !h){ toast('اكتب اسم المستشفى','error'); return; }
+    const hosp=src==='patient'?null:h;
+    if(hosp===(o.source==='patient'?null:o.hospital) && src===o.source && notes===(o.notes||'')){ G('supplyArchEdit').remove(); return; }
+    _saBusy=true; load(true);
+    try{ const{error}=await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'supply_return_edit',record_id:null,
+          new_values:{rid:o.rid,hospital:hosp,source:src,notes:notes||null,before:{hospital:o.hospital,source:o.source,notes:o.notes||null}}});
+      if(error) throw error;
+      G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل','success'); await saLoad();
+    }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+  });
 }
