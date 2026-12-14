@@ -1,0 +1,381 @@
+// ================================================================
+// الاسترجاع (التجهيز) — قنينة رجعت من المريض الذي سُحبت له أو من المستشفى فتُضاف لرصيد التجهيز.
+// نافذة: المستشفى (قائمة) + عدد القناني (أي أرقام عربية/إنكليزية تُحوَّل إنكليزية) + ملاحظات، ثم تتولّد أسطر بعدد القناني.
+// كل سطر: رقم القنينة (يدوي) ← إن كانت مجهَّزة سابقاً تُملأ بياناتها تلقائياً (وتُقفل حتى لا تُغيَّر فصيلة قنينة معروفة)،
+//   وإن لم تكن مسجّلة أصلاً تُدخل بياناتها يدوياً (الفصيلة، نوع القنينة، المكوّن، تاريخ السحب، تاريخ النفاد) وتُضاف كقنينة جديدة.
+// الحفظ: المجهَّزة سابقاً تُرجَع بنفس دالة «إرجاع القنينة للرصيد» الموجودة بالأرشيف (dispatch_remove_bottle)، فتعود للرصيد في مكانها الطبيعي.
+// مطابقة القناني تحتاج اتصالاً (تُقرأ من الخادم)؛ لا يُحفظ شيء قبل أن يكتمل كل الأسطر.
+// ================================================================
+const SRV_COMPS = [ ['دم كامل','دم كامل'], ['دم مضغوط','دم مضغوط'], ['دم مفلتر','دم مفلتر'], ['بلازما','بلازما'], ['صفائح دموية','صفيحات دموية'], ['بروتين بارد','Cryo'] ];
+const SRV_BTYPES = ['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي','تريما'];
+const SRV_BT8 = ['A+','A-','B+','B-','O+','O-','AB+','AB-'], SRV_ABO = ['A','B','AB','O'];
+const SRV_SANE = 500, SRV_PATIENT = '__patient__', SRV_PATIENT_LBL = 'المريض / المتبرع (استرجاع مباشر)';
+let _srvRows = [], _srvSeq = 0, _srvBusy = false;
+const srvEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
+const srvCompLbl = c => (SRV_COMPS.find(x=>x[0]===c)||[c,c])[1];
+const srvOnline = () => !(navigator.onLine===false || (typeof IS_ONLINE!=='undefined' && IS_ONLINE===false));
+const srvBtList = c => (typeof bbNoSign==='function' && bbNoSign(c)) ? SRV_ABO : SRV_BT8;
+function srvStLbl(s){ return (typeof _BB_ST!=='undefined' && _BB_ST[s]) || (typeof AUDIT_STATUS_LABELS!=='undefined' && AUDIT_STATUS_LABELS[s]) || s; }
+
+function srvEnsureModal(){
+  let m = G('supplyReturnModal');
+  if(!m){
+    m = document.createElement('div'); m.className='overlay'; m.id='supplyReturnModal';
+    m.innerHTML = `<style>
+      #supplyReturnModal .modal{overflow-x:hidden}
+      #supplyReturnModal input,#supplyReturnModal select,#supplyReturnModal textarea{font-size:19px;min-height:50px;padding:8px 12px;box-sizing:border-box;width:100%;min-width:0}
+      #supplyReturnModal textarea{min-height:50px;resize:vertical;font-family:inherit}
+      #supplyReturnModal .srv-head{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,2fr);gap:10px;align-items:start;direction:rtl}
+      #supplyReturnModal .srv-head>*{min-width:0}
+      #supplyReturnModal .srv-row{border:1px solid #E5E7EB;border-radius:12px;margin-bottom:9px;background:#fff;padding:9px 10px;direction:rtl}
+      #supplyReturnModal .srv-row.ok{border-color:#86EFAC;background:#F0FDF4}
+      #supplyReturnModal .srv-row.bad{border-color:#FECACA;background:#FEF2F2}
+      #supplyReturnModal .srv-row.done{border-color:#16A34A;background:#DCFCE7;opacity:.85}
+      #supplyReturnModal .srv-grid{display:grid;grid-template-columns:36px repeat(6,minmax(0,1fr));gap:8px;align-items:end}
+      #supplyReturnModal .srv-grid>*{min-width:0}
+      #supplyReturnModal .srv-n{font-weight:800;color:#9CA3AF;text-align:center;padding-bottom:12px}
+      #supplyReturnModal .srv-l{display:block;font-size:12.5px;font-weight:700;color:#6B7280;margin-bottom:2px}
+      #supplyReturnModal .srv-info{font-size:14px;font-weight:700;color:#374151;margin-top:6px;overflow-wrap:anywhere}
+      #supplyReturnModal .srv-msg{font-size:13.5px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}
+      #supplyReturnModal .srv-hint{border:1.5px dashed #D1D5DB;border-radius:12px;padding:26px 12px;text-align:center;color:#6B7280;font-size:15px}
+      #supplyReturnModal select:disabled,#supplyReturnModal input:disabled{background:#F3F4F6;color:#111827;opacity:1}
+      @media(max-width:900px){ #supplyReturnModal .srv-head{grid-template-columns:1fr 1fr} #supplyReturnModal .srv-grid{grid-template-columns:30px repeat(2,minmax(0,1fr))} }
+    </style>
+    <div class="modal" style="width:min(1300px,98vw);max-height:94vh">
+      <div class="modal-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span><i class="ti ti-arrow-back-up"></i> الاسترجاع</span>
+        <button class="btn" style="font-size:14px;padding:5px 10px" onclick="srvHistory()"><i class="ti ti-history"></i> سجل الاسترجاع</button></div>
+      <div class="modal-body">
+        <div class="srv-head">
+          <div class="fgrp"><label>اسم المستشفى *</label>
+            <select id="srv-hosp" onchange="G('srv-hosp-o').style.display=this.value==='أخرى'?'block':'none';srvBuild()"></select>
+            <input type="text" id="srv-hosp-o" placeholder="اكتب اسم المستشفى" oninput="srvBuild()" style="display:none;margin-top:5px"></div>
+          <div class="fgrp"><label>عدد القناني المسترجعة *</label>
+            <input type="text" inputmode="numeric" id="srv-cnt" placeholder="مثال: 4" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');srvBuild()"></div>
+          <div class="fgrp"><label>ملاحظات</label>
+            <textarea id="srv-notes" rows="1" placeholder="سبب الاسترجاع أو أي ملاحظة (اختياري)"></textarea></div>
+        </div>
+        <div id="srv-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
+        <div id="srv-rows"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="srvClose()"><i class="ti ti-x"></i> إلغاء</button>
+        <button class="btn btn-p" id="srv-go" onclick="srvSubmit()" disabled><i class="ti ti-check"></i> إضافة للرصيد</button>
+      </div></div>`;
+    document.body.appendChild(m);
+  }
+  // قائمة المستشفيات تُبنى بكل فتح (لتشمل أي إضافة/تعديل من الإعدادات)
+  const act = (typeof hospActive==='function') ? hospActive() : [...(G('rc-hosp')?.options||[])].map(o=>o.value).filter(v=>v && v!=='أخرى');
+  G('srv-hosp').innerHTML = '<option value="">— اختر —</option>' + act.map(h=>'<option value="'+srvEsc(h)+'">'+srvEsc(h)+'</option>').join('')
+    + '<option value="أخرى">أخرى</option><option value="'+SRV_PATIENT+'">'+SRV_PATIENT_LBL+'</option>';
+}
+
+function srvClose(){ G('supplyReturnModal')?.classList.remove('on'); }
+
+async function srvOpen(){
+  if(typeof bbViewOnly==='function' && bbViewOnly()){ toast('👁️ حسابك للمعاينة فقط','warning',3500); return; }
+  if(!(UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('supply')))){ toast('⛔ ما عندك صلاحية التجهيز','error'); return; }
+  if(!srvOnline()){ toast('الاسترجاع يحتاج اتصالاً بالإنترنت لمطابقة القناني مع الخادم','error',5000); return; }
+  srvEnsureModal();
+  ['srv-hosp-o','srv-cnt','srv-notes'].forEach(i=>G(i).value='');
+  G('srv-hosp').value=''; G('srv-hosp-o').style.display='none';
+  _srvRows=[]; G('srv-rows').innerHTML='';
+  srvBuild();
+  G('supplyReturnModal').classList.add('on');
+  setTimeout(()=>G('srv-hosp').focus(),50);
+}
+
+function srvHeader(){
+  const sel=G('srv-hosp').value; let hosp=sel, label=sel;
+  if(sel==='أخرى'){ hosp=G('srv-hosp-o').value.trim(); label=hosp; }
+  else if(sel===SRV_PATIENT){ hosp=SRV_PATIENT; label=SRV_PATIENT_LBL; }
+  const cnt=parseInt(G('srv-cnt').value)||0;
+  return { hosp, label, cnt, notes:(G('srv-notes').value||'').trim(), ok: !!(hosp && cnt>0 && cnt<=SRV_SANE) };
+}
+
+// يولّد/يُنقص الأسطر لتطابق العدد — سطر فيه قنينة لا يُحذف تلقائياً (فقط بزر الحذف) حتى لا يضيع إدخال بالخطأ
+function srvBuild(){
+  const h=srvHeader(), box=G('srv-rows');
+  if(!h.ok){
+    const why = h.cnt>SRV_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'اختر المستشفى واكتب عدد القناني المسترجعة لتظهر أسطر القناني';
+    if(!_srvRows.length) box.innerHTML='<div class="srv-hint"><i class="ti ti-list-numbers" style="font-size:26px;display:block;margin-bottom:6px"></i>'+why+'</div>';
+    else { if(!G('srv-hint2')){ const d=document.createElement('div'); d.id='srv-hint2'; d.style.cssText='color:#B45309;font-size:13.5px;font-weight:700;margin-bottom:6px'; box.prepend(d); } G('srv-hint2').textContent='⚠️ '+why; }
+    srvProgress(); return;
+  }
+  G('srv-hint2')?.remove();
+  if(!_srvRows.length) box.innerHTML='';
+  while(_srvRows.length<h.cnt) srvAddRow();
+  while(_srvRows.length>h.cnt){
+    const last=_srvRows[_srvRows.length-1];
+    if(last.num || last.done) break;
+    G('srvr-'+last.id)?.remove(); _srvRows.pop();
+  }
+  srvRenumber(); srvProgress();
+}
+function srvRenumber(){ _srvRows.forEach((r,i)=>{ const n=G('srvN-'+r.id); if(n) n.textContent=i+1; }); }
+
+function srvAddRow(){
+  const id=++_srvSeq;
+  _srvRows.push({id, num:'', mode:'', cands:[], pick:null, comp:'', candId:'', looked:0, done:false, queued:false, err:''});
+  const d=document.createElement('div'); d.className='srv-row'; d.id='srvr-'+id;
+  d.innerHTML=`<div class="srv-grid">
+      <div class="srv-n" id="srvN-${id}"></div>
+      <div><span class="srv-l">رقم القنينة</span><input type="text" inputmode="numeric" id="srvn-${id}" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="srvLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();srvLookup(${id},true)}"></div>
+      <div><span class="srv-l">الفصيلة</span><select id="srvb-${id}" onchange="srvEdit(${id})"></select></div>
+      <div><span class="srv-l">نوع القنينة</span><select id="srvt-${id}" onchange="srvEdit(${id})"></select></div>
+      <div><span class="srv-l">نوع المكوّن</span><select id="srvc-${id}" onchange="srvCompChange(${id})"></select></div>
+      <div><span class="srv-l">تاريخ السحب</span><input type="date" id="srvd-${id}" onchange="srvEdit(${id})"></div>
+      <div><span class="srv-l">تاريخ النفاد</span><input type="date" id="srve-${id}" onchange="srvEdit(${id})"></div>
+    </div>
+    <div class="srv-info" id="srvi-${id}"></div>
+    <div class="srv-msg" id="srvm-${id}"></div>
+    <div id="srvx-${id}" style="margin-top:4px"><button class="btn" title="حذف هذا السطر" onclick="srvDelRow(${id})" style="padding:3px 8px;color:#B91C1C;font-size:13px"><i class="ti ti-trash"></i> حذف السطر</button></div>`;
+  G('srv-rows').appendChild(d);
+  srvFillSelects(id, {});
+}
+
+function srvDelRow(id){
+  const r=_srvRows.find(x=>x.id===id); if(!r || r.done) return;
+  if(_srvRows.length<=1){ G('srvn-'+id).value=''; srvLookup(id); return; }
+  const h=srvHeader(), wasOver=_srvRows.length>h.cnt;
+  _srvRows=_srvRows.filter(x=>x.id!==id); G('srvr-'+id)?.remove();
+  if(!wasOver) G('srv-cnt').value=String(_srvRows.length);
+  srvRenumber(); srvResolveAll(); srvProgress();
+}
+
+// تعبئة القوائم المنسدلة للسطر بالقيم (v = {bt, type, comp, draw, exp}) مع الحفاظ على المختار
+function srvFillSelects(id, v){
+  const comp = v.comp!==undefined ? v.comp : (G('srvc-'+id)?.value||'');
+  const opt=(val,txt,sel)=>'<option value="'+srvEsc(val)+'"'+(sel?' selected':'')+'>'+srvEsc(txt)+'</option>';
+  const cEl=G('srvc-'+id), tEl=G('srvt-'+id), bEl=G('srvb-'+id);
+  const cur={ c:comp, t:v.type!==undefined?v.type:tEl.value, b:v.bt!==undefined?v.bt:bEl.value };
+  cEl.innerHTML='<option value="">— اختر —</option>'+SRV_COMPS.map(c=>opt(c[0],c[1],c[0]===cur.c)).join('');
+  tEl.innerHTML='<option value="">— اختر —</option>'+SRV_BTYPES.map(t=>opt(t,t,t===cur.t)).join('');
+  const list=srvBtList(cur.c); let bv=cur.b; if(bv && !list.includes(bv)){ const stripped=String(bv).replace(/[+\-−]/g,''); bv = list.includes(stripped)?stripped:''; }
+  bEl.innerHTML='<option value="">— اختر —</option>'+list.map(b=>opt(b,b,b===bv)).join('');
+  if(v.draw!==undefined) G('srvd-'+id).value=v.draw||'';
+  if(v.exp!==undefined) G('srve-'+id).value=v.exp||'';
+}
+function srvLock(id,lock){ ['srvb-','srvt-','srvd-','srve-'].forEach(p=>{ const e=G(p+id); if(e) e.disabled=lock; }); }
+
+// مطابقة رقم القنينة مع الخادم: القناني المجهَّزة (dispatched) بهذا الرقم، مع الصفيحات المدموجة التي يدخل الرقم ضمن pool_numbers
+async function srvLookup(id,enter){
+  const r=_srvRows.find(x=>x.id===id); if(!r || r.done) return;
+  const num=parseInt(G('srvn-'+id).value)||0;
+  if(num && num===r.looked){ if(enter) srvNext(id); return; }
+  r.looked=num; r.num=num||''; r.mode=''; r.cands=[]; r.pick=null; r.err=''; r.comp=''; r.candId='';
+  srvFillSelects(id,{bt:'',type:'',comp:'',draw:'',exp:''}); srvLock(id,false);
+  G('srvi-'+id).textContent=''; G('srvm-'+id).textContent='';
+  if(!num){ srvResolveAll(); return; }
+  const bad=t=>{ r.mode='bad'; r.err=t; srvPaint(r); srvProgress(); };
+  if(!srvOnline()) return bad('⛔ لا يوجد اتصال — لا يمكن مطابقة القنينة مع الخادم');
+  G('srvm-'+id).style.color='#6B7280'; G('srvm-'+id).textContent='جاري المطابقة…';
+  try{
+    const FULL='id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,expiry_date,unit_suffix,pool_numbers,bottle_note,dispatch_hospital,dispatch_date,dispatch_book_no,dispatch_patient';
+    let res=await db.from('blood_donations').select(FULL).eq('bottle_number',num).eq('is_deleted',false);
+    if(res.error && /unit_suffix|dispatch_|pool_numbers|bottle_note/.test(res.error.message||'')) res=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,expiry_date,bottle_note').eq('bottle_number',num).eq('is_deleted',false);
+    if(res.error) return bad('تعذر البحث: '+res.error.message);
+    if(res._cached) return bad('⛔ لا يوجد اتصال — النتيجة ليست من الخادم');
+    if(r.looked!==num) return;
+    const rows=(res.data||[]).slice();
+    // صفيحات مدموجة (Bolling) رقم هذه القنينة أحد أعضائها
+    try{
+      const pp=await db.from('blood_donations').select(FULL).eq('component_type','صفائح دموية').eq('is_deleted',false).not('pool_numbers','is',null).ilike('pool_numbers','%'+num+'%');
+      if(!pp.error) (pp.data||[]).filter(x=>String(x.pool_numbers).split(/[^0-9]+/).filter(Boolean).includes(String(num))).forEach(x=>{ if(!rows.some(y=>y.id===x.id)) rows.push(x); });
+    }catch(e){}
+    if(r.looked!==num) return;
+    if(!rows.length){ r.mode='new'; srvPaint(r); srvProgress(); return; }     // غير مسجّلة أصلاً ← إدخال يدوي
+    const disp=rows.filter(x=>x.status==='dispatched');
+    if(!disp.length){
+      const sts=[...new Set(rows.map(x=>srvStLbl(x.status)))].join('، ');
+      return bad('⛔ القنينة '+num+' موجودة بحالة «'+sts+'» وليست مجهَّزة — لا تُسترجع (إن كانت قنينة مختلفة بنفس الرقم راجع المسؤول)');
+    }
+    r.mode='match'; r.cands=disp;
+    srvResolveAll();
+    if(enter && r.pick) srvNext(id);
+  }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
+}
+function srvNext(id){ const i=_srvRows.findIndex(x=>x.id===id); const nx=_srvRows[i+1]; if(nx) G('srvn-'+nx.id)?.focus(); }
+
+// تحديد القنينة المطابقة لكل سطر (المكوّن، ثم الوحدة A/B بنفس المكوّن) بدون أن يأخذ سطران نفس القنينة
+function srvResolveAll(){
+  _srvRows.forEach(r=>{ if(r.mode==='match') r.pick=null; });
+  _srvRows.forEach(r=>{
+    if(r.mode!=='match' || r.done) return;
+    const comps=[...new Set(r.cands.map(x=>x.component_type||'دم كامل'))];
+    const comp = comps.length===1 ? comps[0] : r.comp;
+    r.compOpts=comps;
+    if(!comp){ srvPaint(r); return; }
+    const taken=new Set(_srvRows.filter(x=>x.id!==r.id && x.pick).map(x=>x.pick.id));
+    const cc=r.cands.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||'')));
+    r.sameComp=cc;
+    const want = r.candId ? cc.find(x=>x.id===r.candId && !taken.has(x.id)) : null;
+    const hit = want || cc.find(x=>!taken.has(x.id)) || null;
+    r.pick=hit; r.comp=comp;
+    if(!hit) r.err='⛔ كل وحدات «'+srvCompLbl(comp)+'» لهذا الرقم مأخوذة بأسطر أخرى';
+    else r.err='';
+  });
+  _srvRows.forEach(srvPaint); srvProgress();
+}
+function srvCompChange(id){
+  const r=_srvRows.find(x=>x.id===id); if(!r || r.done) return;
+  if(r.mode==='match'){ r.comp=G('srvc-'+id).value; r.candId=''; srvResolveAll(); return; }
+  srvFillSelects(id,{comp:G('srvc-'+id).value}); srvEdit(id);   // قائمة الفصيلة تتبدّل (ABO فقط للبلازما/الصفيحات/Cryo)
+}
+function srvPickCand(id,v){ const r=_srvRows.find(x=>x.id===id); if(r){ r.candId=v; srvResolveAll(); } }
+function srvEdit(id){ const r=_srvRows.find(x=>x.id===id); if(r && !r.done){ srvPaint(r); srvProgress(); } }
+
+// حالة السطر: ok / bad / '' (ناقص) + رسالة
+function srvRowState(r){
+  if(r.done) return {st:'done', msg:r.queued?'✓ أُضيفت (بالطابور — تُنفَّذ عند عودة الاتصال)':'✓ أُضيفت للرصيد'};
+  if(!r.num) return {st:'', msg:''};
+  if(r.mode==='bad') return {st:'bad', msg:r.err};
+  if(!r.mode) return {st:'', msg:''};
+  const today=bbToday();
+  const dupNum=_srvRows.some(x=>x!==r && x.num && String(x.num)===String(r.num) && x.mode==='new' && r.mode==='new' && (x.id<r.id) && G('srvc-'+x.id)?.value===G('srvc-'+r.id)?.value);
+  if(r.mode==='match'){
+    if(r.err) return {st:'bad', msg:r.err};
+    if(!r.pick){ return {st:'', msg:'اختر المكوّن المسترجع للقنينة '+r.num}; }
+    const p=r.pick, w=[];
+    if(p.expiry_date && p.expiry_date<today) w.push('⚠️ منتهية الصلاحية — ستُنقل تلقائياً إلى التالفة بعد الإضافة');
+    const h=srvHeader();
+    if(h.ok && h.hosp!==SRV_PATIENT && p.dispatch_hospital && String(p.dispatch_hospital).trim()!==h.hosp) w.push('⚠️ كانت مجهَّزة إلى «'+p.dispatch_hospital+'» وليس «'+h.hosp+'»');
+    return {st:'ok', msg:w.join(' — '), warn:w.length>0};
+  }
+  // new
+  const v=srvVals(r.id), miss=[];
+  if(!v.comp) miss.push('نوع المكوّن'); if(!v.type) miss.push('نوع القنينة'); if(!v.bt) miss.push('الفصيلة'); if(!v.draw) miss.push('تاريخ السحب'); if(!v.exp) miss.push('تاريخ النفاد');
+  if(dupNum) return {st:'bad', msg:'⛔ نفس الرقم والمكوّن مكرر بسطر آخر'};
+  if(miss.length) return {st:'', msg:'قنينة غير مسجّلة سابقاً — أكمل: '+miss.join('، ')};
+  if(v.draw>today) return {st:'bad', msg:'⛔ تاريخ السحب بالمستقبل'};
+  if(v.exp<v.draw) return {st:'bad', msg:'⛔ تاريخ النفاد قبل تاريخ السحب'};
+  const w=['قنينة غير مسجّلة سابقاً — ستُضاف كقنينة جديدة بالرصيد'];
+  if(v.exp<today) w.push('⚠️ منتهية الصلاحية — ستُنقل تلقائياً إلى التالفة بعد الإضافة');
+  return {st:'ok', msg:w.join(' — '), warn:v.exp<today};
+}
+function srvVals(id){ return { bt:G('srvb-'+id)?.value||'', type:G('srvt-'+id)?.value||'', comp:G('srvc-'+id)?.value||'', draw:G('srvd-'+id)?.value||'', exp:G('srve-'+id)?.value||'' }; }
+
+function srvPaint(r){
+  const row=G('srvr-'+r.id); if(!row) return;
+  const info=G('srvi-'+r.id), msg=G('srvm-'+r.id);
+  if(r.done){ srvLock(r.id,true); G('srvn-'+r.id).disabled=true; G('srvc-'+r.id).disabled=true; G('srvx-'+r.id).style.display='none'; }
+  if(r.mode==='match' && !r.done){
+    const p=r.pick;
+    // قائمة المكوّن: فقط المكوّنات المجهَّزة لهذا الرقم
+    const cEl=G('srvc-'+r.id), comps=r.compOpts||[...new Set(r.cands.map(x=>x.component_type||'دم كامل'))];
+    cEl.innerHTML='<option value="">— اختر —</option>'+comps.map(c=>'<option value="'+srvEsc(c)+'"'+(c===(r.comp||'')?' selected':'')+'>'+srvEsc(srvCompLbl(c))+'</option>').join('');
+    cEl.disabled = comps.length<=1; r.comp = r.comp || (comps.length===1?comps[0]:'');
+    if(p){
+      srvFillSelects(r.id,{bt:bbBt?bbBt(p.blood_type,p.component_type||'دم كامل'):p.blood_type,type:p.bottle_type||'',comp:p.component_type||'دم كامل',draw:p.draw_date||'',exp:p.expiry_date||''});
+      cEl.disabled = comps.length<=1; srvLock(r.id,true);
+      const where = p.dispatch_hospital ? 'إلى «'+p.dispatch_hospital+'»' : (p.dispatch_patient ? 'للمريض «'+p.dispatch_patient+'»' : '');
+      let t='جُهِّزت '+where+(p.dispatch_date?' بتاريخ '+bbDmy(p.dispatch_date):'')+(p.dispatch_book_no?' — كتاب '+p.dispatch_book_no:'');
+      let h=srvEsc(t);
+      if(p.unit_suffix) h+=' — الوحدة '+srvEsc(p.unit_suffix);
+      if((r.sameComp||[]).length>1) h+=' <select onchange="srvPickCand('+r.id+',this.value)" style="font-size:15px;min-height:38px;width:auto;padding:3px 8px">'+r.sameComp.map(x=>'<option value="'+x.id+'"'+(x.id===p.id?' selected':'')+'>'+srvEsc((x.unit_suffix||'—')+(x.dispatch_date?' · '+bbDmy(x.dispatch_date):'')+(x.dispatch_hospital?' · '+x.dispatch_hospital:''))+'</option>').join('')+'</select>';
+      info.innerHTML=h;
+    } else { srvLock(r.id,true); info.textContent=''; }
+  } else if(r.mode==='new' && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=false; info.textContent=''; }
+  else if(!r.mode && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=false; info.textContent=''; }
+  const s=srvRowState(r);
+  row.className='srv-row'+(s.st==='ok'?' ok':s.st==='bad'?' bad':s.st==='done'?' done':'');
+  msg.style.color = s.st==='bad' ? '#B91C1C' : (s.warn ? '#B45309' : (s.st==='ok'||s.st==='done' ? '#166534' : '#B45309'));
+  msg.textContent = s.msg||'';
+}
+
+function srvProgress(){
+  const p=G('srv-prog'), go=G('srv-go'); if(!p) return;
+  const h=srvHeader(), total=_srvRows.length;
+  const st=_srvRows.map(srvRowState);
+  const okN=st.filter(s=>s.st==='ok'||s.st==='done').length;
+  const over = h.ok ? total-h.cnt : 0;
+  p.innerHTML = total ? `مكتمل <span style="color:#166534">${okN}</span> من ${total}`
+    + (over>0 ? ` <span style="color:#B45309">— العدد المطلوب ${h.cnt}: احذف ${over} سطراً بزر الحذف ثم احفظ</span>` : '')
+    + (st.some(s=>s.st==='bad')?' <span style="color:#B91C1C">— فيه أسطر فيها خطأ</span>':'') : '';
+  const allOk = h.ok && total && total===h.cnt && okN===total && !st.some(s=>s.st==='bad');
+  const pend = _srvRows.some(r=>!r.done);
+  if(go) go.disabled = !(allOk && pend) || _srvBusy;
+}
+
+function srvDmy(d){ try{ return bbDmy(d); }catch(e){ return d; } }
+
+async function srvSubmit(){
+  if(_srvBusy) return;
+  if(!srvOnline()){ toast('لا يوجد اتصال — لا يمكن الحفظ الآن','error',5000); return; }
+  const h=srvHeader(); if(!h.ok){ toast('اختر المستشفى واكتب العدد','error'); return; }
+  srvResolveAll();
+  const todo=_srvRows.filter(r=>!r.done);
+  const sts=_srvRows.map(srvRowState);
+  if(!todo.length || _srvRows.length!==h.cnt || sts.some(s=>s.st!=='ok' && s.st!=='done')){ toast('أكمل كل الأسطر ليتطابق العدد','error'); return; }
+  // لا تكرار (نفس القنينة بسطرين)
+  const keys=todo.map(r=> r.mode==='match' ? 'm:'+r.pick.id : 'n:'+r.num+':'+G('srvc-'+r.id).value);
+  if(new Set(keys).size!==keys.length){ toast('قنينة مكررة بأكثر من سطر','error'); return; }
+  const nNew=todo.filter(r=>r.mode==='new').length, nExp=todo.filter(r=>srvRowState(r).warn).length;
+  const nums=todo.map(r=>r.num).join('، ');
+  const src = h.hosp===SRV_PATIENT ? 'المريض/المتبرع مباشرة' : 'مستشفى «'+h.label+'»';
+  if(!(await bbConfirm('تأكيد استرجاع '+todo.length+' قنينة ('+nums+') من '+src+' وإضافتها لرصيد التجهيز؟'
+      +(nNew?'\n• '+nNew+' منها غير مسجّلة سابقاً وستُضاف كقنينة جديدة.':'')
+      +(nExp?'\n• '+nExp+' منتهية الصلاحية وستنتقل تلقائياً للتالفة.':'')))) return;
+  _srvBusy=true; srvProgress(); load(true);
+  const _q0=(typeof bbqEnter==='function')?bbqEnter():null;
+  const today=bbToday(), done=[]; let failed=null;
+  const noteTxt=(extra)=>'مسترجعة من '+src+' بتاريخ '+srvDmy(today)+(h.notes?': '+h.notes:'')+(extra?' — '+extra:'');
+  try{
+    for(const r of todo){
+      try{
+        if(r.mode==='match'){
+          const p=r.pick;
+          const cur=await db.from('blood_donations').select('id,status,bottle_note').eq('id',p.id).single();
+          if(cur.error) throw cur.error;
+          if(!cur.data || cur.data.status!=='dispatched') throw new Error('القنينة '+r.num+' لم تعد مجهَّزة (تغيّرت حالتها) — أغلق وأعد الفتح');
+          const rr=await db.rpc('dispatch_remove_bottle',{p_id:p.id});
+          if(rr.error) throw rr.error;
+          r.queued=!!rr._queued;
+          const nt=(cur.data.bottle_note?cur.data.bottle_note+' | ':'')+noteTxt('');
+          const un=await db.from('blood_donations').update({bottle_note:nt}).eq('id',p.id);
+          if(un.error) console.log('return note:',un.error.message);
+          done.push({num:r.num,id:p.id,comp:p.component_type||'دم كامل',kind:'returned',from:p.dispatch_hospital||p.dispatch_patient||null});
+        } else {
+          const v=srvVals(r.id);
+          const row={ bottle_number:Number(r.num), bottle_type:v.type, blood_type:v.bt, component_type:v.comp, draw_date:v.draw, donation_date:v.draw, expiry_date:v.exp,
+                      serology_result:'Negative', status:'in_stock', bottle_note:noteTxt('لم تكن مسجّلة سابقاً'), created_by:SES?.user?.id };
+          const ins=await db.from('blood_donations').insert(row);
+          if(ins.error) throw ins.error;
+          r.queued=!!ins._queued;
+          done.push({num:r.num,comp:v.comp,kind:'new'});
+        }
+        r.done=true; srvPaint(r);
+      }catch(e){ failed={r,e}; break; }
+    }
+    if(done.length){
+      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'supply_return',record_id:null,
+        new_values:{hospital:h.hosp===SRV_PATIENT?null:h.label,source:h.hosp===SRV_PATIENT?'patient':'hospital',notes:h.notes||null,count:done.length,bottles:done}}); }catch(e){ console.log('return audit:',e); }
+    }
+    if(failed){
+      toast('⛔ توقّف عند القنينة '+failed.r.num+': '+(failed.e.message||failed.e)+(done.length?' — أُضيفت قبلها '+done.length+' (تظهر بالأخضر)، أصلح السطر ثم احفظ لإكمال الباقي':''),'error',10000);
+      srvPaint(failed.r);
+    } else {
+      toast('✅ أُضيفت '+done.length+' قنينة مسترجعة لرصيد التجهيز'+(nExp?' — '+nExp+' منتهية الصلاحية ستنتقل للتالفة':''),'success',6000);
+      srvClose();
+    }
+    if(done.length && typeof _supplyRefreshCurrentLevel==='function'){ try{ await _supplyRefreshCurrentLevel(); }catch(e){} }
+    try{ if(done.length && G('supplyArchModal')?.classList.contains('on') && typeof saLoad==='function') await saLoad(); }catch(e){}
+  }finally{ _srvBusy=false; load(false); srvProgress(); if(_q0!==null && typeof bbqLeave==='function') await bbqLeave(_q0); }
+}
+
+// سجل الاسترجاع: آخر العمليات (من سجل التدقيق)
+async function srvHistory(){
+  let m=G('supplyReturnHist');
+  if(!m){ m=document.createElement('div'); m.className='overlay'; m.id='supplyReturnHist'; m.style.zIndex=9200; m.onclick=e=>{ if(e.target===m) m.classList.remove('on'); }; document.body.appendChild(m); }
+  const shell=h=>{ m.innerHTML='<div class="modal" style="width:min(760px,96vw);max-height:90vh"><div class="modal-title"><i class="ti ti-history"></i> سجل الاسترجاع</div><div class="modal-body" style="max-height:70vh;overflow:auto">'+h+'</div><div class="modal-foot"><button class="btn" onclick="G(\'supplyReturnHist\').classList.remove(\'on\')">إغلاق</button></div></div>'; };
+  shell('<div class="empty"><p>جاري التحميل…</p></div>'); m.classList.add('on');
+  try{
+    const{data,error}=await db.from('audit_log').select('created_at,user_name,new_values').eq('table_name','supply_return').order('created_at',{ascending:false}).limit(100);
+    if(error) throw error;
+    if(!(data||[]).length){ shell('<div class="empty"><p>لا توجد عمليات استرجاع مسجّلة بعد</p></div>'); return; }
+    shell(data.map(x=>{ const v=x.new_values||{}, b=(v.bottles||[]);
+      return '<div style="border:1px solid #E5E7EB;border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'
+        +srvEsc(v.source==='patient'?SRV_PATIENT_LBL:(v.hospital||'—'))+'</b><span style="color:#6B7280;font-size:14px">'+srvEsc((typeof bbDmyTime==='function'?bbDmyTime(x.created_at):x.created_at)||'')+' — '+srvEsc(x.user_name||'')+'</span></div>'
+        +'<div style="margin-top:4px;font-size:15px">'+(v.count||b.length)+' قنينة: '+b.map(y=>'<span style="display:inline-block;background:#F3F4F6;border-radius:8px;padding:1px 8px;margin:2px;font-weight:800">'+srvEsc(y.num)+(y.kind==='new'?' <small style="color:#B45309">جديدة</small>':'')+'</span>').join('')+'</div>'
+        +(v.notes?'<div style="margin-top:4px;color:#92400E;font-size:14px">📝 '+srvEsc(v.notes)+'</div>':'')+'</div>'; }).join(''));
+  }catch(e){ shell('<div class="empty"><p>تعذّر التحميل: '+srvEsc(e.message||e)+'</p></div>'); }
+}

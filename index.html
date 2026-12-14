@@ -1840,6 +1840,7 @@ tbody tr:hover td{background:#fafafa}
           <button class="btn" style="background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyHand()"><i class="ti ti-hand-grab"></i> تجهيز by hand</button>
           <button class="btn" style="background:#DCFCE7;color:#166534;border:1.5px solid #86EFAC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyHosp()"><i class="ti ti-building-hospital"></i> تجهيز مستشفيات</button>
           <button class="btn" style="background:#EDE9FE;color:#5B21B6;border:1.5px solid #C4B5FD;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyBook()"><i class="ti ti-file-text"></i> تجهيز بكتاب</button>
+          <button class="btn" style="background:#FEF3C7;color:#92400E;border:1.5px solid #FCD34D;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyReturn()"><i class="ti ti-arrow-back-up"></i> الاسترجاع</button>
           <button class="btn" style="background:#E0F2FE;color:#075985;border:1.5px solid #7DD3FC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyArch('hospital')"><i class="ti ti-archive"></i> الأرشيف</button>
           <button class="btn" style="background:#E0F2FE;color:#075985;border:1.5px solid #7DD3FC;font-weight:800;font-size:16px;padding:10px 16px;white-space:nowrap" onclick="openSupplyArch('stats')"><i class="ti ti-chart-bar"></i> إحصائيات التجهيز</button>
           <button class="btn" style="background:#FEE2E2;color:#991B1B;border:1.5px solid #FCA5A5;font-weight:800;font-size:16px;padding:10px 16px;margin-right:auto;white-space:nowrap" onclick="toast('الإتلاف — قيد التصميم','info',4000)"><i class="ti ti-trash"></i> إتلاف</button>
@@ -2591,6 +2592,10 @@ async function openOpeningStock(){
 async function openSupplyHosp(nums,pre){
   try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة تجهيز المستشفيات','error'); return; }
   shpOpen(Array.isArray(nums)?nums:null,pre||null);   // nums: أرقام، أو أزواج {id,num} من التجهيز المحدد
+}
+async function openSupplyReturn(){
+  try{ await loadOneScript('supply-return.js'); }catch(e){ toast('تعذر تحميل شاشة الاسترجاع','error'); return; }
+  srvOpen();
 }
 async function openSecStats(key){
   try{ await loadOneScript('section-stats.js'); }catch(e){ toast('تعذر تحميل الإحصائيات','error'); return; }
