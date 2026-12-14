@@ -23,39 +23,59 @@ function srvEnsureModal(){
   if(!m){
     m = document.createElement('div'); m.className='overlay'; m.id='supplyReturnModal';
     m.innerHTML = `<style>
-      #supplyReturnModal .modal{overflow-x:hidden}
-      #supplyReturnModal input,#supplyReturnModal select,#supplyReturnModal textarea{font-size:19px;min-height:50px;padding:8px 12px;box-sizing:border-box;width:100%;min-width:0}
-      #supplyReturnModal textarea{min-height:50px;resize:vertical;font-family:inherit}
-      #supplyReturnModal .srv-head{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,2fr);gap:10px;align-items:start;direction:rtl}
+      #supplyReturnModal .modal{overflow-x:hidden;border-radius:20px;background:#F8FAFC}
+      #supplyReturnModal .modal-body{padding-top:6px}
+      #supplyReturnModal input,#supplyReturnModal select,#supplyReturnModal textarea{font-family:inherit;font-size:16px;font-weight:600;min-height:46px;padding:8px 12px;box-sizing:border-box;width:100%;min-width:0;background:#fff;border:1.5px solid #E2E8F0;border-radius:12px;color:#0F172A;transition:border-color .15s,box-shadow .15s}
+      #supplyReturnModal input:focus,#supplyReturnModal select:focus,#supplyReturnModal textarea:focus{outline:none;border-color:#BE123C;box-shadow:0 0 0 3px rgba(190,18,60,.12)}
+      #supplyReturnModal textarea{min-height:46px;resize:vertical;line-height:1.5}
+      #supplyReturnModal select:disabled,#supplyReturnModal input:disabled{background:#F1F5F9;color:#0F172A;opacity:1;border-color:#E2E8F0}
+      #supplyReturnModal .srv-lbl{display:block;font-size:12.5px;font-weight:800;color:#64748B;margin:0 2px 5px;letter-spacing:.2px}
+      #supplyReturnModal .srv-lbl b{color:#BE123C}
+      #supplyReturnModal .srv-card{background:#fff;border:1px solid #E8ECF2;border-radius:16px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+      #supplyReturnModal .srv-head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.7fr) minmax(0,2fr);gap:12px;align-items:start;direction:rtl}
       #supplyReturnModal .srv-head>*{min-width:0}
-      #supplyReturnModal .srv-row{border:1px solid #E5E7EB;border-radius:12px;margin-bottom:9px;background:#fff;padding:9px 10px;direction:rtl}
-      #supplyReturnModal .srv-row.ok{border-color:#86EFAC;background:#F0FDF4}
-      #supplyReturnModal .srv-row.bad{border-color:#FECACA;background:#FEF2F2}
-      #supplyReturnModal .srv-row.done{border-color:#16A34A;background:#DCFCE7;opacity:.85}
-      #supplyReturnModal .srv-grid{display:grid;grid-template-columns:36px repeat(6,minmax(0,1fr));gap:8px;align-items:end}
+      #supplyReturnModal .srv-prog{display:flex;align-items:center;gap:12px;margin:14px 2px 10px;flex-wrap:wrap}
+      #supplyReturnModal .srv-bar{flex:1;min-width:120px;height:8px;border-radius:8px;background:#E2E8F0;overflow:hidden}
+      #supplyReturnModal .srv-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#16A34A,#22C55E);border-radius:8px;transition:width .25s}
+      #supplyReturnModal .srv-pt{font-size:13.5px;font-weight:800;color:#334155}
+      #supplyReturnModal .srv-row{background:#fff;border:1px solid #E8ECF2;border-right:4px solid #CBD5E1;border-radius:16px;margin-bottom:10px;padding:12px 14px;direction:rtl;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .15s,background .15s}
+      #supplyReturnModal .srv-row.ok{border-right-color:#22C55E}
+      #supplyReturnModal .srv-row.bad{border-right-color:#EF4444;background:#FFFBFB}
+      #supplyReturnModal .srv-row.done{border-right-color:#16A34A;background:#F0FDF4}
+      #supplyReturnModal .srv-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;min-height:30px}
+      #supplyReturnModal .srv-n{width:30px;height:30px;border-radius:50%;background:#F1F5F9;color:#475569;font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none}
+      #supplyReturnModal .srv-row.ok .srv-n,#supplyReturnModal .srv-row.done .srv-n{background:#DCFCE7;color:#166534}
+      #supplyReturnModal .srv-row.bad .srv-n{background:#FEE2E2;color:#B91C1C}
+      #supplyReturnModal .srv-msg{flex:1;min-width:0;font-size:13.5px;font-weight:700;overflow-wrap:anywhere;line-height:1.5}
+      #supplyReturnModal .srv-del{border:none;background:#F8FAFC;color:#94A3B8;width:34px;height:34px;border-radius:10px;cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;flex:none}
+      #supplyReturnModal .srv-del:hover{background:#FEE2E2;color:#B91C1C}
+      #supplyReturnModal .srv-grid{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(2,minmax(0,1fr)) minmax(0,1.2fr) repeat(2,minmax(0,1.05fr));gap:10px;align-items:end}
       #supplyReturnModal .srv-grid>*{min-width:0}
-      #supplyReturnModal .srv-n{font-weight:800;color:#9CA3AF;text-align:center;padding-bottom:12px}
-      #supplyReturnModal .srv-l{display:block;font-size:12.5px;font-weight:700;color:#6B7280;margin-bottom:2px}
-      #supplyReturnModal .srv-info{font-size:14px;font-weight:700;color:#374151;margin-top:6px;overflow-wrap:anywhere}
-      #supplyReturnModal .srv-msg{font-size:13.5px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}
-      #supplyReturnModal .srv-hint{border:1.5px dashed #D1D5DB;border-radius:12px;padding:26px 12px;text-align:center;color:#6B7280;font-size:15px}
-      #supplyReturnModal select:disabled,#supplyReturnModal input:disabled{background:#F3F4F6;color:#111827;opacity:1}
-      @media(max-width:900px){ #supplyReturnModal .srv-head{grid-template-columns:1fr 1fr} #supplyReturnModal .srv-grid{grid-template-columns:30px repeat(2,minmax(0,1fr))} }
+      #supplyReturnModal .srv-grid .srv-num input{font-size:18px;font-weight:800;letter-spacing:.5px}
+      #supplyReturnModal .srv-info{font-size:13.5px;font-weight:700;color:#334155;margin-top:10px;padding:8px 12px;background:#F1F5F9;border-radius:10px;overflow-wrap:anywhere;line-height:1.6}
+      #supplyReturnModal .srv-info:empty{display:none}
+      #supplyReturnModal .srv-info select{display:inline-block;width:auto;min-height:34px;font-size:14px;padding:2px 8px;border-radius:8px;margin-right:6px}
+      #supplyReturnModal .srv-hint{border:2px dashed #CBD5E1;border-radius:16px;padding:34px 14px;text-align:center;color:#64748B;font-size:15px;background:#fff}
+      #supplyReturnModal .srv-hint i{font-size:34px;display:block;margin-bottom:8px;color:#94A3B8}
+      #supplyReturnModal .srv-hist{border:1.5px solid #E2E8F0;background:#fff;border-radius:10px;font-weight:800;font-size:13.5px;padding:6px 12px;cursor:pointer;color:#334155}
+      #supplyReturnModal .srv-hist:hover{border-color:#BE123C;color:#BE123C}
+      @media(max-width:1000px){ #supplyReturnModal .srv-grid{grid-template-columns:repeat(3,minmax(0,1fr))} #supplyReturnModal .srv-head{grid-template-columns:1fr 1fr} #supplyReturnModal .srv-head>:last-child{grid-column:1/-1} }
+      @media(max-width:560px){ #supplyReturnModal .srv-grid{grid-template-columns:repeat(2,minmax(0,1fr))} #supplyReturnModal .srv-grid .srv-num{grid-column:1/-1} #supplyReturnModal .srv-head{grid-template-columns:1fr} }
     </style>
-    <div class="modal" style="width:min(1300px,98vw);max-height:94vh">
+    <div class="modal" style="width:min(1240px,97vw);max-height:94vh">
       <div class="modal-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span><i class="ti ti-arrow-back-up"></i> الاسترجاع</span>
-        <button class="btn" style="font-size:14px;padding:5px 10px" onclick="srvHistory()"><i class="ti ti-history"></i> أرشيف الاسترجاع</button></div>
+        <button class="srv-hist" onclick="srvHistory()"><i class="ti ti-archive"></i> أرشيف الاسترجاع</button></div>
       <div class="modal-body">
-        <div class="srv-head">
-          <div class="fgrp"><label>اسم المستشفى *</label>
+        <div class="srv-card"><div class="srv-head">
+          <div><label class="srv-lbl">اسم المستشفى <b>*</b></label>
             <select id="srv-hosp" onchange="G('srv-hosp-o').style.display=this.value==='أخرى'?'block':'none';srvBuild()"></select>
-            <input type="text" id="srv-hosp-o" placeholder="اكتب اسم المستشفى" oninput="srvBuild()" style="display:none;margin-top:5px"></div>
-          <div class="fgrp"><label>عدد القناني المسترجعة *</label>
+            <input type="text" id="srv-hosp-o" placeholder="اكتب اسم المستشفى" oninput="srvBuild()" style="display:none;margin-top:6px"></div>
+          <div><label class="srv-lbl">عدد القناني المسترجعة <b>*</b></label>
             <input type="text" inputmode="numeric" id="srv-cnt" placeholder="مثال: 4" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');srvBuild()"></div>
-          <div class="fgrp"><label>ملاحظات</label>
+          <div><label class="srv-lbl">ملاحظات</label>
             <textarea id="srv-notes" rows="1" placeholder="سبب الاسترجاع أو أي ملاحظة (اختياري)"></textarea></div>
-        </div>
-        <div id="srv-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
+        </div></div>
+        <div id="srv-prog" class="srv-prog"></div>
         <div id="srv-rows"></div>
       </div>
       <div class="modal-foot">
@@ -118,18 +138,17 @@ function srvAddRow(){
   const id=++_srvSeq;
   _srvRows.push({id, num:'', mode:'', cands:[], pick:null, comp:'', candId:'', looked:0, done:false, queued:false, err:''});
   const d=document.createElement('div'); d.className='srv-row'; d.id='srvr-'+id;
-  d.innerHTML=`<div class="srv-grid">
-      <div class="srv-n" id="srvN-${id}"></div>
-      <div><span class="srv-l">رقم القنينة</span><input type="text" inputmode="numeric" id="srvn-${id}" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="srvLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();srvLookup(${id},true)}"></div>
-      <div><span class="srv-l">الفصيلة</span><select id="srvb-${id}" onchange="srvEdit(${id})"></select></div>
-      <div><span class="srv-l">نوع القنينة</span><select id="srvt-${id}" onchange="srvEdit(${id})"></select></div>
-      <div><span class="srv-l">نوع المكوّن</span><select id="srvc-${id}" onchange="srvCompChange(${id})"></select></div>
-      <div><span class="srv-l">تاريخ السحب</span><input type="date" id="srvd-${id}" onchange="srvEdit(${id})"></div>
-      <div><span class="srv-l">تاريخ النفاد</span><input type="date" id="srve-${id}" onchange="srvEdit(${id})"></div>
+  d.innerHTML=`<div class="srv-top"><div class="srv-n" id="srvN-${id}"></div><div class="srv-msg" id="srvm-${id}"></div>
+      <div id="srvx-${id}"><button class="srv-del" title="حذف هذا السطر" onclick="srvDelRow(${id})"><i class="ti ti-trash"></i></button></div></div>
+    <div class="srv-grid">
+      <div class="srv-num"><span class="srv-lbl">رقم القنينة</span><input type="text" inputmode="numeric" id="srvn-${id}" placeholder="اكتب الرقم" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="srvLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();srvLookup(${id},true)}"></div>
+      <div><span class="srv-lbl">الفصيلة</span><select id="srvb-${id}" onchange="srvEdit(${id})"></select></div>
+      <div><span class="srv-lbl">نوع القنينة</span><select id="srvt-${id}" onchange="srvEdit(${id})"></select></div>
+      <div><span class="srv-lbl">نوع المكوّن</span><select id="srvc-${id}" onchange="srvCompChange(${id})"></select></div>
+      <div><span class="srv-lbl">تاريخ السحب</span><input type="date" id="srvd-${id}" onchange="srvEdit(${id})"></div>
+      <div><span class="srv-lbl">تاريخ النفاد</span><input type="date" id="srve-${id}" onchange="srvEdit(${id})"></div>
     </div>
-    <div class="srv-info" id="srvi-${id}"></div>
-    <div class="srv-msg" id="srvm-${id}"></div>
-    <div id="srvx-${id}" style="margin-top:4px"><button class="btn" title="حذف هذا السطر" onclick="srvDelRow(${id})" style="padding:3px 8px;color:#B91C1C;font-size:13px"><i class="ti ti-trash"></i> حذف السطر</button></div>`;
+    <div class="srv-info" id="srvi-${id}"></div>`;
   G('srv-rows').appendChild(d);
   srvFillSelects(id, {});
 }
@@ -289,9 +308,10 @@ function srvProgress(){
   const st=_srvRows.map(srvRowState);
   const okN=st.filter(s=>s.st==='ok'||s.st==='done').length;
   const over = h.ok ? total-h.cnt : 0;
-  p.innerHTML = total ? `مكتمل <span style="color:#166534">${okN}</span> من ${total}`
-    + (over>0 ? ` <span style="color:#B45309">— العدد المطلوب ${h.cnt}: احذف ${over} سطراً بزر الحذف ثم احفظ</span>` : '')
-    + (st.some(s=>s.st==='bad')?' <span style="color:#B91C1C">— فيه أسطر فيها خطأ</span>':'') : '';
+  const pct = total ? Math.round(okN*100/total) : 0;
+  p.innerHTML = total ? `<span class="srv-pt">مكتمل <span style="color:#166534">${okN}</span> من ${total}</span><div class="srv-bar"><i style="width:${pct}%"></i></div>`
+    + (over>0 ? `<span class="srv-pt" style="color:#B45309">العدد المطلوب ${h.cnt}: احذف ${over} سطراً بزر الحذف</span>` : '')
+    + (st.some(s=>s.st==='bad')?'<span class="srv-pt" style="color:#B91C1C">فيه أسطر فيها خطأ</span>':'') : '';
   const allOk = h.ok && total && total===h.cnt && okN===total && !st.some(s=>s.st==='bad');
   const pend = _srvRows.some(r=>!r.done);
   if(go) go.disabled = !(allOk && pend) || _srvBusy;
