@@ -283,6 +283,7 @@ const FV = (function(){
   let _qt=null;
   return { folders, info, isInf,
     view(unit){ const u=units[unit]; return u?u.view:null; },
+    formId(unit){ const u=units[unit]; return u?u.formId:null; },
     async show(cfg){
       const prev=units[cfg.unit];
       units[cfg.unit]={cfg, view:'list', tab:'active', q:'', forms:null, by:{}, extra:{}};

@@ -4295,8 +4295,9 @@ async function showApp(){
 
   const isMob = window.innerWidth <= 768;
   // Fresh login → dashboard (mobile) / unified home (desktop). Returning mobile user → last page.
+  const _rs = IS_FRESH_LOGIN ? null : bbTakeRestore();
   const targetPage = isMob
-    ? (IS_FRESH_LOGIN ? 'dashboard' : (localStorage.getItem('bb_lastPage') || 'dashboard'))
+    ? (IS_FRESH_LOGIN ? 'dashboard' : ((_rs && _rs.mob && _rs.page!=='workhome' && _rs.page!=='account' && G('s-'+_rs.page)) ? _rs.page : (localStorage.getItem('bb_lastPage') || 'dashboard')))
     : 'dthome';
   IS_FRESH_LOGIN = false;
 
@@ -4305,6 +4306,7 @@ async function showApp(){
     G('tab-home-btn')?.classList.add('on');
   }
   await nav(targetPage, G(PERM_NAV[targetPage]) || G('navDashboard'));
+  await bbApplyRestore(_rs);
   setupNotifTabVisibility();
   // Expired-but-still-marked-in_stock bottles must be moved to 'damaged' BEFORE counting
   // "expiring soon" — otherwise this first count includes some that a later automatic pass
@@ -6831,6 +6833,11 @@ function goBack(){
       if(G(sec)?.classList.contains('on') && FV.view(unit)==='detail'){ withScrollPreserved(()=>FV.back(unit)); return; }
     }
   }
+  // التتبع: قنينة ← استمارة ← قائمة الاستمارات (خطوة واحدة لكل ضغطة)
+  if(G('s-audit')?.classList.contains('on') && G('trkPane-forms') && G('trkPane-forms').style.display!=='none'){
+    const _tb=document.querySelector('#trkFormsOut > .trk-back');
+    if(_tb){ withScrollPreserved(()=>_tb.click()); return; }
+  }
   // الحملات: متابعة حملة أو نموذج إضافة → رجوع لأرشيف الحملات
   if(G('s-campaigns')?.classList.contains('on') && (G('camp-track-view')?.style.display==='block' || G('camp-add-view')?.style.display==='block')){
     G('camp-track-view').style.display='none'; G('camp-add-view').style.display='none'; G('camp-archive-view').style.display='block';
@@ -6885,6 +6892,54 @@ window.addEventListener('load', ()=>{ appInit().catch(e=>console.log('appInit er
 
 
 // زر التحديث: يجلب آخر نسخة من التطبيق (يتجاوز الكاش) ثم يعيد التحميل — بدل الريفرش/F5. لا يمس البيانات المحفوظة (العمليات المعلّقة والمسودات تبقى محلياً)
+// ── حفظ مكان المستخدم قبل زر التحديث واستعادته بعد إعادة التحميل (مرة واحدة، صالح دقيقتين) ──
+const BB_FV_SECS={draw:'draw',classification:'classification',virology:'virology',separation:'sep',trima:'trima'};
+function bbSaveRestore(){
+  try{
+    const sc=document.querySelector('.sc.on'); if(!sc) return;
+    const page=sc.id.replace(/^s-/,'');
+    const r={ts:Date.now(),uid:(UPROF&&UPROF.id)||null,page,tab:CURRENT_MAIN_TAB,mob:window.innerWidth<=768,popup:!!_popupSectionId};
+    if(page==='supply' && typeof _supplyLevel!=='undefined' && _supplyLevel>1){ r.sup={lv:_supplyLevel,c:_supplySelectedComponent,bt:_supplySelectedBT}; }
+    if(page==='pending_release' && typeof _prLevel!=='undefined' && _prLevel===2 && _prSelectedCat){ r.pr=_prSelectedCat; }
+    if(BB_FV_SECS[page] && typeof FV!=='undefined' && FV.view && FV.view(BB_FV_SECS[page])==='detail' && FV.formId){ r.fv={u:BB_FV_SECS[page],id:FV.formId(BB_FV_SECS[page])}; }
+    if(page==='audit' && typeof _TRK!=='undefined'){ r.trk={tab:_TRK.tab,form:(_TRK.form&&_TRK.form.id&&document.querySelector('#trkFormsOut > .trk-back'))?_TRK.form.id:null}; }
+    sessionStorage.setItem('bb_restore',JSON.stringify(r));
+  }catch(e){}
+}
+function bbTakeRestore(){
+  try{
+    const raw=sessionStorage.getItem('bb_restore'); sessionStorage.removeItem('bb_restore');
+    if(!raw) return null; const r=JSON.parse(raw);
+    if(!r || Date.now()-r.ts>120000) return null;
+    if(r.uid && UPROF && UPROF.id && r.uid!==UPROF.id) return null;
+    if(!/^[a-z_]+$/.test(String(r.page||''))) return null;
+    return r;
+  }catch(e){ return null; }
+}
+async function bbApplyRestore(r){
+  if(!r) return;
+  try{
+    const isMob=window.innerWidth<=768;
+    if(isMob!==!!r.mob) return;
+    if(isMob){
+      const tabBtn={home:'tab-home-btn',work:'tab-work-btn',acc:'tab-acc-btn'}[r.tab];
+      if(r.page==='workhome'){ switchMainTab('work',G('tab-work-btn')); return; }
+      if(r.page==='account'){ switchMainTab('acc',G('tab-acc-btn')); return; }
+      if(r.page!=='dashboard' && tabBtn){ CURRENT_MAIN_TAB=r.tab; document.querySelectorAll('.bn-item').forEach(b=>b.classList.remove('on')); G(tabBtn)?.classList.add('on'); }
+    } else if(r.popup && r.page && r.page!=='dthome' && r.page!=='dashboard'){
+      const _cd=[...WORK_CARDS,...ADMIN_ONLY_CARDS].find(c=>c.key===r.page); await openSectionPopup(r.page,(_cd&&_cd.name)||TITLES[r.page]);
+    }
+    const here=document.querySelector('.sc.on')?.id;
+    if(here!=='s-'+r.page) return;
+    if(r.sup && r.sup.c){
+      await loadSupplyByComponent(r.sup.c);
+      if(r.sup.lv===3 && r.sup.bt){ _supplySelectedBT=r.sup.bt; await loadSupplyList(r.sup.bt); }
+    }
+    if(r.pr && typeof loadPendingReleaseList==='function'){ await loadPendingReleaseList(r.pr); }
+    if(r.fv && r.fv.id && typeof FV!=='undefined'){ await FV.open(r.fv.u,r.fv.id); }
+    if(r.trk){ if(r.trk.tab && typeof trkTab==='function') trkTab(r.trk.tab); if(r.trk.form && typeof trkFormOpen==='function') await trkFormOpen(r.trk.form); }
+  }catch(e){ console.log('restore err:',e); }
+}
 async function bbHardRefresh(){
   const _bs=Array.from(document.querySelectorAll('[data-bbrefresh]'));
   if(!navigator.onLine || (typeof IS_ONLINE!=='undefined' && !IS_ONLINE)){ try{ toast('لا يوجد اتصال — لا يمكن جلب نسخة جديدة الآن','error',5000); }catch(e){} return; }
@@ -6902,6 +6957,7 @@ async function bbHardRefresh(){
       }
     }
   }catch(e){}
+  bbSaveRestore();
   location.reload();
 }
 
