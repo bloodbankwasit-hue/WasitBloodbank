@@ -2605,9 +2605,9 @@ async function openOpeningStock(){
   try{ await loadOneScript('opening-stock.js'); }catch(e){ toast('تعذر تحميل شاشة الرصيد القديم','error'); return; }
   osOpen();
 }
-async function openSupplyHosp(nums){
+async function openSupplyHosp(nums,pre){
   try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة تجهيز المستشفيات','error'); return; }
-  shpOpen(Array.isArray(nums)?nums:null);   // nums: أرقام، أو أزواج {id,num} من التجهيز المحدد
+  shpOpen(Array.isArray(nums)?nums:null,pre||null);   // nums: أرقام، أو أزواج {id,num} من التجهيز المحدد
 }
 async function openSecStats(key){
   try{ await loadOneScript('section-stats.js'); }catch(e){ toast('تعذر تحميل الإحصائيات','error'); return; }

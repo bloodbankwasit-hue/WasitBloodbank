@@ -60,14 +60,21 @@ function shpEnsureModal(){
   document.body.appendChild(m);
 }
 
-function shpOpen(nums){   // nums: أرقام قديماً، أو أزواج {id,num} (القناني المحددة بمعرّفها الدقيق)
+function shpOpen(nums,pre){   // nums: أرقام قديماً، أو أزواج {id,num} (القناني المحددة بمعرّفها الدقيق)
   shpEnsureModal();
   ['shp-hosp-o','shp-cnt','shp-book','shp-bdate'].forEach(i=>G(i).value='');
   G('shp-hosp').value=''; G('shp-hosp-o').style.display='none';
   _shpRows=[]; G('shp-rows').innerHTML='';
   shpBuild();
   G('supplyHospModal').classList.add('on');
-  setTimeout(()=>G('shp-hosp').focus(),50);
+  // pre = {hosp,book,bdate}: إضافة قناني لكتاب موجود (تُجهَّز بنفس المستشفى ورقم/تاريخ الكتاب فتنضم إليه بالأرشيف)
+  if(pre && pre.hosp){
+    const sel=G('shp-hosp'); const has=[...sel.options].some(o=>o.value===pre.hosp);
+    if(has){ sel.value=pre.hosp; } else { sel.value='أخرى'; G('shp-hosp-o').style.display='block'; G('shp-hosp-o').value=pre.hosp; }
+    G('shp-book').value=pre.book||''; G('shp-bdate').value=pre.bdate||'';
+    shpBuild();
+  }
+  setTimeout(()=>G(pre&&pre.hosp?'shp-cnt':'shp-hosp').focus(),50);
   if(nums && nums.length){
     G('shp-cnt').value=String(nums.length);
     G('shp-rows').innerHTML='';
@@ -215,6 +222,7 @@ async function shpSubmit(){
     if(!_queued) toast('✅ تم تجهيز '+ids.length+' قنينة لـ '+h.hosp+' وسُحبت من الرصيد','success',5000);
     G('supplyHospModal').classList.remove('on');
     if(typeof _supplyRefreshCurrentLevel==='function') await _supplyRefreshCurrentLevel();
+    try{ if(G('supplyArchModal')?.classList.contains('on') && typeof saLoad==='function') await saLoad(); }catch(e){}   // الأرشيف المفتوح يتحدّث بالقناني المضافة
   }catch(e){ toast('⛔ '+(e.message||e),'error',8000); }
   finally{ _shpBusy=false; load(false); shpProgress(); await bbqLeave(_q0); }
 }

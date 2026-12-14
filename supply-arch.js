@@ -387,28 +387,86 @@ async function saCancelBook(i){
     toast('✅ أُلغي الكتاب ورجعت '+g.count+' قنينة للرصيد','success'); await saRefreshAll();
   }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
 }
+// ===== قناني التجهيز داخل نافذة التعديل: حذف مؤجَّل (يُطبَّق عند «حفظ») وإضافة عبر نافذة التجهيز نفسها =====
+window._saRm=new Set();
+function saeChipsHtml(bottles){
+  const arr=(bottles||[]).slice().sort((a,b)=>(+a.num)-(+b.num));
+  if(!arr.length) return '<div style="color:#6B7280;font-size:14px">لا توجد قناني</div>';
+  return '<div class="sa2-chips" id="sae-chips">'+arr.map(x=>{
+    const lbl=saEsc(saLbl(x.ct))+' '+saX(bbBt(x.bt,x.ct)||'—');
+    return '<span class="sa2-chip" data-id="'+(x.id||'')+'" style="gap:6px"><b>'+saEsc(x.num)+'</b><small style="color:#6B7280;font-size:12px">'+lbl+'</small>'+(x.id?'<button type="button" title="إخراج القنينة من التجهيز (تُرجَع للرصيد عند الحفظ)" onclick="saeToggleRm(\''+x.id+'\')">×</button>':'')+'</span>';
+  }).join('')+'</div>';
+}
+function saeToggleRm(id){
+  const S=window._saRm; S.has(id)?S.delete(id):S.add(id);
+  document.querySelectorAll('#sae-chips .sa2-chip').forEach(c=>{ const on=S.has(c.dataset.id); c.style.opacity=on?'.5':''; c.style.textDecoration=on?'line-through':''; c.style.background=on?'#FEE2E2':''; });
+  const tot=Number(G('sae-total')?.dataset.n||0), el=G('sae-total');
+  if(el) el.innerHTML='القناني: <b>'+tot+'</b>'+(S.size?' — بعد الحفظ: <b>'+(tot-S.size)+'</b> (سترجع '+S.size+' للرصيد)':'');
+}
+// يُرجع القناني المؤشَّرة للرصيد واحدة واحدة؛ يتوقف عند أول خطأ ويُبلغ بما تم
+async function saeApplyRemovals(bottles,ctx){
+  const ids=[...window._saRm]; let done=0, err=null;
+  for(const id of ids){
+    const b=(bottles||[]).find(x=>x.id===id);
+    try{ const{error}=await db.rpc('dispatch_remove_bottle',{p_id:id}); if(error) throw error; done++;
+      await saAudit('remove_bottle',Object.assign({bottle:b?.num},ctx||{}),id);
+    }catch(e){ err=e; break; }
+  }
+  return {done,total:ids.length,err};
+}
+function saeBottlesBlock(bottles,addBtn){
+  return `<div class="fgrp"><label id="sae-total" data-n="${(bottles||[]).length}">القناني: <b>${(bottles||[]).length}</b></label>${saeChipsHtml(bottles)}
+    <div style="font-size:12px;color:#6B7280;margin-top:4px">اضغط × لإخراج قنينة من التجهيز (تعود للرصيد عند «حفظ»).</div>${addBtn||''}</div>`;
+}
 function saEditBook(i){
   const g=(window._saBookList||[])[i]; if(!g) return;
   let m=G('supplyArchEdit'); if(m) m.remove();
   m=document.createElement('div'); m.className='overlay'; m.id='supplyArchEdit'; m.style.zIndex=9100;
-  window._saEditBook=g;
-  m.innerHTML=`<div class="modal" style="width:min(520px,96vw)"><div class="modal-title"><i class="ti ti-edit"></i> تعديل الكتاب (${g.count} قنينة)</div><div class="modal-body">
+  window._saEditBook=g; window._saRm=new Set();
+  m.innerHTML=`<div class="modal" style="width:min(560px,96vw);max-height:92vh"><div class="modal-title"><i class="ti ti-edit"></i> تعديل الكتاب (${g.count} قنينة)</div><div class="modal-body">
     <div class="fgrp"><label>اسم المستشفى *</label><input type="text" id="sae-hosp" list="sa-hosp-dl" value="${saEsc(g.hospital)}"></div>
     <div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="sae-book" value="${saEsc(g.book_no)}"></div>
     <div class="fgrp"><label>تاريخ الكتاب *</label><input type="date" id="sae-bdate" value="${g.book_date||''}"></div>
-    <div style="font-size:13px;color:#6B7280">يتغير على كل عمليات هذا الكتاب. لتبديل القناني: أرجع القنينة ثم جهّز من جديد.</div>
+    ${saeBottlesBlock(g.bottles,'<button type="button" class="btn" style="margin-top:8px;width:100%;justify-content:center" onclick="saeAddBottles()"><i class="ti ti-plus"></i> إضافة قناني لهذا الكتاب</button>')}
+    <div style="font-size:13px;color:#6B7280">اسم المستشفى ورقم الكتاب وتاريخه يتغيّر على كل عمليات هذا الكتاب.</div>
   </div><div class="modal-foot"><button class="btn" onclick="G('supplyArchEdit').remove()">إلغاء</button><button class="btn btn-p" onclick="saEditBookSave()"><i class="ti ti-check"></i> حفظ</button></div></div>`;
   document.body.appendChild(m); m.classList.add('on');
+}
+function saeBookDirty(){
+  const g=window._saEditBook; if(!g) return false;
+  return window._saRm.size>0 || G('sae-hosp').value.trim()!==g.hospital || G('sae-book').value.trim()!==g.book_no || (G('sae-bdate').value||'')!==(g.book_date||'');
+}
+// الإضافة بنافذة «تجهيز مستشفيات» نفسها (نفس الفحوص والمكوّنات) مع تثبيت مستشفى/رقم/تاريخ هذا الكتاب فتنضم القناني إليه
+async function saeAddBottles(){
+  const g=window._saEditBook; if(!g) return;
+  if(saeBookDirty() && !(await bbConfirm('توجد تعديلات غير محفوظة في هذه النافذة وستضيع. احفظها أولاً، أو تابع للإضافة بدونها؟'))) return;
+  G('supplyArchEdit').remove();
+  if(typeof openSupplyHosp==='function') openSupplyHosp(null,{hosp:g.hospital,book:g.book_no,bdate:g.book_date||''});
 }
 async function saEditBookSave(){
   if(_saBusy) return; const g=window._saEditBook; if(!g) return;
   const h=G('sae-hosp').value.trim(), b=G('sae-book').value.trim(), d=G('sae-bdate').value;
   if(!h||!b||!d){ toast('المستشفى ورقم الكتاب وتاريخه مطلوبة','error'); return; }
+  const rmIds=[...window._saRm], hdr=(h!==g.hospital||b!==g.book_no||d!==(g.book_date||''));
+  if(!hdr && !rmIds.length){ G('supplyArchEdit').remove(); toast('لا يوجد تغيير','info'); return; }
+  if(rmIds.length && rmIds.length>=(g.bottles||[]).length){ toast('لا يمكن إخراج كل القناني من الكتاب — استعمل «إلغاء الكتاب» بدلاً من ذلك','error',7000); return; }
+  if(rmIds.length){
+    const nums=rmIds.map(id=>(g.bottles.find(x=>x.id===id)||{}).num).filter(x=>x!=null);
+    if(!(await bbConfirm('إخراج '+rmIds.length+' قنينة ('+nums.join('، ')+') من هذا الكتاب وإرجاعها إلى الرصيد؟'))) return;
+  }
   _saBusy=true; load(true);
-  try{ const{error}=await db.rpc('dispatch_update_book',{p_oh:g.hospital,p_ob:g.book_no,p_od:g.book_date||null,p_h:h,p_b:b,p_d:d}); if(error) throw error;
-    await saAudit('edit_book',{before:{hospital:g.hospital,book_no:g.book_no,book_date:g.book_date},after:{hospital:h,book_no:b,book_date:d}},g.bottles[0]?.id);
-    G('supplyArchEdit').remove(); _saHosp=h; toast('✅ تم حفظ التعديل','success'); await saLoad();
-  }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+  try{
+    if(rmIds.length){
+      const r=await saeApplyRemovals(g.bottles,{hospital:g.hospital,book_no:g.book_no});
+      if(r.err){ toast('⛔ أُرجعت '+r.done+' من '+r.total+' قنينة ثم توقف: '+(r.err.message||r.err)+' — لم يُحفظ تغيير الكتاب','error',9000); await saRefreshAll(); return; }
+    }
+    if(hdr){
+      const{error}=await db.rpc('dispatch_update_book',{p_oh:g.hospital,p_ob:g.book_no,p_od:g.book_date||null,p_h:h,p_b:b,p_d:d}); if(error) throw error;
+      await saAudit('edit_book',{before:{hospital:g.hospital,book_no:g.book_no,book_date:g.book_date},after:{hospital:h,book_no:b,book_date:d}},g.bottles[0]?.id);
+      _saHosp=h;
+    }
+    G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل'+(rmIds.length?' — رجعت '+rmIds.length+' قنينة للرصيد':''),'success'); await saRefreshAll();
+  }catch(e){ toast('⛔ '+(e.message||e),'error',7000); await saRefreshAll(); } finally{ _saBusy=false; load(false); }
 }
 
 // أرشيف الباي هاند: سطر لكل عملية (مريض + تاريخ تجهيز)
@@ -459,7 +517,7 @@ async function saCancel(batch){
 function saEdit(batch){
   if(saLocalGuard(batch)) return;
   const b=_saData.find(x=>x.batch===batch); if(!b) return; const h=b.kind==='hospital';
-  let m=G('supplyArchEdit'); if(m) m.remove();
+  window._saRm=new Set(); let m=G('supplyArchEdit'); if(m) m.remove();
   m=document.createElement('div'); m.className='overlay'; m.id='supplyArchEdit'; m.style.zIndex=9100;
   m.innerHTML=`<div class="modal" style="width:min(560px,96vw)"><div class="modal-title"><i class="ti ti-edit"></i> تعديل التجهيز (${b.count} قنينة)</div><div class="modal-body">
     <input type="hidden" id="sae-batch" value="${b.batch}">
@@ -470,7 +528,8 @@ function saEdit(batch){
          <div class="fgrp"><label>نوع التعويض *</label>${saCompSelect('sae-comp',b.comp||'')}</div>
          <div class="fgrp"><label>ملاحظة</label><input type="text" id="sae-note" value="${saEsc(b.note||'')}"></div>`}
     <div class="fgrp"><label>تاريخ التجهيز</label><input type="date" id="sae-date" value="${b.date||''}"></div>
-    <div style="font-size:13px;color:#6B7280">لإضافة قناني أو تبديلها: ألغِ التجهيز (أو أرجع القنينة) ثم جهّز من جديد.</div>
+    ${saeBottlesBlock(b.bottles,'')}
+    <div style="font-size:13px;color:#6B7280">لإضافة قناني لعملية باي هاند: جهّز القناني الجديدة من شاشة «تجهيز by hand» بنفس المريض.</div>
   </div><div class="modal-foot"><button class="btn" onclick="G('supplyArchEdit').remove()">إلغاء</button><button class="btn btn-p" onclick="saEditSave()"><i class="ti ti-check"></i> حفظ</button></div></div>`;
   document.body.appendChild(m); m.classList.add('on');
 }
@@ -482,11 +541,22 @@ async function saEditSave(){
   if(h && (!v('sae-book')||!v('sae-bdate'))){ toast('رقم الكتاب وتاريخه مطلوبان','error'); return; }
   if(!h && (!v('sae-pat')||!saCompVal('sae-comp'))){ toast('اسم المريض ونوع التعويض مطلوبان','error'); return; }
   const args={p_batch:batch,p_hospital:v('sae-hosp'),p_patient:h?null:v('sae-pat'),p_comp:h?null:saCompVal('sae-comp'),p_note:h?null:v('sae-note'),p_book:h?v('sae-book'):null,p_bdate:h?v('sae-bdate'):null,p_date:v('sae-date')||null};
+  const rmIds=[...(window._saRm||[])];
+  if(rmIds.length && rmIds.length>=(b.bottles||[]).length){ toast('لا يمكن إخراج كل القناني — استعمل «إلغاء» التجهيز بدلاً من ذلك','error',7000); return; }
+  if(rmIds.length){
+    const nums=rmIds.map(id=>((b.bottles||[]).find(x=>x.id===id)||{}).num).filter(x=>x!=null);
+    if(!(await bbConfirm('إخراج '+rmIds.length+' قنينة ('+nums.join('، ')+') من هذا التجهيز وإرجاعها إلى الرصيد؟'))) return;
+  }
   _saBusy=true; load(true);
-  try{ const{error}=await db.rpc('dispatch_update',args); if(error) throw error;
+  try{
+    if(rmIds.length){
+      const r=await saeApplyRemovals(b.bottles,{hospital:b.hospital,patient:b.patient});
+      if(r.err){ toast('⛔ أُرجعت '+r.done+' من '+r.total+' قنينة ثم توقف: '+(r.err.message||r.err)+' — لم تُحفظ بقية التعديلات','error',9000); await saRefreshAll(); return; }
+    }
+    const{error}=await db.rpc('dispatch_update',args); if(error) throw error;
     await saAudit('edit_batch',{before:{hospital:b.hospital,patient:b.patient,book_no:b.book_no,book_date:b.book_date,comp:b.comp,date:b.date},after:args},b.bottles?.[0]?.id);
-    G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل','success'); await saLoad();
-  }catch(e){ toast('⛔ '+(e.message||e),'error',7000); } finally{ _saBusy=false; load(false); }
+    G('supplyArchEdit').remove(); toast('✅ تم حفظ التعديل'+(rmIds.length?' — رجعت '+rmIds.length+' قنينة للرصيد':''),'success'); await saRefreshAll();
+  }catch(e){ toast('⛔ '+(e.message||e),'error',7000); await saRefreshAll(); } finally{ _saBusy=false; load(false); }
 }
 
 // ---------- الإحصائيات ----------
