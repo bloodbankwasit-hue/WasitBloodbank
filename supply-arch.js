@@ -392,14 +392,21 @@ window._saRm=new Set();
 function saeChipsHtml(bottles){
   const arr=(bottles||[]).slice().sort((a,b)=>(+a.num)-(+b.num));
   if(!arr.length) return '<div style="color:#6B7280;font-size:14px">لا توجد قناني</div>';
-  return '<div class="sa2-chips" id="sae-chips">'+arr.map(x=>{
-    const lbl=saEsc(saLbl(x.ct))+' '+saX(bbBt(x.bt,x.ct)||'—');
-    return '<span class="sa2-chip" data-id="'+(x.id||'')+'" style="gap:6px"><b>'+saEsc(x.num)+'</b><small style="color:#6B7280;font-size:12px">'+lbl+'</small>'+(x.id?'<button type="button" title="إخراج القنينة من التجهيز (تُرجَع للرصيد عند الحفظ)" onclick="saeToggleRm(\''+x.id+'\')">×</button>':'')+'</span>';
+  if(!G('sae-style')){ const st=document.createElement('style'); st.id='sae-style'; st.textContent=
+    '#sae-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:6px}'
+    +'#sae-chips .sae-c{position:relative;background:#fff;border:1px solid #D1D5DB;border-radius:10px;padding:8px 10px 8px 30px;display:flex;flex-direction:column;gap:2px;min-width:0;transition:background .15s,opacity .15s}'
+    +'#sae-chips .sae-n{font-weight:900;font-size:17px;color:#111827;direction:ltr;text-align:right;line-height:1.2}'
+    +'#sae-chips .sae-t{font-size:12px;color:#4B5563;line-height:1.3;overflow-wrap:anywhere}'
+    +'#sae-chips .sae-x{position:absolute;top:6px;left:6px;border:none;background:#FEE2E2;color:#B91C1C;border-radius:50%;width:20px;height:20px;line-height:20px;font-weight:900;font-size:14px;cursor:pointer;padding:0;text-align:center}';
+    document.head.appendChild(st); }
+  return '<div id="sae-chips">'+arr.map(x=>{
+    const lbl=saEsc(saLbl(x.ct))+' / <bdi dir="ltr">'+saX(bbBt(x.bt,x.ct)||'—')+'</bdi>';
+    return '<div class="sae-c" data-id="'+(x.id||'')+'"><span class="sae-n">'+saEsc(x.num)+'</span><span class="sae-t">'+lbl+'</span>'+(x.id?'<button type="button" class="sae-x" title="إخراج القنينة من التجهيز (تُرجَع للرصيد عند الحفظ)" onclick="saeToggleRm(\''+x.id+'\')">×</button>':'')+'</div>';
   }).join('')+'</div>';
 }
 function saeToggleRm(id){
   const S=window._saRm; S.has(id)?S.delete(id):S.add(id);
-  document.querySelectorAll('#sae-chips .sa2-chip').forEach(c=>{ const on=S.has(c.dataset.id); c.style.opacity=on?'.5':''; c.style.textDecoration=on?'line-through':''; c.style.background=on?'#FEE2E2':''; });
+  document.querySelectorAll('#sae-chips .sae-c').forEach(c=>{ const on=S.has(c.dataset.id); c.style.opacity=on?'.5':''; c.style.textDecoration=on?'line-through':''; c.style.background=on?'#FEE2E2':''; });
   const tot=Number(G('sae-total')?.dataset.n||0), el=G('sae-total');
   if(el) el.innerHTML='القناني: <b>'+tot+'</b>'+(S.size?' — بعد الحفظ: <b>'+(tot-S.size)+'</b> (سترجع '+S.size+' للرصيد)':'');
 }
