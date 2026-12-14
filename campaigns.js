@@ -371,11 +371,19 @@ async function prBulkPool(){
   finally{ load(false); }
 }
 
+// تأكيد المخزن المؤقت لا يمس إلا قنينة ما زالت «بالمخزن المؤقت» فعلاً (status=pending_release) لحظة التنفيذ.
+// قائمة مفتوحة قديمة (أو عملية مؤجلة بلا نت) كانت ترجع قنينة فُصلت للتو إلى «بالرصيد» فتظهر مكرّرة مع مكوّناتها.
+async function _prConfirmIds(ids){
+  const{data,error}=await db.from('blood_donations').update({status:'in_stock'}).in('id',ids).eq('status','pending_release').select('id');
+  if(error) return {error};
+  return {ok:(data||[]).map(r=>r.id)};
+}
 async function confirmRelease(id){
   load(true);
-  const{error}=await db.from('blood_donations').update({status:'in_stock'}).eq('id',id);
+  const r=await _prConfirmIds([id]);
   load(false);
-  if(error){ toast('خطأ: '+error.message,'error'); return; }
+  if(r.error){ toast('خطأ: '+r.error.message,'error'); return; }
+  if(!r.ok.length){ toast('⛔ لم تُؤكَّد: تغيّرت حالة القنينة (فُصلت أو أُجري عليها عمل) — حدّث الشاشة','error',6000); await withScrollPreserved(_prRefreshCurrentLevel); return; }
   await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'in_stock'}});
   toast('✅ تم تأكيد القنينة — أصبحت جاهزة بالتجهيز','success');
   await withScrollPreserved(_prRefreshCurrentLevel);
@@ -385,13 +393,16 @@ async function bulkConfirmRelease(){
   const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
   load(true);
-  const{error}=await db.from('blood_donations').update({status:'in_stock'}).in('id',ids);
+  const r=await _prConfirmIds(ids);
   load(false);
-  if(error){ toast('خطأ: '+error.message,'error'); return; }
-  for(const id of ids){
+  if(r.error){ toast('خطأ: '+r.error.message,'error'); return; }
+  for(const id of r.ok){
     await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'in_stock'}});
   }
-  toast('✅ تم تأكيد '+ids.length+' قنينة','success');
+  const skipped=ids.length-r.ok.length;
+  if(!r.ok.length) toast('⛔ لم تُؤكَّد أي قنينة: تغيّرت حالتها (فُصلت أو أُجري عليها عمل) — حدّث الشاشة','error',6000);
+  else if(skipped) toast('✅ تم تأكيد '+r.ok.length+' قنينة — و'+skipped+' لم تُؤكَّد لأن حالتها تغيّرت (حدّث الشاشة)','warning',7000);
+  else toast('✅ تم تأكيد '+r.ok.length+' قنينة','success');
   await withScrollPreserved(_prRefreshCurrentLevel);
 }
 
