@@ -1588,22 +1588,6 @@ tbody tr:hover td{background:#fafafa}
         <div id="sepStatsPane" style="display:none"></div>
       </div>
 
-      <!-- ========== المخزن المؤقت (pending confirmation before التجهيز) ========== -->
-      <div class="sc" id="s-pending_release">
-        <div class="sh"><div class="sh-t"><i class="ti ti-clock-hour-4"></i> المخزن المؤقت — بانتظار التأكيد</div></div>
-        <div id="prTypeGrid" class="comp-stock-grid" style="margin-bottom:16px"></div>
-        <div id="prBulkBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px">
-          <span id="prBulkCount">0 محدد</span>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn" style="background:#166534;color:#fff;border:none" onclick="bulkConfirmRelease()"><i class="ti ti-check"></i> تأكيد المحدد</button>
-            <button id="prPoolBtn" class="btn" style="display:none;background:#B45309;color:#fff;border:none" onclick="prBulkPool()"><i class="ti ti-layers-union"></i> دمج صفيحات (Bolling)</button>
-            <button class="btn" style="background:#7F1D1D;color:#fff;border:none" onclick="prBulkDamage()"><i class="ti ti-trash"></i> تلف المحدد</button>
-            <button class="btn" style="background:#374151;color:#fff;border:none" onclick="document.querySelectorAll('.pr-chk').forEach(c=>c.checked=false);updatePrBulkBar()">إلغاء التحديد</button>
-          </div>
-        </div>
-        <div id="prList"></div>
-      </div>
-
       <div class="sc" id="s-campaigns">
         <div id="camp-archive-view">
           <div class="sh" style="display:flex;align-items:center;justify-content:space-between">
@@ -2343,7 +2327,7 @@ const PS = 20;
 
 const TITLES = {
   dashboard:'لوحة التحكم', add:'إضافة متبرع جديد', donors:'سجل المتبرعين',
-  search:'بحث متقدم', globalsearch:'الأرشيف الشامل', campaigns:'حملات التبرع', separation:'الفصل', pending_release:'المخزن المؤقت', barcode:'الباركود والطباعة', infected:'المصابون',
+  search:'بحث متقدم', globalsearch:'الأرشيف الشامل', campaigns:'حملات التبرع', separation:'الفصل', barcode:'الباركود والطباعة', infected:'المصابون',
   rejected:'المرفوضون', temprej:'المرفوضون مؤقتاً', rare:'الفصائل النادرة', damaged_store:'مخزن القناني التالفة', store:'المخزن', trima:'وحدة التريما',
   stats:'الإحصائيات', audit:'سجل التتبع', settings:'الإعدادات', dthome:'الرئيسية'
 };
@@ -2388,7 +2372,6 @@ const SECTION_SCRIPTS = {
   backup: 'backup-auto.js',
   campaigns: 'campaigns.js',
   separation: ['forms-view.js', 'campaigns.js'],
-  pending_release: 'campaigns.js',
   draw: ['forms-view.js', 'draw.js'],
   trima: ['forms-view.js', 'draw.js', 'trima.js'],
   virology: ['forms-view.js', 'lab-shared.js', 'virology.js'],
@@ -2613,7 +2596,7 @@ async function openSecStats(key){
   try{ await loadOneScript('section-stats.js'); }catch(e){ toast('تعذر تحميل الإحصائيات','error'); return; }
   ssOpen(key);
 }
-const SEC_STATS_MAP={reception:'reception',add:'reception',collection:'reception',draw:'draw',trima:'trima',virology:'virology',classification:'classification',separation:'separation',pending_release:'separation',supply:'supply',damaged_store:'damaged_store'};
+const SEC_STATS_MAP={reception:'reception',add:'reception',collection:'reception',draw:'draw',trima:'trima',virology:'virology',classification:'classification',separation:'separation',supply:'supply',damaged_store:'damaged_store'};
 function bbSecStatsBtn(name){
   const k=SEC_STATS_MAP[name], b=G('secStatsBtn'); if(!b) return;
   const ok=!!k && (UPROF?.role==='admin' || hasPermission(k));
@@ -2668,7 +2651,7 @@ function seqKey(t){ return SEQ_SHARED.includes(t) ? SEQ_SHARED_KEY : t; }
 // تكرار رقم القنينة: المشروع = تسلسل أُعيد/عُدّل (يسجّله السيرفر)، وغير المشروع (بدون إعادة تسلسل) يوقفه السيرفر.
 // القناني التالفة/المرفوضة (مخزن الإتلاف) لا تُعدّ ولا ينبَّه عنها.
 async function bbNumConflict(n){ try{ const r=await db.rpc('bb_num_conflict',{p_num:n,p_comp:'دم كامل',p_excl:null}); return (r&&!r.error&&r.data)?r.data:null; }catch(e){ return null; } }
-const _BB_ST={in_stock:'بالمخزن',separated:'مفصولة',dispatched:'منصرفة',damaged:'تالفة',rejected_positive:'مرفوضة (موجبة)',pending_draw:'بانتظار السحب',pending_lab:'بانتظار الفحص',pending_release:'بانتظار الإطلاق'};
+const _BB_ST={in_stock:'بالمخزن',separated:'مفصولة',dispatched:'منصرفة',damaged:'تالفة',rejected_positive:'مرفوضة (موجبة)',pending_draw:'بانتظار السحب',pending_lab:'بانتظار الفحص',pending_release:'بانتظار الفصل/الدمج'};
 async function bbDupWarn(num,exceptId){
   try{
     if(num==null) return;
@@ -4382,7 +4365,6 @@ async function nav(name, el){
     case 'globalsearch': showGlobalSearchPlaceholder(); break;
     case 'campaigns':  loadCampaigns(); break;
     case 'separation': loadSeparationBoard(); break;
-    case 'pending_release': await loadPendingRelease(); break;
     case 'infected':
       switchInfRejMode('infected');
       await loadInfected('', document.querySelector('#infectedPane .tab'));
@@ -4465,6 +4447,14 @@ const COMPONENT_RULES = {
   'رباعي SAG': [{type:'دم مضغوط',days:45},{type:'بلازما',days:365},{type:'صفائح دموية',days:5},{type:'بروتين بارد',days:365}],
   'ثنائي':     [{type:'دم مضغوط',days:35},{type:'بلازما',days:365}]
 };
+// مسار القنينة بعد اكتمال الفحص والتصنيف — بلا مخزن مؤقت. نفس قاعدة bb_release_waits في السيرفر (release-route.sql).
+// 'pending_release' صارت تعني حصراً: «بانتظار قرار الفصل» (دم كامل قابل للفصل) أو «صفيحات ريفيوس بانتظار الدمج». غير ذلك = in_stock.
+function bbReadyStatus(m){
+  m=m||{}; const ct=m.component_type||'دم كامل';
+  if(ct==='دم كامل' && COMPONENT_RULES[m.bottle_type] && !m.not_separated) return 'pending_release';
+  if(ct==='صفائح دموية' && m.bottle_type==='ريفيوس' && !m.pool_numbers && !m.pooled_into) return 'pending_release';
+  return 'in_stock';
+}
 // Trima's two possible direct outputs (chosen by the draw employee — no separate step).
 // Red-cell shelf life follows the separation rules for a filtered (leukoreduced) unit = 45 days.
 const TRIMA_OUTPUTS = [{type:'دم مضغوط',days:45},{type:'صفائح دموية',days:5}];
@@ -5105,7 +5095,7 @@ const AUDIT_TABLE_LABELS={
   rejected_donors:'قائمة المرفوضين', bottle_sequences:'تسلسل قناني'
 };
 const AUDIT_STATUS_LABELS={
-  pending_draw:'بانتظار السحب', pending_lab:'بانتظار المختبر', pending_release:'المخزن المؤقت', in_stock:'بالخزين',
+  pending_draw:'بانتظار السحب', pending_lab:'بانتظار المختبر', pending_release:'بانتظار الفصل/الدمج', in_stock:'بالخزين',
   separated:'مفصولة', damaged:'قنينة تالفة', rejected_positive:'مرفوض دائم', rejected_medical:'مرفوض طبياً',
   dispatched:'تم الصرف'
 };
@@ -5137,7 +5127,7 @@ function humanizeAuditValues(v){
 // ================================================================
 // NOTIFICATIONS — permission-aware: each account only sees the notification types tied to its
 // own permissions. 'supply' (التجهيز) → expiry-approaching alerts (grouped, 5-day warning).
-// 'separation' or 'classification' (التصنيف مسؤول عن المخزن المؤقت) → infected-bottle alerts,
+// 'separation' or 'classification' (التصنيف مسؤول عن الفصيلة) → infected-bottle alerts,
 // one row PER bottle (not grouped). An account with both 'separation' and 'supply' sees both
 // sets merged in one feed. Admin always sees everything.
 // ================================================================
@@ -5414,7 +5404,7 @@ function openNotifPanel(){
     <div onclick="_nDismiss('${_nk('inf|'+r.id)}');bbNotifGo(()=>bbGoSection('infected'))" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border:1px solid #FECACA;background:#FEF2F2;border-radius:10px;margin-bottom:8px">
       <div>
         <div style="font-weight:700;font-size:16.5px;color:#7F1D1D">⛔ القنينة رقم ${r.bottle_number||'—'} مصابة</div>
-        <div style="font-size:14.5px;color:#757575;margin-top:2px">${r.blood_type||'—'}${r.serology_type?' — '+esc(r.serology_type):''} — بانتظار الفرز بالمخزن المؤقت</div>
+        <div style="font-size:14.5px;color:#757575;margin-top:2px">${r.blood_type||'—'}${r.serology_type?' — '+esc(r.serology_type):''} — بانتظار الإتلاف</div>
         ${r.bottle_note?`<div style="font-size:14px;color:#92400E;background:#FFFBEB;border-radius:8px;padding:6px 8px;margin-top:6px">📝 ${esc(r.bottle_note)}</div>`:''}
       </div><span style="color:#BE123C;font-weight:800;white-space:nowrap">فتح ‹</span>
     </div>`).join('');
@@ -5684,7 +5674,7 @@ async function bbPooledPlatelets(num){
     return (data||[]).filter(r=>String(r.pool_numbers).split(/[^0-9]+/).filter(Boolean).includes(String(num)));
   }catch(e){ return []; }
 }
-// دمج حقيقي = رقمان فأكثر في pool_numbers. رقم واحد = صفيحة مفردة أُرسلت للمخزن المؤقت بدون دمج (تُعرض برقمها العادي)
+// دمج حقيقي = رقمان فأكثر في pool_numbers. رقم واحد = صفيحة مفردة أُرسلت للتجهيز بدون دمج (تُعرض برقمها العادي)
 function bbIsPool(r){ const v=r&&r.pool_numbers; if(!v) return false; const a=Array.isArray(v)?v:String(v).split(/[^0-9]+/).filter(Boolean); return a.length>1; }
 function bbBnLabel(r){ return bbIsPool(r) ? POOL_NAME : ((r?.bottle_number||'—')+(r&&r.unit_suffix&&r.bottle_number?'-'+r.unit_suffix:'')); }
 // حرف وحدة التريما (A/B/C) يُجلب بطلب منفصل ومحمي: لو العمود غير موجود بعد لا يتأثر عرض المخزن
@@ -5873,7 +5863,7 @@ async function sepRun(groups){
         .select('donor_id,bottle_number,bottle_type,blood_type,donation_type,draw_date,serology_result,serology_type,status')
         .eq('id',id).single();
       if(pe) throw pe;
-      // كل مكوّن يرث حالة الفحص الحالية للأم؛ وإن كانت الأم بالرصيد فالمكوّن الجديد يمر بالمخزن المؤقت لمراجعته
+      // كل مكوّن يرث حالة الفحص الحالية للأم: إن لم يكتمل فحصها يبقى «بانتظار المختبر»، وإن اكتمل يذهب لمكانه الطبيعي مباشرة (التجهيز، أو مخزن صفيحات الريفيوس بانتظار الدمج)
       const todayYmd=bbToday();
       const rows=g.comps.map(c=>{
         const e=new Date(parent.draw_date); e.setDate(e.getDate()+c.days);
@@ -5884,7 +5874,7 @@ async function sepRun(groups){
           blood_type:parent.blood_type, donation_type:parent.donation_type, component_type:c.type,
           parent_donation_id:id, draw_date:parent.draw_date, donation_date:parent.draw_date, expiry_date:e.toISOString().split('T')[0],
           serology_result:parent.serology_result, serology_type:parent.serology_type,
-          status: isDmg ? 'damaged' : (parent.status==='in_stock' ? 'pending_release' : parent.status), created_by:SES?.user?.id
+          status: isDmg ? 'damaged' : (['pending_release','in_stock'].includes(parent.status) ? bbReadyStatus({component_type:c.type,bottle_type:parent.bottle_type}) : parent.status), created_by:SES?.user?.id
         };
       });
       const{error:ie}=await db.from('blood_donations').insert(rows);
@@ -5898,15 +5888,13 @@ async function sepRun(groups){
     G('separateModal').classList.remove('on');
     if(G('s-separation')?.classList.contains('on'))
       await withScrollPreserved(()=> loadSeparationList());
-    else if(G('s-pending_release')?.classList.contains('on'))
-      await withScrollPreserved(loadPendingRelease);
     else
       await withScrollPreserved(_supplyRefreshCurrentLevel);
   }catch(e){ toast('خطأ: '+e.message,'error'); }
   finally{ load(false); await bbqLeave(_q0); }
 }
 
-// «لم تُفصل»: القنينة تبقى دم كامل وتكمل مسارها (المخزن المؤقت ← الرصيد) كدم طبيعي. لا تُنشأ مكوّنات.
+// «لم تُفصل»: القنينة تبقى دم كامل وتذهب للتجهيز كدم طبيعي (إن كان فحصها وتصنيفها مكتملين، وإلا تذهب فور اكتمالهما). لا تُنشأ مكوّنات.
 async function markNotSeparated(ids, fromModal){
   ids=(ids||[]).filter(Boolean);
   if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
@@ -5914,15 +5902,20 @@ async function markNotSeparated(ids, fromModal){
   load(true);
   try{
     const{data,error}=await db.from('blood_donations').update({not_separated:true})
-      .in('id',ids).eq('component_type','دم كامل').eq('is_deleted',false).in('status',['pending_lab','pending_release','in_stock']).select('id');
+      .in('id',ids).eq('component_type','دم كامل').eq('is_deleted',false).in('status',['pending_lab','pending_release','in_stock']).select('id,status');
     if(error) throw error;
     const n=(data||[]).length;
     if(!n){ toast('لا توجد قنينة قابلة لهذا الإجراء','error'); return; }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{not_separated:true,count:n}});
-    toast('✅ '+n+' قنينة بقيت دم طبيعي وانتقلت للمخزن المؤقت','success',4500);
+    // القنينة المكتملة الفحص (بانتظار قرار الفصل) تنتقل الآن للتجهيز؛ ما لم يكتمل فحصه ينتقل تلقائياً عند اكتمال الفحص والتصنيف
+    const{data:mv,error:mvE}=await db.from('blood_donations').update({status:'in_stock'})
+      .in('id',(data||[]).map(r=>r.id)).eq('component_type','دم كامل').eq('status','pending_release').select('id');
+    if(mvE) throw mvE;
+    const m2=(mv||[]).length;
+    const nLab=(data||[]).filter(r=>r.status==='pending_lab').length;
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{not_separated:true,count:n,to_stock:m2}});
+    toast('✅ '+n+' قنينة بقيت دم طبيعي'+(m2?' — '+m2+' منها انتقلت للتجهيز':'')+(nLab>0?(m2?'،':' —')+' '+nLab+' بانتظار اكتمال الفحص/التصنيف':''),'success',5500);
     if(fromModal) G('separateModal').classList.remove('on');
     if(G('s-separation')?.classList.contains('on')) await withScrollPreserved(()=> loadSeparationList());
-    else if(G('s-pending_release')?.classList.contains('on')) await withScrollPreserved(loadPendingRelease);
     else await withScrollPreserved(_supplyRefreshCurrentLevel);
   }catch(e){ toast('خطأ: '+(e.message||e),'error'); }
   finally{ load(false); }
@@ -5930,6 +5923,11 @@ async function markNotSeparated(ids, fromModal){
 async function undoNotSeparated(id){
   load(true);
   try{ const{error}=await db.from('blood_donations').update({not_separated:false}).eq('id',id).neq('status','separated'); if(error) throw error;
+    // إن كانت القنينة دخلت التجهيز بعد «لم تُفصل» تعود لانتظار قرار الفصل (تخرج من التجهيز) ما دامت لم تُجهَّز
+    const{data:bt}=await db.from('blood_donations').select('bottle_type,component_type,status').eq('id',id).single();
+    if(bt && bt.status==='in_stock' && (bt.component_type||'دم كامل')==='دم كامل' && COMPONENT_RULES[bt.bottle_type]){
+      const{error:e2}=await db.from('blood_donations').update({status:'pending_release'}).eq('id',id).eq('status','in_stock'); if(e2) throw e2;
+    }
     toast('رجعت القنينة لقائمة الفصل','success');
     if(G('s-separation')?.classList.contains('on')) await withScrollPreserved(()=> loadSeparationList());
   }catch(e){ toast('خطأ: '+(e.message||e),'error'); } finally{ load(false); }
@@ -5972,9 +5970,7 @@ async function confirmDamage(){
     toast('⚠️ تم تسجيل '+ids.length+' قنينة كتالفة','warning',4000);
     G('damageModal').classList.remove('on');
     if(G('pltStockModal')?.classList.contains('on')) await openPltStock(true);
-    if(G('s-pending_release')?.classList.contains('on'))
-      await withScrollPreserved(loadPendingRelease);
-    else if(G('s-separation')?.classList.contains('on'))
+    if(G('s-separation')?.classList.contains('on'))
       await withScrollPreserved(()=> loadSeparationList());
     else
       await withScrollPreserved(_supplyRefreshCurrentLevel);
@@ -6130,7 +6126,6 @@ const WORK_CARDS = [
   {key:'virology',      icon:'🧪', name:'وحدة الفيروسات', desc:'فحص العينات'},
   {key:'classification',icon:'🩸', name:'وحدة التصنيف',  desc:'تحديد فصيلة القناني'},
   {key:'separation',icon:'🧬', name:'الفصل',        desc:'متابعة القناني من السحب لحد الفصل'},
-  {key:'pending_release', icon:'⏳', name:'المخزن المؤقت', desc:'تأكيد القناني قبل دخولها للتجهيز'},
   {key:'supply',    icon:'📦', name:'التجهيز',      desc:'الخزين والصرف'},
   {key:'donors',    icon:'👥', name:'المتبرعون',    desc:'سجل التبرعات'},
   {key:'globalsearch', icon:'🔍', name:'البحث والأرشيف', desc:'بحث سريع أو متقدم بكل البيانات'},
@@ -6853,9 +6848,6 @@ function goBack(){
   if(G('s-separation')?.classList.contains('on') && typeof _sepLevel!=='undefined'){
     if(_sepLevel>=2){ withScrollPreserved(loadSeparationBoard); return; }
   }
-  if(G('s-pending_release')?.classList.contains('on') && typeof _prLevel!=='undefined'){
-    if(_prLevel===2){ withScrollPreserved(loadPendingRelease); return; }
-  }
   const isMob = window.innerWidth <= 768;
   if(isMob){
     // On mobile: go to work tab grid
@@ -6900,7 +6892,6 @@ function bbSaveRestore(){
     const page=sc.id.replace(/^s-/,'');
     const r={ts:Date.now(),uid:(UPROF&&UPROF.id)||null,page,tab:CURRENT_MAIN_TAB,mob:window.innerWidth<=768,popup:!!_popupSectionId};
     if(page==='supply' && typeof _supplyLevel!=='undefined' && _supplyLevel>1){ r.sup={lv:_supplyLevel,c:_supplySelectedComponent,bt:_supplySelectedBT}; }
-    if(page==='pending_release' && typeof _prLevel!=='undefined' && _prLevel===2 && _prSelectedCat){ r.pr=_prSelectedCat; }
     if(BB_FV_SECS[page] && typeof FV!=='undefined' && FV.view && FV.view(BB_FV_SECS[page])==='detail' && FV.formId){ r.fv={u:BB_FV_SECS[page],id:FV.formId(BB_FV_SECS[page])}; }
     if(page==='audit' && typeof _TRK!=='undefined'){ r.trk={tab:_TRK.tab,form:(_TRK.form&&_TRK.form.id&&document.querySelector('#trkFormsOut > .trk-back'))?_TRK.form.id:null}; }
     sessionStorage.setItem('bb_restore',JSON.stringify(r));
@@ -6935,7 +6926,6 @@ async function bbApplyRestore(r){
       await loadSupplyByComponent(r.sup.c);
       if(r.sup.lv===3 && r.sup.bt){ _supplySelectedBT=r.sup.bt; await loadSupplyList(r.sup.bt); }
     }
-    if(r.pr && typeof loadPendingReleaseList==='function'){ await loadPendingReleaseList(r.pr); }
     if(r.fv && r.fv.id && typeof FV!=='undefined'){ await FV.open(r.fv.u,r.fv.id); }
     if(r.trk){ if(r.trk.tab && typeof trkTab==='function') trkTab(r.trk.tab); if(r.trk.form && typeof trkFormOpen==='function') await trkFormOpen(r.trk.form); }
   }catch(e){ console.log('restore err:',e); }
@@ -7426,7 +7416,7 @@ if('serviceWorker' in navigator){
       <div style="font-size:15.5px;font-weight:700;color:#374151;margin-bottom:8px">حدد المكونات الناتجة فعلياً:</div>
       <div id="sep-list"></div>
       <div style="font-size:14.5px;color:#94A3B8;margin-top:6px">القنينة الأصلية (دم كامل) ستختفي من الخزين، وكل مكوّن محدد يدخل الخزين كسطر مستقل بنفس اسم المتبرع ورقم القنينة.</div>
-      <div style="font-size:14.5px;color:#0F766E;margin-top:6px">«لم تُفصل»: تبقى القنينة دم طبيعي (دم كامل) وتنتقل للمخزن المؤقت ثم تُحفظ بالرصيد كدم طبيعي.</div>
+      <div style="font-size:14.5px;color:#0F766E;margin-top:6px">«لم تُفصل»: تبقى القنينة دم طبيعي (دم كامل) وتنتقل مباشرة للتجهيز كدم طبيعي (إن اكتمل فحصها وتصنيفها، وإلا فور اكتمالهما).</div>
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="G('separateModal').classList.remove('on')"><i class="ti ti-x"></i> إلغاء</button>
@@ -7500,7 +7490,7 @@ if('serviceWorker' in navigator){
       <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:16px;cursor:pointer">
         <input type="checkbox" id="ui-unblock" checked style="width:18px;height:18px;accent-color:#166534"> رفع المنع عن المتبرع (يسمح له بالتبرع من جديد)</label>
       <label style="display:flex;align-items:center;gap:8px;font-size:16px;cursor:pointer">
-        <input type="checkbox" id="ui-keep" style="width:18px;height:18px;accent-color:#B45309"> القنينة ما زالت صالحة — أعدها للمخزن المؤقت</label>
+        <input type="checkbox" id="ui-keep" style="width:18px;height:18px;accent-color:#B45309"> القنينة ما زالت صالحة — أعدها لمسارها الطبيعي</label>
       <div style="font-size:13.5px;color:#757575;margin-top:6px">بدون تأشير الخيار الأخير، تُسجَّل القنينة كتالفة ولا تدخل المخزون.</div>
     </div>
     <div class="modal-foot">

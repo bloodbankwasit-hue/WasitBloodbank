@@ -152,7 +152,7 @@ async function _bbaWorkbook(day){
      rows:drawn.map(r=>[r.bottle_number,N(r),r.bottle_type,D(r.draw_date),r.serology_result==='Positive'?'موجب':r.serology_result==='Negative'?'سالب':'لم تُفحص',r.serology_type,lbl(r.status)])},
     {name:'التصنيف',headers:['رقم القنينة','الاسم','نوع القنينة','الفصيلة','تاريخ السحب'],
      rows:drawn.map(r=>[r.bottle_number,N(r),r.bottle_type,r.blood_type,D(r.draw_date)])},
-    {name:'المخزن المؤقت',headers:['رقم القنينة','الاسم','نوع القنينة','المكوّن','الفصيلة','تاريخ السحب','تاريخ النفاد'],
+    {name:'بانتظار الفصل أو الدمج',headers:['رقم القنينة','الاسم','نوع القنينة','المكوّن','الفصيلة','تاريخ السحب','تاريخ النفاد'],
      rows:bd.filter(r=>r.status==='pending_release').map(r=>[r.bottle_number,N(r),r.bottle_type,r.component_type||'دم كامل',r.blood_type,D(r.draw_date),D(r.expiry_date)])}
   ];
   const cm={}; camps.forEach(c=>{ cm[c.id]=c; });
@@ -238,7 +238,7 @@ async function openBackupAutoModal(){
       '<button class="btn btn-primary" onclick="bbaChooseFolder()">'+(on?'تغيير المجلد':'تفعيل واختيار المجلد')+'</button>'+
       (on?'<button class="btn" onclick="bbaManual()">تنزيل نسخة الآن</button><button class="btn" onclick="bbaDisable()">إيقاف على هذه الحاسبة</button>':'')+
     '</div>'+
-    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل يوم (عند تشغيل التطبيق) يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + ملف Excel واحد بشيتات: المتبرعين، المرفوضين، الفصائل النادرة، السحب، الفصل، الفيروسات، التصنيف، المخزن المؤقت، الحملات. لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
+    '<div style="font-size:12px;color:#64748b;margin-top:12px">كل يوم (عند تشغيل التطبيق) يُحفظ تلقائياً: النسخة الاحتياطية الكاملة + ملف Excel واحد بشيتات: المتبرعين، المرفوضين، الفصائل النادرة، السحب، الفصل، الفيروسات، التصنيف، بانتظار الفصل أو الدمج، الحملات. لا يُحذف أي ملف قديم. تحتوي الملفات بيانات شخصية — احمِ المجلد.</div></div>';
 }
 async function bbaChooseFolder(){
   const r=await window.nativeBackup.choose();

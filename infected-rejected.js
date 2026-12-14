@@ -120,7 +120,7 @@ let _infPage=1, _infType='';
 // What happens (all rows of the same draw — same donor + bottle number — together):
 //   • serology → Negative, infection type cleared, a note with the reason is appended;
 //   • the bottle itself is DISCARDED by default (status 'damaged', reason recorded) because time has
-//     usually passed between the two tests; a checkbox sends it back to المخزن المؤقت instead;
+//     usually passed between the two tests; a checkbox sends it back to its natural path (bbReadyStatus) instead;
 //   • the donor's automatic permanent rejection ("إصابة: …") is lifted — unless another positive
 //     bottle of the same donor is still on record, in which case it is kept;
 //   • everything is written to the audit log with the original positive result.
@@ -151,7 +151,7 @@ async function confirmUnInfect(){
     const oldType=main.serology_type, donorName=main.donors?.full_name||null;
     // every row of this draw that carries the positive result (the bottle + trima outputs / components)
     const{data:rows,error:re}=await db.from('blood_donations')
-      .select('id,status,bottle_note').eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number)
+      .select('id,status,bottle_note,blood_type,component_type,bottle_type,not_separated,pool_numbers,pooled_into').eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number)
       .eq('serology_result','Positive').eq('is_deleted',false);
     if(re) throw re;
     const today=bbToday();
@@ -160,7 +160,7 @@ async function confirmUnInfect(){
     for(const r of (rows||[])){
       const upd={serology_result:'Negative', serology_type:null, bottle_note:(r.bottle_note?r.bottle_note+' | ':'')+stamp};
       if(r.status==='rejected_positive'){
-        if(keep) upd.status='pending_release';
+        if(keep) upd.status=r.blood_type?bbReadyStatus(r):'pending_lab';
         else { upd.status='damaged'; upd.damage_reason=damageReason; upd.damaged_date=today; }
       }
       const{error:ue}=await db.from('blood_donations').update(upd).eq('id',r.id);

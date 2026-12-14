@@ -208,7 +208,7 @@ async function uwPlanCustom(kind, ids){
       if(own){ errors.push(tag+': لمكوّن «'+own.component_type+'» نتيجة مستقلة عن الأم — راجعها أولاً'); continue; }
       const stock=kids.filter(k=>k.status==='in_stock').length;
       const newStatus=(m.serology_result&&m.blood_type)?'pending_release':'pending_lab';
-      plans.push({id:m.id,tag,m,kids,newStatus,mode:'sep',desc:kids.length+' مكوّن ('+kids.map(k=>esc(k.component_type)).join('، ')+') تُلغى، والقنينة الأم تعود «'+(newStatus==='pending_release'?'بالمخزن المؤقت':'بانتظار الفحص/التصنيف')+'» جاهزة للفصل من جديد'+(stock?' — <b style="color:#B45309">'+stock+' منها كانت بالرصيد وتُسحب منه</b>':'')});
+      plans.push({id:m.id,tag,m,kids,newStatus,mode:'sep',desc:kids.length+' مكوّن ('+kids.map(k=>esc(k.component_type)).join('، ')+') تُلغى، والقنينة الأم تعود «'+(newStatus==='pending_release'?'بانتظار قرار الفصل':'بانتظار الفحص/التصنيف')+'» جاهزة للفصل من جديد'+(stock?' — <b style="color:#B45309">'+stock+' منها كانت بالرصيد وتُسحب منه</b>':'')});
       continue;
     }
     // السحب / التريما

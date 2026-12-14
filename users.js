@@ -13,7 +13,6 @@ const ALL_PERMS = [
   {key:'virology',   label:'🧪 وحدة الفيروسات'},
   {key:'classification', label:'🩸 وحدة التصنيف'},
   {key:'separation', label:'🧬 الفصل'},
-  {key:'pending_release', label:'⏳ المخزن المؤقت'},
   {key:'supply',     label:'📦 التجهيز'},
   {key:'donors',     label:'👥 سجل المتبرعين'},
   {key:'globalsearch', label:'🔍 البحث والأرشيف'},

@@ -152,261 +152,6 @@ function sepBulkSeparate(){
 }
 
 // ================================================================
-// المخزن المؤقت (pending_release) — 2-level drill-down: component category (دم كامل / دم
-// مضغوط / بلازما / صفائح دموية / بروتين بارد / ⛔ مصابة) → list of bottles in that category.
-// Separable bottles land here once lab is fully complete (tracked before that via شاشة الفصل).
-// Non-separable bottles (e.g. أحادي) come here IMMEDIATELY after draw — before blood type or
-// serology are even known — and update live in place as each result comes in ("غير
-// مفحوصة"/"الفصيلة غير محددة" → the actual result), so staff can watch them progress. Positive/
-// infected bottles also surface here (already auto-flagged 'rejected_positive' and added to the
-// rejected list for donor-safety) so staff can formally mark them 'تالفة'.
-// ================================================================
-const PR_CATEGORIES=['دم كامل','دم مضغوط','دم مفلتر','بلازما','صفائح دموية','بروتين بارد'];
-let _prAllRows=[], _prSelectedCat=null, _prLevel=1;
-
-function _prShowLevel(n){
-  _prLevel=n;
-  const g1=G('prTypeGrid'), g2=G('prList'), g3=G('prBulkBar');
-  if(g1) g1.style.display = n===1 ? '' : 'none';
-  if(g2) g2.style.display = n===2 ? '' : 'none';
-  if(g3 && n===1) g3.style.display='none';
-}
-
-// Fetches every row that belongs in this screen (unchanged query logic) and shows level 1 —
-// one tile per category, each with a live count.
-let _prFull=false;   // true = كل الصفوف محمّلة مسبقاً (الطريقة القديمة عند غياب دالة release_open)
-const _PR_SEL='id,bottle_number,bottle_type,blood_type,component_type,status,draw_date,serology_result,serology_type,bottle_note,pool_numbers,donors(full_name)';
-// الطبقة الثانية: قناني فئة واحدة فقط (نفس شروط الاستعلامات الأربعة القديمة لكن مقيّدة بالفئة وتعمل معاً)
-// صفيحات الريفيوس غير المدموجة تُدار بـ«مخزن صفيحات الريفيوس المؤقت» داخل الفصل — لا تظهر بالمخزن المؤقت العام
-// صفيحات الريفيوس غير المدموجة فقط تبقى خارج المخزن المؤقت العام (مخزنها داخل الفصل). كل الصفيحات الأخرى (الطبيعية والمدموجة) تمر بالمخزن المؤقت ثم تُؤكَّد لرصيد الصفيحات
-const _prIsRPlt=r=> r.component_type==='صفائح دموية' && r.bottle_type==='ريفيوس' && !r.pool_numbers;
-async function _prFetchCat(cat){
-  const nonSep=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!COMPONENT_RULES[t]);
-  const sel=_PR_SEL;
-  if(cat==='__infected') return await bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','rejected_positive').eq('is_deleted',false));
-  const catF=q=> cat==='دم كامل' ? q.or('component_type.eq.دم كامل,component_type.is.null') : q.eq('component_type',cat);
-  const jobs=[
-    bbFetchAll(()=>catF(db.from('blood_donations').select('id,'+sel).eq('status','pending_release').eq('is_deleted',false))),
-    bbFetchAll(()=>catF(db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').in('bottle_type',nonSep).eq('is_deleted',false)))
-  ];
-  if(cat!=='دم كامل') jobs.push(bbFetchAll(()=>catF(db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').neq('component_type','دم كامل').eq('is_deleted',false))));
-  else jobs.push(bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').eq('not_separated',true).eq('component_type','دم كامل').eq('is_deleted',false)).catch(()=>[]));
-  const seen=new Set(), out=[];
-  (await Promise.all(jobs)).forEach(a=>(a||[]).forEach(r=>{ if(!seen.has(r.id)){ seen.add(r.id); out.push(r); } }));
-  return out.filter(r=>!_prIsRPlt(r)).sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
-}
-async function loadPendingRelease(){
-  load(true);
-  const nonSeparableTypes=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!COMPONENT_RULES[t]);
-  const counts={}; PR_CATEGORIES.forEach(c=>counts[c]=0); let infectedCount=0, ok=false;
-  // الطبقة الأولى: الأعداد فقط بطلب واحد مجمَّع بالسيرفر (بدون أي قنينة)
-  if(!window._roMissing){
-    try{
-      const r=await db.rpc('release_open',{p_nonsep:nonSeparableTypes});
-      if(r.error) throw r.error;
-      if(r._cached) throw new Error('cached');   // بدون نت: نحسب من النسخة المحلية
-      (r.data?.groups||[]).forEach(g=>{ counts[g.c]=(counts[g.c]||0)+(+g.n||0); });
-      infectedCount=+r.data?.infected||0; ok=true; _prFull=false; _prAllRows=[];
-      // عدّ الصفيحات للتبويب: كل صفيحات (قيد الفحص/المخزن المؤقت) ما عدا صفيحات الريفيوس غير المدموجة (لها مخزنها داخل الفصل)
-      try{
-        const tot=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').in('status',['pending_lab','pending_release']).eq('is_deleted',false);
-        const rh=await db.from('blood_donations').select('id',{count:'exact',head:true}).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').in('status',['pending_lab','pending_release']).is('pool_numbers',null).eq('is_deleted',false);
-        if(!tot.error && !rh.error) counts['صفائح دموية']=Math.max(0,(tot.count||0)-(rh.count||0));
-      }catch(e){}
-    }catch(e){ if(/release_open|PGRST202|42883|could not find/i.test((e.code||'')+' '+(e.message||''))) window._roMissing=true; }
-  }
-  if(!ok){
-    // احتياط: الطريقة القديمة (تحميل كل الصفوف) إن لم تُنشأ الدالة بعد
-    const sel=_PR_SEL;
-    const [d1,d2,d3,d4]=await Promise.all([
-      bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).in('status',['pending_release','rejected_positive']).eq('is_deleted',false)),
-      bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').in('bottle_type',nonSeparableTypes).eq('is_deleted',false)),
-      bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').neq('component_type','دم كامل').eq('is_deleted',false)),
-      bbFetchAll(()=>db.from('blood_donations').select('id,'+sel).eq('status','pending_lab').eq('not_separated',true).eq('component_type','دم كامل').eq('is_deleted',false)).catch(()=>[])
-    ]);
-    _prAllRows=[...(d1||[]),...(d2||[]),...(d3||[]),...d4].filter(r=>!_prIsRPlt(r)).sort((a,b)=>(a.bottle_number||0)-(b.bottle_number||0));
-    _prFull=true;
-    _prAllRows.forEach(r=>{
-      if(r.status==='rejected_positive'){ infectedCount++; return; }
-      const ct=r.component_type||'دم كامل';
-      counts[ct]=(counts[ct]||0)+1;
-    });
-  }
-  load(false);
-  const catIcons={'دم كامل':BAG,'دم مضغوط':BAG,'دم مفلتر':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
-  const tiles = PR_CATEGORIES.map(c=>`
-    <div class="comp-stock-card ${counts[c]===0?'empty-bt':''}" onclick="loadPendingReleaseList('${c}')" style="cursor:pointer">
-      <div class="comp-stock-icon">${catIcons[c]}</div>
-      <div class="comp-stock-name">${c}</div>
-      <div class="comp-stock-count">${counts[c]}</div>
-    </div>`).join('') + `
-    <div class="comp-stock-card ${infectedCount===0?'empty-bt':''}" onclick="loadPendingReleaseList('__infected')" style="cursor:pointer;border-color:${infectedCount>0?'#FECDD3':'#EEF2F6'}">
-      <div class="comp-stock-icon">⛔</div>
-      <div class="comp-stock-name" style="color:#BE123C">مصابة</div>
-      <div class="comp-stock-count" style="color:#BE123C">${infectedCount}</div>
-    </div>`;
-  G('prTypeGrid').innerHTML=tiles;
-  _prShowLevel(1);
-}
-
-// Level 2 — the bottles of one selected category, rendered from the already-fetched _prAllRows
-// (no extra query needed — everything for this screen was already pulled in loadPendingRelease).
-async function loadPendingReleaseList(cat){
-  _prSelectedCat=cat;
-  // الطبقة الثانية: قناني هذه الفئة فقط تُجلب الآن (إلا إن كانت كلها محمّلة مسبقاً بالطريقة القديمة)
-  if(!_prFull){
-    load(true);
-    try{ _prAllRows=await _prFetchCat(cat); }
-    catch(e){ load(false); toast('تعذّر تحميل القناني: '+(e.message||e),'error'); return; }
-    load(false);
-  }
-  const list = cat==='__infected'
-    ? _prAllRows.filter(r=>r.status==='rejected_positive')
-    : _prAllRows.filter(r=>r.status!=='rejected_positive' && (r.component_type||'دم كامل')===cat);
-
-  try{ await bbAttachSuffix(list); }catch(e){}   // حرف وحدة التريما (A/B/C)
-  const titleBar=`<div style="font-size:19px;font-weight:700;color:#BE123C;margin-bottom:10px">${cat==='__infected'?'⛔ مصابة':cat} — ${list.length} قنينة</div>`;
-
-  if(!list.length){
-    G('prList').innerHTML=titleBar+'<div class="empty"><i class="ti ti-clock-hour-4"></i><p>لا توجد قناني بهذه الفئة حالياً</p></div>';
-    _prShowLevel(2);
-    return;
-  }
-
-  G('prList').innerHTML=titleBar+selAllRow('pr-chk','updatePrBulkBar',list.some(r=>r.status==='pending_release'))+list.map(r=>{
-    const name=r.donors?.full_name?esc(r.donors.full_name):'—';
-    const infected=r.status==='rejected_positive';
-    const complete=r.status==='pending_release'||infected; // both blood type + serology known
-    const canSeparate=!infected && (r.component_type==='دم كامل'||!r.component_type) && !!COMPONENT_RULES[r.bottle_type];
-    // Live sub-status tags for a still-incomplete (pending_lab) bottle
-    const btTag = r.blood_type ? r.blood_type : '<span style="color:#B45309">الفصيلة غير محددة</span>';
-    const serTag = infected ? '<span style="color:#BE123C">⛔ مصابة</span>'
-      : r.serology_result==='Positive' ? '<span style="color:#BE123C">⛔ مصابة</span>'
-      : r.serology_result ? '<span style="color:#166534">✅ سليمة</span>'
-      : '<span style="color:#B45309">⏳ غير مفحوصة</span>';
-    return `<div class="flow-card">
-      ${(infected||!complete)?'<span style="width:18px"></span>':`<input type="checkbox" class="pr-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updatePrBulkBar()" style="width:18px;height:18px;flex-shrink:0">`}
-      <div class="fc-av">${infected?'⛔':complete?'⏳':'🕓'}</div>
-      <div style="flex:1">
-        <div class="fc-name fc-bn">${bbBnLabel(r)}</div>
-        <div class="fc-sub fc-dn">${bbIsPool(r)?'القناني: '+esc(r.pool_numbers)+' | ':name+' | '+(r.bottle_type||'—')+' | '}${r.component_type||'دم كامل'} | ${btTag} | ${fd(r.draw_date)}</div>
-        <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
-          ${!complete ? `<span class="pill py">${serTag}</span>` : ''}
-          ${complete && !infected ? `<span class="pill py">⏳ بانتظار التأكيد</span>` : ''}
-          ${infected ? `<span class="pill pr">⛔ مصابة${r.serology_type?' — '+esc(r.serology_type):''}</span>` : ''}
-        </div>
-        ${infected && r.bottle_note?`<div style="font-size:14px;color:#92400E;background:#FFFBEB;border-radius:8px;padding:6px 8px;margin-top:6px">📝 ${esc(r.bottle_note)}</div>`:''}
-      </div>
-      <div class="fc-act" style="display:flex;gap:6px;flex-wrap:wrap">
-        ${canSeparate?`<button class="btn" style="font-size:15px;padding:8px 10px;border-color:#0369A1;color:#0369A1" onclick="openSeparateModalBulk(['${r.id}'],'${r.bottle_type}','${r.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>`:''}
-        ${infected
-          ? `<button class="btn" style="font-size:15px;padding:8px 10px;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${r.id}'])"><i class="ti ti-trash"></i> تلف</button>`
-          : complete ? `<button class="btn" style="font-size:15px;padding:8px 10px;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${r.id}'])"><i class="ti ti-trash"></i> تلف</button><button class="btn btn-p" style="font-size:15px;padding:8px 10px" onclick="confirmRelease('${r.id}')"><i class="ti ti-check"></i> تأكيد</button>` : ''}
-      </div>
-    </div>`;
-  }).join('');
-  updatePrBulkBar();
-  _prShowLevel(2);
-}
-
-// Refreshes whichever level the person is currently on, instead of always resetting to the
-// category grid — so confirming/separating/damaging a bottle from deep in a category's list
-// doesn't bounce them back out to level 1.
-async function _prRefreshCurrentLevel(){
-  if(_prLevel===2 && _prSelectedCat){ const c=_prSelectedCat; await loadPendingRelease(); await loadPendingReleaseList(c); }
-  else await loadPendingRelease();
-}
-
-function updatePrBulkBar(){
-  syncSelAll('pr-chk');
-  const n=document.querySelectorAll('.pr-chk:checked').length;
-  const bar=G('prBulkBar'); if(!bar) return;
-  bar.style.display=n?'flex':'none';
-  if(n) G('prBulkCount').textContent=n+' محدد';
-  const pb=G('prPoolBtn'); if(pb) pb.style.display = (_prSelectedCat==='صفائح دموية' && _prCanPool()) ? '' : 'none';
-}
-function prBulkDamage(){
-  const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
-  if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
-  openDamageModal(ids);
-}
-
-// دمج صفيحات (Bolling): عدة أكياس صفيحات من الفصل تُجمع بقنينة واحدة تُجهَّز كقنينة واحدة.
-// الشروط: صفيحات سليمة بالمخزن المؤقت، من غير التريما، بنفس الفصيلة (A/B/AB/O). الإكسباير = أقرب إكسباير بين المجمّعة.
-// المجمَّعة الأصلية تصير «separated» (خرجت من الرصيد) وتبقى مربوطة بالقنينة الجديدة (pooled_into).
-// الدمج لمسؤول الفصل أو المدير فقط (موظف التصنيف يؤكد الرصيد ولا يدمج)
-function _prCanPool(){ return typeof bbCanPlt==='function' ? !!bbCanPlt() : (UPROF?.role==='admin'); }
-async function prBulkPool(){
-  if(!_prCanPool()){ toast('⛔ دمج الصفيحات لمسؤول الفصل أو المدير فقط','error',5000); return; }
-  const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
-  if(ids.length<2){ toast('اختر قنينتين صفيحات على الأقل للدمج','error'); return; }
-  const rows=_prAllRows.filter(r=>ids.includes(r.id));
-  if(rows.length!==ids.length){ toast('تعذّر قراءة المحدد، حدّث الصفحة','error'); return; }
-  if(rows.some(r=>r.component_type!=='صفائح دموية'||r.status!=='pending_release'||r.bottle_type==='تريما'||r.pool_numbers)){ toast('الدمج لصفيحات سليمة بالمخزن المؤقت فقط (غير التريما وغير المدموجة سابقاً)','error',6000); return; }
-  const abo=x=>String(x||'').replace(/[+-]/g,'');
-  if(rows.some(r=>!r.blood_type)){ toast('بعض الصفيحات بلا فصيلة','error'); return; }
-  if(new Set(rows.map(r=>abo(r.blood_type))).size>1){ toast('⛔ لازم تكون كل الصفيحات من نفس الفصيلة (A / B / AB / O)','error',6000); return; }
-  const nums=rows.map(r=>r.bottle_number).sort((a,b)=>a-b);
-  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+'؟ لا يمكن التراجع من التطبيق.'))) return;
-  load(true);
-  let poolId=null;
-  try{
-    const{data:full,error:fe}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,donation_type,draw_date,expiry_date').in('id',ids);
-    if(fe) throw fe;
-    const bts=new Set(full.map(r=>r.blood_type)); const bt = bts.size===1 ? [...bts][0] : abo(full[0].blood_type);
-    const draws=full.map(r=>r.draw_date).filter(Boolean).sort(), exps=full.map(r=>r.expiry_date).filter(Boolean).sort();
-    const first=full.slice().sort((a,b)=>a.bottle_number-b.bottle_number)[0];
-    const row={donor_id:null,bottle_number:first.bottle_number,bottle_type:first.bottle_type,blood_type:bt,donation_type:first.donation_type,component_type:'صفائح دموية',
-      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'pending_release',
-      pool_numbers:nums.join('، '),created_by:SES?.user?.id};
-    const ins=await db.from('blood_donations').insert(row).select('id').single();
-    if(ins.error) throw ins.error;
-    poolId=ins.data.id;
-    const up=await db.from('blood_donations').update({status:'separated',pooled_into:poolId}).in('id',ids);
-    if(up.error){ await db.from('blood_donations').update({is_deleted:true}).eq('id',poolId); throw up.error; }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date}});
-    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — بانتظار التأكيد','success',5000);
-    await withScrollPreserved(_prRefreshCurrentLevel);
-  }catch(e){ toast('خطأ: '+(e.message||e)+(/pool_numbers|pooled_into|column/i.test(e.message||'')?' — شغّل SQL الدمج في Supabase':''),'error',9000); }
-  finally{ load(false); }
-}
-
-// تأكيد المخزن المؤقت لا يمس إلا قنينة ما زالت «بالمخزن المؤقت» فعلاً (status=pending_release) لحظة التنفيذ.
-// قائمة مفتوحة قديمة (أو عملية مؤجلة بلا نت) كانت ترجع قنينة فُصلت للتو إلى «بالرصيد» فتظهر مكرّرة مع مكوّناتها.
-async function _prConfirmIds(ids){
-  const{data,error}=await db.from('blood_donations').update({status:'in_stock'}).in('id',ids).eq('status','pending_release').select('id');
-  if(error) return {error};
-  return {ok:(data||[]).map(r=>r.id)};
-}
-async function confirmRelease(id){
-  load(true);
-  const r=await _prConfirmIds([id]);
-  load(false);
-  if(r.error){ toast('خطأ: '+r.error.message,'error'); return; }
-  if(!r.ok.length){ toast('⛔ لم تُؤكَّد: تغيّرت حالة القنينة (فُصلت أو أُجري عليها عمل) — حدّث الشاشة','error',6000); await withScrollPreserved(_prRefreshCurrentLevel); return; }
-  await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'in_stock'}});
-  toast('✅ تم تأكيد القنينة — أصبحت جاهزة بالتجهيز','success');
-  await withScrollPreserved(_prRefreshCurrentLevel);
-}
-
-async function bulkConfirmRelease(){
-  const ids=[...document.querySelectorAll('.pr-chk:checked')].map(c=>c.value);
-  if(!ids.length){ toast('يرجى تحديد قنينة واحدة على الأقل','error'); return; }
-  load(true);
-  const r=await _prConfirmIds(ids);
-  load(false);
-  if(r.error){ toast('خطأ: '+r.error.message,'error'); return; }
-  for(const id of r.ok){
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'in_stock'}});
-  }
-  const skipped=ids.length-r.ok.length;
-  if(!r.ok.length) toast('⛔ لم تُؤكَّد أي قنينة: تغيّرت حالتها (فُصلت أو أُجري عليها عمل) — حدّث الشاشة','error',6000);
-  else if(skipped) toast('✅ تم تأكيد '+r.ok.length+' قنينة — و'+skipped+' لم تُؤكَّد لأن حالتها تغيّرت (حدّث الشاشة)','warning',7000);
-  else toast('✅ تم تأكيد '+r.ok.length+' قنينة','success');
-  await withScrollPreserved(_prRefreshCurrentLevel);
-}
-
-// ================================================================
 // WORKFLOW — CAMPAIGNS (حملات التبرع)
 // ================================================================
 let _campKind='volunteer', _campFilter='all';
@@ -1020,8 +765,8 @@ function sepStatsExcel(){
 // ================================================================
 // مخزن صفيحات الريفيوس المؤقت (داخل الفصل): صفيحات قناني الريفيوس المفصولة تنتظر هنا.
 // تحديد أكثر من واحدة (سليمة، نفس الفصيلة A/B/AB/O) ← دمجها بقنينة واحدة باسم «Bolling» تُكتب أرقام القناني المدموجة تحتها،
-// وتُرسل للمخزن المؤقت (pending_release) فتُؤكَّد منه لرصيد الصفيحات الدموية. الأصلية تصير «separated» مربوطة بالجديدة (pooled_into) وتبقى بالأرشيف.
-// صفيحة منفردة يمكن نقلها للرصيد بدون دمج. التي لم يكتمل فحصها تظهر بإطار أحمر ولا تُحدَّد.
+// وتذهب القنينة المدموجة مباشرة لرصيد الصفيحات (التجهيز) بدون أي تأكيد. الأصلية تصير «separated» مربوطة بالجديدة (pooled_into) وتبقى بالأرشيف.
+// صفيحة منفردة يمكن نقلها للتجهيز بدون دمج. التي لم يكتمل فحصها تظهر بإطار أحمر ولا تُحدَّد.
 // ================================================================
 let _splRows=[];
 function _splCan(){ return UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('separation')); }
@@ -1058,7 +803,7 @@ function sepPltRender(){
     host.innerHTML=head+(_splRows.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px">${keys.map(k=>{
       const all=_splRows.filter(r=>abo(r.blood_type)===k), rd=all.filter(r=>r.status==='pending_release').length;
       return `<div onclick="sepPltAbo('${k}')" style="cursor:pointer;text-align:center;border:2px solid #FDE68A;background:linear-gradient(180deg,#FFFBEB,#fff);border-radius:18px;padding:22px 10px;box-shadow:0 4px 14px rgba(180,83,9,.10);transition:transform .15s"><div style="font-weight:900;font-size:34px;color:#92400E">${k}</div><div style="font-weight:800;font-size:26px;margin-top:4px">${all.length}</div><div style="font-size:13.5px;color:#6B7280;font-weight:700;margin-top:2px">${rd} جاهزة${all.length-rd?' · '+(all.length-rd)+' بانتظار الفحص':''}</div></div>`;}).join('')}</div>`
-      :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات ريفيوس بالمخزن المؤقت</p></div>');
+      :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات ريفيوس بالمخزن</p></div>');
     return;
   }
   const list=_splRows.filter(r=>abo(r.blood_type)===_splAbo);
@@ -1067,7 +812,7 @@ function sepPltRender(){
       <span id="splCount">0 محدد</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn" style="background:#B45309;color:#fff;border:none" onclick="sepPltPool()"><i class="ti ti-layers-union"></i> دمج بقنينة واحدة (Bolling)</button>
-        <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> للمخزن المؤقت بدون دمج</button>
+        <button class="btn" style="background:#166534;color:#fff;border:none" onclick="sepPltMove()"><i class="ti ti-arrow-move-right"></i> للتجهيز بدون دمج</button>
       </div></div>
     ${list.length?(ready.length&&can?selAllRow('spl-chk','sepPltBar',true):'')+'<div class="bb-grid">'+list.map(r=>_splCard(r,can)).join('')+'</div>':'<div class="empty"><i class="ti ti-check"></i><p>لا توجد صفيحات بهذه الفصيلة</p></div>'}`;
   sepPltBar();
@@ -1085,16 +830,16 @@ async function sepPltMove(){
   if(!_splCan()){ toast('⛔ ما عندك صلاحية','error'); return; }
   const{ids,rows}=_splSel(); if(!ids.length){ toast('حدد صفيحة واحدة على الأقل','error'); return; }
   if(rows.some(r=>r.status!=='pending_release')){ toast('بعض المحدد لم يكتمل فحصه','error'); return; }
-  if(!(await bbConfirm('إرسال '+ids.length+' صفيحة ('+bbSelNums(ids).join('، ')+') للمخزن المؤقت بدون دمج؟ تُؤكَّد هناك لتدخل رصيد الصفيحات.'))) return;
+  if(!(await bbConfirm('نقل '+ids.length+' صفيحة ('+bbSelNums(ids).join('، ')+') إلى التجهيز بدون دمج؟ تدخل رصيد الصفيحات مباشرة.'))) return;
   load(true);
   try{
-    // تخرج من مخزن الريفيوس المؤقت (الذي يشترط pool_numbers فارغاً) وتظهر بالمخزن المؤقت العام برقم قنينتها
+    // تخرج من مخزن الريفيوس (الذي يشترط pool_numbers فارغاً) وتدخل رصيد الصفيحات برقم قنينتها
     for(const r of rows){
-      const{data,error}=await db.from('blood_donations').update({pool_numbers:String(r.bottle_number)}).eq('id',r.id).eq('status','pending_release').is('pool_numbers',null).select('id');
+      const{data,error}=await db.from('blood_donations').update({pool_numbers:String(r.bottle_number),status:'in_stock'}).eq('id',r.id).eq('status','pending_release').is('pool_numbers',null).select('id');
       if(error) throw error; if(!data||data.length!==1) throw new Error('تغيّرت حالة الصفيحة '+r.bottle_number+' — حدّث وأعد المحاولة');
     }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{platelets_to_temp_store:ids.length}});
-    toast('✅ أُرسلت '+ids.length+' صفيحة للمخزن المؤقت بانتظار التأكيد','success',4500);
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{platelets_to_stock_no_pool:ids.length}});
+    toast('✅ انتقلت '+ids.length+' صفيحة إلى التجهيز','success',4500);
     await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
   }catch(e){ toast('خطأ: '+(e.message||e),'error'); }
   finally{ load(false); }
@@ -1109,7 +854,7 @@ async function sepPltPool(){
   if(rows.some(r=>!r.blood_type)){ toast('بعض الصفيحات بلا فصيلة','error'); return; }
   if(new Set(rows.map(r=>abo(r.blood_type))).size>1){ toast('⛔ لازم تكون كل الصفيحات من نفس الفصيلة (A / B / AB / O)','error',6000); return; }
   const nums=rows.map(r=>r.bottle_number).sort((a,b)=>a-b);
-  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+' وتُرسل للمخزن المؤقت لتأكيدها؟ لا يمكن التراجع من التطبيق.'))) return;
+  if(!(await bbConfirm('دمج '+rows.length+' صفيحات ('+nums.join('، ')+') بقنينة واحدة باسم '+POOL_NAME+' وتدخل التجهيز مباشرة؟ لا يمكن التراجع من التطبيق.'))) return;
   load(true);
   let poolId=null;
   try{
@@ -1119,15 +864,15 @@ async function sepPltPool(){
     const draws=full.map(r=>r.draw_date).filter(Boolean).sort(), exps=full.map(r=>r.expiry_date).filter(Boolean).sort();
     const first=full.slice().sort((a,b)=>a.bottle_number-b.bottle_number)[0];
     const row={donor_id:null,bottle_number:first.bottle_number,bottle_type:first.bottle_type,blood_type:bt,donation_type:first.donation_type,component_type:'صفائح دموية',
-      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'pending_release',
+      draw_date:draws[0]||null,donation_date:draws[0]||null,expiry_date:exps[0]||null,serology_result:'Negative',serology_type:null,status:'in_stock',
       pool_numbers:nums.join('، '),created_by:SES?.user?.id};
     const ins=await db.from('blood_donations').insert(row).select('id').single();
     if(ins.error) throw ins.error;
     poolId=ins.data.id;
     const up=await db.from('blood_donations').update({status:'separated',pooled_into:poolId}).in('id',ids);
     if(up.error){ await db.from('blood_donations').update({is_deleted:true}).eq('id',poolId); throw up.error; }
-    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date,to:'pending_release'}});
-    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — أُرسلت للمخزن المؤقت بانتظار التأكيد','success',6000);
+    await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'blood_donations',record_id:poolId,new_values:{pool:POOL_NAME,members:nums,blood_type:bt,expiry:row.expiry_date,to:'in_stock'}});
+    toast('✅ تم الدمج: '+POOL_NAME+' ('+nums.join('، ')+') — دخلت التجهيز','success',6000);
     await sepPltReload(); if(typeof refreshPltBox==='function') refreshPltBox();
   }catch(e){ toast('خطأ: '+(e.message||e)+(/pool_numbers|pooled_into|column/i.test(e.message||'')?' — شغّل SQL الدمج في Supabase':''),'error',9000); }
   finally{ load(false); }

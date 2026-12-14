@@ -21,9 +21,9 @@ const TRK_FIELD = {
 const TRK_EXIT = { medical_reject:'رفض طبي', cancelled:'إلغاء', deleted:'حذف' };
 const TRK_VERB = {   // وصف الانتقال بين الحالات
   'pending_draw>pending_lab':'تم السحب — بانتظار المختبر',
-  'pending_lab>pending_release':'اكتمل الفحص والتصنيف — المخزن المؤقت',
-  'pending_release>in_stock':'تأكيد الرصيد — دخلت المخزون',
-  'pending_lab>in_stock':'دخلت المخزون',
+  'pending_lab>pending_release':'اكتمل الفحص والتصنيف — بانتظار قرار الفصل (أو دمج صفيحات الريفيوس)',
+  'pending_release>in_stock':'دخلت المخزون (التجهيز)',
+  'pending_lab>in_stock':'اكتمل الفحص والتصنيف — دخلت المخزون (التجهيز)',
   'in_stock>dispatched':'صُرفت',
   'dispatched>in_stock':'أُرجع الصرف — عادت للمخزون',
   'pending_lab>separated':'فُصلت إلى مكوّنات', 'pending_release>separated':'فُصلت إلى مكوّنات',
@@ -31,7 +31,7 @@ const TRK_VERB = {   // وصف الانتقال بين الحالات
 };
 const TRK_STATUS_TO = {
   damaged:'تلف', rejected_positive:'نتيجة موجبة — مرفوضة دائماً', rejected_medical:'رفض طبي',
-  separated:'فُصلت إلى مكوّنات', dispatched:'صُرفت', in_stock:'دخلت المخزون', pending_release:'المخزن المؤقت',
+  separated:'فُصلت إلى مكوّنات', dispatched:'صُرفت', in_stock:'دخلت المخزون', pending_release:'بانتظار الفصل/الدمج',
   pending_lab:'بانتظار المختبر', pending_draw:'بانتظار السحب'
 };
 
@@ -118,7 +118,7 @@ function _trkPlace(r, ctx){
   switch(r.status){
     case 'pending_draw':      return '🩸 <b>بانتظار السحب</b> (الاستقبال)';
     case 'pending_lab':       return '🧪 <b>المختبر</b>: بانتظار الفحص/التصنيف'+(r.blood_type?' — الفصيلة '+esc(r.blood_type):'');
-    case 'pending_release':   return '⏳ <b>المخزن المؤقت</b>: بانتظار التأكيد'+(r.blood_type?' — '+esc(r.blood_type):'')+(r.expiry_date?' — النفاد '+esc(bbDmy(r.expiry_date)):'');
+    case 'pending_release':   return (r.component_type==='صفائح دموية'?'🟡 <b>مخزن صفيحات الريفيوس</b>: بانتظار الدمج':'⏳ <b>بانتظار قرار الفصل</b>')+(r.blood_type?' — '+esc(r.blood_type):'')+(r.expiry_date?' — النفاد '+esc(bbDmy(r.expiry_date)):'');
     case 'in_stock':          return '📦 <b>مخزون التجهيز</b>'+(r.blood_type?' — '+esc(r.blood_type):'')+(r.expiry_date?' — النفاد '+esc(bbDmy(r.expiry_date)):'');
     case 'separated':
       if(r.pooled_into){ const p=ctx.byId.get(r.pooled_into); return '🧬 <b>دُمجت</b> بقنينة Bolling'+(p&&p.pool_numbers?' ('+esc(p.pool_numbers)+')':''); }
@@ -272,7 +272,7 @@ function _trkFormDate(f){ const v=f.last_name_at||f.printed_at||f.created_at||f.
 function _trkShort(r){
   if(r.destruction_report_id) return '🗑️ أُتلفت';
   if(r.is_deleted) return r.exit_reason==='medical_reject' ? '⛔ رفض طبي' : '⛔ ملغاة';
-  const m={ pending_draw:'🩸 بانتظار السحب', pending_lab:'🧪 المختبر', pending_release:'⏳ المخزن المؤقت', in_stock:'📦 مخزون', separated:'✂️ فُصلت',
+  const m={ pending_draw:'🩸 بانتظار السحب', pending_lab:'🧪 المختبر', pending_release:'⏳ بانتظار الفصل/الدمج', in_stock:'📦 مخزون', separated:'✂️ فُصلت',
             dispatched:'🚑 صُرفت', damaged:'🗑️ تالفة', rejected_positive:'⚠️ مصابة', rejected_medical:'⛔ رفض طبي' };
   return m[r.status] || esc(_trkSt(r.status));
 }

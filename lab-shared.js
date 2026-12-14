@@ -17,7 +17,7 @@ async function applyLabUpdate(id, fieldUpdates){
   if('serology_result' in fieldUpdates && !fieldUpdates.serology_date) fieldUpdates.serology_date=labToday();
   if('blood_type' in fieldUpdates && !fieldUpdates.blood_type_date) fieldUpdates.blood_type_date=labToday();
   const{data:cur}=await db.from('blood_donations')
-    .select('blood_type,serology_result,serology_type,status,donor_id,bottle_number,component_type,bottle_type,donors(full_name)')
+    .select('blood_type,serology_result,serology_type,status,donor_id,bottle_number,component_type,bottle_type,not_separated,pool_numbers,pooled_into,donors(full_name)')
     .eq('id',id).single();
 
   // قنينة تجاوزت مرحلة الفحص (مصابة / بالمخزن المؤقت / بالرصيد / تالفة): تعديل أو تسجيل الفصيلة فقط —
@@ -41,12 +41,12 @@ async function applyLabUpdate(id, fieldUpdates){
   const effSer = ('serology_result' in fieldUpdates) ? fieldUpdates.serology_result : (cur?.serology_result ?? null);
   const effSerType = ('serology_type' in fieldUpdates) ? fieldUpdates.serology_type : (cur?.serology_type ?? null);
   const complete = !!effBt && !!effSer;
-  // Once lab is complete, a negative bottle no longer goes straight to 'in_stock' — it lands in
-  // 'pending_release' (المخزن المؤقت) first, where the responsible staff reviews it (and can still
-  // separate it there if it's a separable type) before manually confirming it into in_stock/التجهيز.
-  // الصفيحات الدموية لا تمر بالمخزن المؤقت العام: صفيحات الريفيوس تنتظر بمخزنها المؤقت داخل الفصل (للدمج)، وبقية الأنواع تدخل رصيد الصفيحات مباشرة
-  // كل الصفيحات (الطبيعية والمدموجة) تمر بالمخزن المؤقت ثم تُؤكَّد يدوياً لرصيد الصفيحات؛ صفيحات الريفيوس غير المدموجة تنتظر بمخزنها داخل الفصل (لنفس الحالة pending_release)
-  const newStatus = complete ? (effSer==='Positive' ? 'rejected_positive' : 'pending_release') : 'pending_lab';
+  // اكتمل الفحص والتصنيف: لا مخزن مؤقت. القنينة تذهب تلقائياً لمكانها الطبيعي (bbReadyStatus):
+  //  • دم كامل قابل للفصل لم يُقرَّر فصله ← 'pending_release' = «بانتظار قرار الفصل» (يقرّره مسؤول الفصل: فصل / لم تُفصل / تلف)
+  //  • صفيحات ريفيوس غير مدموجة ← 'pending_release' = مخزن صفيحات الريفيوس داخل الفصل بانتظار الدمج
+  //  • غير ذلك (أحادي، تريما، مكوّنات، صفيحات غير ريفيوس...) ← 'in_stock' (التجهيز) مباشرة
+  // (السيرفر يطبّق نفس القاعدة بمشغّل bb_release_route كشبكة أمان.)
+  const newStatus = complete ? (effSer==='Positive' ? 'rejected_positive' : bbReadyStatus(cur||{})) : 'pending_lab';
 
   const payload = {...fieldUpdates};
   if(complete) payload.status = newStatus;
@@ -74,8 +74,23 @@ async function applyLabUpdate(id, fieldUpdates){
   // (e.g. trima's two outputs, or a component separated before testing) — this unit's part of
   // the result applies to every sibling still awaiting it, linked by donor + bottle number.
   if(cur?.donor_id && cur?.bottle_number){
-    const{error:sibErr}=await db.from('blood_donations').update(payload)
-      .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
+    let sibErr=null;
+    if(complete && effSer!=='Positive'){
+      // كل رفيق (مكوّن/ناتج) يذهب لمكانه حسب نوعه: صفيحات الريفيوس تنتظر الدمج، والباقي للتجهيز مباشرة
+      const{data:sibs,error:se0}=await db.from('blood_donations').select('id,component_type,bottle_type,not_separated,pool_numbers,pooled_into')
+        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
+      if(se0) sibErr=se0;
+      else{
+        const g={}; (sibs||[]).forEach(x=>{ (g[bbReadyStatus(x)]=g[bbReadyStatus(x)]||[]).push(x.id); });
+        for(const st of Object.keys(g)){
+          const{error:se1}=await db.from('blood_donations').update({...payload,status:st}).in('id',g[st]).eq('status','pending_lab');
+          if(se1){ sibErr=se1; break; }
+        }
+      }
+    } else {
+      ({error:sibErr}=await db.from('blood_donations').update(payload)
+        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id));
+    }
     if(sibErr) throw new Error('حُفظت نتيجة القنينة لكن تعذّر تطبيقها على المكوّنات المرتبطة بنفس الرقم: '+sibErr.message);
     // قنينة مفصولة صُنّفت بعد أن خرجت مكوّناتها من «بانتظار المختبر» (مثلاً أُصيبت قبل التصنيف): تُكمَّل فصيلة مكوّناتها الفارغة فقط (لا تُستبدل فصيلة موجودة)
     if(isSepParent && fieldUpdates.blood_type){

@@ -124,7 +124,7 @@ const HS_BLOCKS=[
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT));
    const rplt=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).in('status',['pending_lab','pending_release']).eq('component_type','صفائح دموية').eq('bottle_type','ريفيوس').is('pool_numbers',null).eq('is_deleted',false));
    const sdmg=await _hsFetchAll(()=>_hsBD().select('id,damage_reason,component_type,parent_donation_id').not('parent_donation_id','is',null).neq('bottle_type','تريما').eq('status','damaged').gte('damaged_date',r.from).lte('damaged_date',r.to));
-   return {tiles:[['مكوّنات ناتجة',rows.length,undefined,rows],['تالف في الفصل',sdmg.length,'bad',sdmg],['بالمخزن المؤقت الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT))],['مخزن صفيحات الريفيوس المؤقت',rplt]], groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type)]], src:rows};
+   return {tiles:[['مكوّنات ناتجة',rows.length,undefined,rows],['تالف في الفصل',sdmg.length,'bad',sdmg],['بانتظار قرار الفصل الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_release').eq('is_deleted',false).or(NOT_RPLT))],['مخزن صفيحات الريفيوس المؤقت',rplt]], groups:[['حسب المكوّن',hsCount(rows,x=>x.component_type)]], src:rows};
  }},
  {perm:'supply', icon:'📦', title:'التجهيز', load: async (r)=>{
    const rows=await _hsFetchAll(()=>_hsBD().select('id,component_type,hospital_name,collection_form_id,parent_donation_id').gte('dispatch_date',r.from).lte('dispatch_date',r.to));
