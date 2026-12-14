@@ -182,7 +182,7 @@ async function shpLookup(id,enter){
     const w = r.want ? ready.find(x=>x.id===r.want) : null;
     if(r.want && !w) return bad('⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد');
     r.opts=ready;
-    { const f=w||ready[0], c0=f.component_type||'دم كامل'; r.sel=w?c0:''; r.infoTxt=(bbBt(f.blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  —  '+(f.bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
+    { const f=w||ready[0], c0=f.component_type||'دم كامل'; r.sel=w?c0:''; r.infoTxt=(bbBt(f.blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  /  '+(f.bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
     shpApplyAll();
     if(enter && r.pick) shpNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }

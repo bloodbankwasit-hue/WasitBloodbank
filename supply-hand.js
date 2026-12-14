@@ -115,7 +115,7 @@ async function shLookup(id,enter){
   const wOpt = r.want ? ready.find(x=>x.id===r.want) : null;
   if(r.want && !wOpt){ msg.style.color='#B91C1C'; msg.textContent='⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد'; shSummary(); return; }
   r.opts=ready;
-  info.textContent=wOpt ? ((wOpt.bottle_type||'—')+' — '+(bbBt(wOpt.blood_type,wOpt.component_type)||'—')) : ((ready[0].bottle_type||'—')+' — '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
+  info.textContent=wOpt ? ((wOpt.bottle_type||'—')+' / '+(bbBt(wOpt.blood_type,wOpt.component_type)||'—')) : ((ready[0].bottle_type||'—')+' / '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
   sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.unit_suffix?' — '+shEsc(String(x.bottle_number)+'-'+x.unit_suffix):''}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
   sel.disabled=false;
   shRefreshOptions();
