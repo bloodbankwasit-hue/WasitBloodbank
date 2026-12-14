@@ -77,7 +77,7 @@ const SEP_FV = {
     if(m.status==='rejected_positive') return {k:'excl',t:'🦠 إصابة: '+(m.serology_type||'')};
     if(!COMPONENT_RULES[m.bottle_type]) return {k:'done',t:'⚪ غير قابلة للفصل'};
     if(m.not_separated && m.status!=='separated') return {k:'done',ns:true,t:'🩸 لم تُفصل — دم طبيعي (تُحفظ كدم كامل)'};
-    if(m.status==='pending_lab') return {k:'ready',t:'⏳ لم تُفحص لحد الآن'};
+    if(m.status==='pending_lab') return {k:'ready',t:m.serology_result==='Negative' ? '✅ فُحصت: سليمة'+(m.blood_type?'':' — بانتظار التصنيف، جاهزة للفصل') : '⏳ لم تُفحص لحد الآن'};
     if(m.status==='pending_release'||m.status==='in_stock') return {k:'ready',t:'🕒 قيد العمل — سليمة وجاهزة للفصل'};
     if(m.status==='separated') return {k:'done',t:'✓ تم العمل — فُصلت'};
     return {k:'done',t:'—'};

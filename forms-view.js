@@ -47,7 +47,13 @@ const FV = (function(){
   const isInf = m => !!m && m.status!=='pending_draw' && m.exit_reason!=='medical_reject' && (m.status==='rejected_positive' || m.serology_result==='Positive');
   function eff(u,m){
     const st=u.cfg.stateOf(m);
-    if(!isInf(m)) return st;
+    if(!isInf(m)){
+      // فحص الفايروسات السالب يظهر «سليم» بكل الأقسام (كما تظهر المصابة): وحدة الفحص تعرض نتيجتها بنفسها
+      if(u.cfg.unit==='virology') return st;
+      if(m.serology_result==='Negative' && m.status!=='pending_draw' && m.exit_reason!=='medical_reject' && st.k!=='excl' && st.t && !/سليم|سالب/.test(st.t))
+        return Object.assign({},st,{t:st.t+' — ✅ الفحص سليم'});
+      return st;
+    }
     const why = m.serology_type ? ' ('+m.serology_type+')' : '';
     if(u.cfg.noInfect) return Object.assign({},st,{t:(st.t?st.t+' — ':'')+'🦠 مصابة'+why});
     return {k:'infected', t:'🦠 قنينة مصابة'+why+' — تذهب للإتلاف (لا يُعمل عليها)'};
