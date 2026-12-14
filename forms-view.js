@@ -266,7 +266,7 @@ const FV = (function(){
     }
     box.innerHTML='<div style="background:#fff;border-radius:16px;width:min(340px,92vw);padding:16px;text-align:center">جاري التحميل...</div>';
     try{
-      const{data:r,error}=await db.from('blood_donations').select('bottle_number,bottle_type,donation_date,campaign_name,donors(full_name,address)').eq('id',id).single();
+      const{data:r,error}=await db.from('blood_donations').select('bottle_number,bottle_type,donation_date,campaign_name,blood_type,serology_result,serology_type,status,exit_reason,donors(full_name,address)').eq('id',id).single();
       if(error) throw error;
       const dn=r.donors||{};
       const row=(l,v)=>`<div style="display:grid;grid-template-columns:92px 1fr;gap:6px;margin-bottom:6px;text-align:right"><div style="background:#1E1B4B;color:#fff;border-radius:6px;padding:6px 8px;font-size:13px;font-weight:700;text-align:center">${l}</div><div style="background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:6px 8px;font-size:15px;font-weight:600;word-break:break-word">${v?esc2(v):'—'}</div></div>`;
@@ -276,6 +276,8 @@ const FV = (function(){
         ${row('تاريخ التبرع',r.donation_date?(typeof fd==='function'?fd(r.donation_date):r.donation_date):'')}
         ${row('السكن',dn.address)}
         ${row('نوع القنينة',r.bottle_type)}
+        ${row('الفصيلة',r.blood_type||'لم تُحدَّد بعد')}
+        ${row('نتيجة الفحص',r.serology_result==='Positive'?'⚠️ موجب'+(r.serology_type?' ('+r.serology_type+')':''):(r.serology_result==='Negative'?'✅ سليم':'لم يُفحص بعد'))}
       </div>`;
     }catch(e){ box.innerHTML='<div style="background:#fff;border-radius:16px;width:min(340px,92vw);padding:16px;text-align:center">تعذر التحميل: '+esc2(e.message||String(e))+'</div>'; }
   }
