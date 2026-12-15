@@ -59,6 +59,7 @@ const CLS_FV = {
     return '';
   },
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
+  campArch:{ filter:q=>q.not('blood_type','is',null), sub:r=>'🩸 '+esc(r.blood_type||'—') },
   async legacy(){
     const{data}=await db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,donors(full_name)')

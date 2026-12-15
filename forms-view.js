@@ -213,10 +213,12 @@ const FV = (function(){
       <div class="fv-tabs"><button class="btn ${arch?'':'btn-p'}" onclick="FV.tab('${u.cfg.unit}','active')">الاستمارات</button><button class="btn ${arch?'btn-p':''}" onclick="FV.tab('${u.cfg.unit}','archive')">الأرشيف</button>${u.cfg.extra?`<button class="btn" style="border-color:#B91C1C;color:#B91C1C;font-weight:800" onclick="${u.cfg.extra.fn}">${u.cfg.extra.label}</button>`:''}</div></div>`;
     let body = list.length ? dayGroups(list,card,u) : `<div class="empty"><i class="ti ti-check"></i><p>${arch?'لا توجد استمارات في الأرشيف':'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
     let legacy='';
+    if(arch && u.cfg.campArch){ try{ legacy=await campArchive(u.cfg.campArch); }catch(e){} }
     if(!arch && u.cfg.legacy){
       const lp=u._lp; u._lp=null;
       try{ legacy = await (lp || u.cfg.legacy()); }catch(e){}
     }
+    if(arch && legacy && !list.length) body='';
     const more = (u.forms.length >= (u.limit||60)) ? `<button class="btn" style="width:100%;justify-content:center;margin:10px 0" onclick="FV.more('${u.cfg.unit}')"><i class="ti ti-chevron-down"></i> عرض المزيد</button>` : '';
     host.innerHTML = top + `<div id="fv-res-${u.cfg.unit}"></div><div id="fv-list-${u.cfg.unit}">${body}${legacy}${more}</div>`;
     if(u.q && u.q.trim().length>=2) FV.search(u.cfg.unit,u.q,true);
@@ -246,13 +248,27 @@ const FV = (function(){
       return `<details class="fv-folder" style="border:1px solid #E5E7EB;border-radius:12px;background:#fff;margin-bottom:8px;padding:6px 10px">
         <summary style="cursor:pointer;font-weight:800;font-size:16px;padding:6px 0">📁 ${esc2(k)} <span class="fv-b g" style="margin-right:6px">${by[k].length} قنينة</span></summary>
         <div id="${id}" style="padding-top:6px">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          ${opts.chk?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
             <button class="btn" onclick="(function(b){var bx=b.closest('details').querySelectorAll('.${opts.chk}');var all=[].every.call(bx,function(c){return c.checked});bx.forEach(function(c){c.checked=!all});${opts.onSel}()})(this)">تحديد الكل / إلغاء</button>
             ${opts.bulkFn?`<button class="btn btn-p" onclick="${opts.bulkFn}">${opts.bulkLabel||'تنفيذ للمحدد'}</button>`:''}
-          </div>
+          </div>`:''}
           ${by[k].map(opts.row).join('')}
         </div></details>`;
     }).join('');
+  }
+
+  // أرشيف الحملات لكل قسم: كل حملة مجلد باسمها يضم قنانيها التي أُنجز عليها عمل هذا القسم (قراءة فقط).
+  // opts: {filter(q)->q (شرط «تم العمل»)، sub(r)->نص، cols (أعمدة إضافية)}
+  async function campArchive(opts){
+    let rows=[];
+    try{
+      rows=await bbFetchAll(()=>opts.filter(db.from('blood_donations').select('id,bottle_number,bottle_type,campaign_name,blood_type,serology_result,serology_type,status'+(opts.cols?','+opts.cols:'')).is('donor_id',null).not('campaign_name','is',null).eq('is_deleted',false).is('parent_donation_id',null)));
+    }catch(e){ return ''; }
+    const seen=new Set(); rows=rows.filter(r=>{ const k=r.campaign_name+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
+    if(!rows.length) return '';
+    rows.sort((a,b)=>(+a.bottle_number||0)-(+b.bottle_number||0));
+    const row=r=>`<div class="flow-card" style="cursor:pointer" onclick="FV.info('${r.id}')"><div class="fc-av">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1"><div class="fc-name fc-bn">${esc2(r.bottle_number||'—')}</div><div class="fc-sub">${esc2(r.bottle_type||'')} | ${opts.sub(r)}</div></div></div>`;
+    return folders(rows,{row});
   }
 
   // نافذة صغيرة مربعة ببيانات المتبرع عند الضغط على القنينة: الاسم، تاريخ التبرع، السكن، نوع القنينة
@@ -283,7 +299,7 @@ const FV = (function(){
   }
 
   let _qt=null;
-  return { folders, info, isInf,
+  return { folders, campArchive, info, isInf,
     view(unit){ const u=units[unit]; return u?u.view:null; },
     formId(unit){ const u=units[unit]; return u?u.formId:null; },
     async show(cfg){
