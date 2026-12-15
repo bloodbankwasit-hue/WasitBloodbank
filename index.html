@@ -2696,6 +2696,7 @@ function seqrClean(v){
   if(v.camp&&typeof v.camp==='object') Object.keys(v.camp).forEach(id=>{
     const c=v.camp[id]; if(!c||!Array.isArray(c.types)) return;
     out.camp[id]={types:[...new Set(c.types.filter(t=>typeof t==='string'&&t.trim()))]};
+    if((typeof c.renewOf==='string'||typeof c.renewOf==='number') && String(c.renewOf).trim()) out.camp[id].renewOf=String(c.renewOf);   // صف جُدّد تلقائياً من صف سابق (دورة جديدة)
   });
   return out;
 }
@@ -5287,10 +5288,12 @@ function _seqSeenSet(o){ try{ localStorage.setItem('bb_seq_seen', JSON.stringify
 // تسلسل الحملات: الباقي = أرقام المدى التي لم تُحجز بعد لأي حملة
 const SEQ_CAMP='الحملات';
 // الدورات: بعد تجديد تلقائي لتسلسل الحملات، الحجوزات/القناني القديمة بنفس الأرقام تُعدّ أرشيفاً (الفاصل هو التاريخ)
+// صف حملات «دورة جديدة»: تجديد تلقائي للنطاق الأصلي (ملاحظته «تجديد تلقائي») أو تجديد لنطاق مسمّى (SEQR.camp[id].renewOf)
+function campIsRenewal(x){ return !!x && (x.notes==='تجديد تلقائي' || !!(SEQR.camp[String(x.id)] && SEQR.camp[String(x.id)].renewOf)); }
 async function campCycleSince(from,to){
   try{
-    const r=await db.from('bottle_sequences').select('start_number,end_number,created_at,notes').eq('bottle_type',SEQ_CAMP).eq('is_active',true).eq('notes','تجديد تلقائي').order('created_at',{ascending:false});
-    const q=((r&&r.data)||[]).find(x=>from<=x.end_number && to>=x.start_number);   // أحدث تجديد يتقاطع مع المدى (نطاقات الحملات الأخرى المسمّاة لا تؤثر)
+    const r=await db.from('bottle_sequences').select('id,start_number,end_number,created_at,notes').eq('bottle_type',SEQ_CAMP).eq('is_active',true).order('created_at',{ascending:false});
+    const q=((r&&r.data)||[]).find(x=>campIsRenewal(x) && from<=x.end_number && to>=x.start_number);   // أحدث تجديد يتقاطع مع المدى (نطاقات الحملات الأخرى المسمّاة لا تؤثر)
     if(q) return q.created_at;
   }catch(e){}
   return null;
@@ -5324,10 +5327,10 @@ async function seqAutoRenew(type){
     // نطاقات الحملات المسمّاة (seq_ranges.camp) لا تتجدد تلقائياً أبداً؛ يتجدد فقط نطاق الحملات الأصلي
     const s=(q.data||[]).find(x=>type!==SEQ_CAMP || !SEQR.camp[x.id]); if(!s) return null;
     if(type===SEQ_CAMP){
-      const tot=Number(s.end_number)-Number(s.start_number)+1, res=await campReservedCount(s.start_number,s.end_number,s.notes==='تجديد تلقائي'?s.created_at:null);
+      const tot=Number(s.end_number)-Number(s.start_number)+1, res=await campReservedCount(s.start_number,s.end_number,campIsRenewal(s)?s.created_at:null);
       if(res<tot) return {id:s.id,current_number:s.current_number,renewed:false};
     } else if(Number(s.current_number)<=Number(s.end_number)) return {id:s.id,current_number:s.current_number,renewed:false};
-    const T=(await seqTplGet())[type]; if(!T||!T.start||!T.end) return null;   // لا قالب = لا تجديد تلقائي (يُضاف تسلسل يدوياً مرة واحدة)
+    const T=(await seqTplGet())[type]; if(!T||T.start==null||!T.end) return null;   // لا قالب = لا تجديد تلقائي (يُضاف تسلسل يدوياً مرة واحدة)
     // نُعطّل القديم أولاً بشرط أنه ما زال فعّالاً: إذا جهاز ثانٍ سبقنا يرجع 0 صفوف فلا نكرر التجديد
     const off=await db.from('bottle_sequences').update({is_active:false}).eq('id',s.id).eq('is_active',true).select('id');
     if(off.error) return null;
@@ -5342,21 +5345,73 @@ async function seqAutoRenew(type){
   }catch(e){ return null; }
   finally{ window._seqRenewing=false; }
 }
+// ===== قوالب التجديد: مفاتيح إضافية =====
+// نطاق عادي مخصص: المفتاح = اسم النطاق. نطاق حملات مسمّى: المفتاح «الحملات|الاسم». الأصلي: «الحملات».
+const seqTplCampKey=name=>SEQ_CAMP+'|'+name;
+function seqTplLabel(k){ return k===SEQ_CAMP?'الحملات':(k.startsWith(SEQ_CAMP+'|')?'الحملات — '+k.slice(SEQ_CAMP.length+1):k); }
+async function seqTplPut(key,a,b){   // a==null يحذف القالب. يقرأ آخر نسخة من الخادم.
+  const r=await db.from('app_settings').select('value').eq('key','seq_templates').maybeSingle();
+  if(r.error) throw r.error; if(r._cached) throw new Error('لا يوجد اتصال بالخادم');
+  const v=Object.assign({},(r.data&&r.data.value)||{});
+  if(a==null){ if(!(key in v)) return; delete v[key]; } else v[key]={start:Number(a),end:Number(b)};
+  const w=await db.from('app_settings').upsert({key:'seq_templates',value:v,updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'});
+  if(w.error) throw w.error; if(w._queued) throw new Error('تعذّر الحفظ الفوري (لا اتصال)');
+}
+// فحص مدى قالب: لا يتداخل مع قالب آخر ولا مع تسلسل فعّال لنطاق آخر. يرجع نص الخطأ أو ''.
+async function seqTplCheck(key,a,b){
+  if(!(Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&b>a)) return 'أرقام التجديد غير صحيحة: «من» يجب أن يكون أصغر من «إلى»';
+  const t=await seqTplGet();
+  for(const k of Object.keys(t)){ if(k===key) continue; const x=t[k]; if(x&&x.start<=b&&a<=x.end) return 'مدى التجديد يتداخل مع قالب «'+seqTplLabel(k)+'» ('+x.start+'–'+x.end+')'; }
+  const r=await db.from('bottle_sequences').select('id,bottle_type,start_number,end_number,notes').eq('is_active',true).lte('start_number',b).gte('end_number',a);
+  for(const s of (r.data||[])){
+    const own=s.bottle_type===SEQ_CAMP ? (SEQR.camp[String(s.id)]?seqTplCampKey(s.notes):SEQ_CAMP) : seqKey(s.bottle_type);
+    if(own!==key) return 'مدى التجديد يتداخل مع تسلسل فعّال «'+seqTplLabel(own)+'» ('+s.start_number+'–'+s.end_number+')';
+  }
+  return '';
+}
+// تجديد نطاق حملات مسمّى عند حجز كل أرقامه: صف جديد بنفس الاسم والأنواع والمدى المحدد بقالبه (دورة جديدة). بدون اتصال لا يجدد.
+async function seqAutoRenewNamed(rowId){
+  if(window._seqRenewing || !IS_ONLINE) return null;
+  window._seqRenewing=true;
+  try{
+    const q=await db.from('bottle_sequences').select('*').eq('id',rowId).eq('is_active',true).maybeSingle();
+    const s=q.data; if(q.error||q._cached||!s||s.bottle_type!==SEQ_CAMP) return null;
+    const meta=SEQR.camp[String(s.id)]; if(!meta||!s.notes) return null;
+    const tot=Number(s.end_number)-Number(s.start_number)+1, res=await campReservedCount(s.start_number,s.end_number,campIsRenewal(s)?s.created_at:null);
+    if(res<tot) return {id:s.id,renewed:false};
+    const T=(await seqTplGet())[seqTplCampKey(s.notes)]; if(!T||T.start==null||!T.end) return null;
+    const off=await db.from('bottle_sequences').update({is_active:false}).eq('id',s.id).eq('is_active',true).select('id');
+    if(off.error||off._queued) { if(off._queued) await db.from('bottle_sequences').update({is_active:true}).eq('id',s.id); return null; }
+    if(!off.data||!off.data.length) return null;   // جهاز آخر سبقنا
+    const ins=await db.from('bottle_sequences').insert({bottle_type:SEQ_CAMP,start_number:T.start,end_number:T.end,current_number:T.start,is_active:true,notes:s.notes}).select('id,created_at');
+    const undo=async(nid)=>{ if(nid){ try{ await db.from('bottle_sequences').delete().eq('id',nid); }catch(e){} } try{ await db.from('bottle_sequences').update({is_active:true}).eq('id',s.id); }catch(e){} };
+    if(ins.error||ins._queued||!ins.data||!ins.data[0]){ await undo(ins.data&&ins.data[0]&&ins.data[0].id); return null; }
+    const nid=ins.data[0].id;
+    try{ await srMutate(c=>{ c.camp[String(nid)]={types:((c.camp[String(s.id)]||meta).types||[]).slice(),renewOf:String(s.id)}; return c; }); }
+    catch(e){ await undo(nid); return null; }
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'bottle_sequences',record_id:nid,new_values:{bottle_type:SEQ_CAMP,range:s.notes,start_number:T.start,end_number:T.end,auto_renew:true}}); }catch(e){}
+    toast('🔄 انتهى نطاق الحملات «'+s.notes+'» وسيُعاد ملؤه تلقائياً من '+T.start+' إلى '+T.end,'info',10000);
+    try{ if(typeof loadSeqGrid==='function'&&G('seqGrid')) loadSeqGrid(); }catch(e){}
+    return {id:nid,renewed:true};
+  }catch(e){ return null; }
+  finally{ window._seqRenewing=false; }
+}
 async function computeSeqAlerts(){
   const[{data:seqs},{data:pool}]=await Promise.all([db.from('bottle_sequences').select('id,bottle_type,current_number,start_number,end_number,is_active,created_at,notes'),db.from('bottle_number_pool').select('bottle_type')]);
   const poolCnt={}; (pool||[]).forEach(p=>{ poolCnt[p.bottle_type]=(poolCnt[p.bottle_type]||0)+1; });
   const byType={};
   (seqs||[]).forEach(s=>{ (byType[s.bottle_type]=byType[s.bottle_type]||[]).push(s); });
   const out=[], renew=[];
+  let tplAll={}; try{ tplAll=await seqTplGet(); }catch(e){}
   const campLeft={};
-  await Promise.all((seqs||[]).filter(x=>x.bottle_type===SEQ_CAMP && x.is_active).map(async cs=>{ campLeft[cs.created_at+'|'+cs.start_number]=await campReservedCount(cs.start_number,cs.end_number,cs.notes==='تجديد تلقائي'?cs.created_at:null); }));
+  await Promise.all((seqs||[]).filter(x=>x.bottle_type===SEQ_CAMP && x.is_active).map(async cs=>{ campLeft[cs.created_at+'|'+cs.start_number]=await campReservedCount(cs.start_number,cs.end_number,campIsRenewal(cs)?cs.created_at:null); }));
   Object.entries(byType).forEach(([type,list])=>{
     if(seqKey(type)!==type && type!==SEQ_CAMP) return;   // الأنواع المضمومة لنطاق تُحسب على مفتاح نطاقها فقط
     if(type===SEQ_CAMP){
       // كل نطاق حملات فعّال له تنبيهه (المسمّى: بلا تجديد تلقائي)؛ الأصلي كما كان
       list.filter(c=>c.is_active).forEach(c=>{
         const left=Math.max(0,(c.end_number-c.start_number+1)-(campLeft[c.created_at+'|'+c.start_number]||0));
-        if(SEQR.camp[c.id]){ if(left<=50) out.push({type:'الحملات — '+(c.notes||''), remaining:left, rung:seqRung(left)}); }
+        if(SEQR.camp[c.id]){ if(left<=0 && c.notes && tplAll[seqTplCampKey(c.notes)]) renew.push({type,rem:0,rowId:c.id,name:c.notes}); else if(left<=50) out.push({type:'الحملات — '+(c.notes||''), remaining:left, rung:seqRung(left)}); }
         else { const rem=left; if(rem<=0) renew.push({type,rem}); else if(rem<=50) out.push({type, remaining:rem, rung:seqRung(rem)}); }
       }); return;
     }
@@ -5367,7 +5422,7 @@ async function computeSeqAlerts(){
     const rem=left+(poolCnt[type]||0);
     if(rem<=0 && cur) renew.push({type,rem}); else if(rem<=50) out.push({type, remaining:rem, rung:seqRung(rem)});
   });
-  for(const r of renew){ const x=await seqAutoRenew(r.type); if(!x) out.push({type:r.type, remaining:0, rung:seqRung(0)}); }
+  for(const r of renew){ const x=r.rowId?await seqAutoRenewNamed(r.rowId):await seqAutoRenew(r.type); if(!x) out.push({type:r.name?('الحملات — '+r.name):r.type, remaining:0, rung:seqRung(0)}); }
   return out.sort((a,b)=>a.remaining-b.remaining);
 }
 // حجم الذاكرة: قاعدة البيانات (عبر دالة bb_db_usage في Supabase) + مستودع GitHub (من واجهة GitHub العامة)
