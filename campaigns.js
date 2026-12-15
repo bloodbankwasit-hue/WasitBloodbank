@@ -198,9 +198,10 @@ function showAddCampaignForm(kind){
   G('camp-date-lbl').textContent = br ? 'تاريخ الاستلام *' : 'تاريخ الحملة *';
   G('camp-loc-lbl').textContent = br ? 'القضاء / الناحية' : 'المكان / الدائرة';
   G('camp-location').placeholder = br ? 'مثال: قضاء الصويرة' : 'مثال: كلية الهندسة';
-  G('camp-range-note').textContent = br ? 'أول رقم وآخر رقم لقناني الفرع المستلمة' : 'أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)';
+  G('camp-range-note').textContent = br ? 'أول رقم وآخر رقم لقناني الفرع المستلمة' : 'أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن النطاق المختار)';
   G('camp-name').value=''; G('camp-location').value='';
   G('camp-date').value=bbToday();
+  campRangesFill();
   G('campReserveRows').innerHTML='';
   G('camp-tot-from').value=''; G('camp-tot-to').value='';
   addCampReserveRow();
@@ -209,17 +210,43 @@ function showAddCampaignForm(kind){
   G('camp-add-view').style.display='block';
 }
 
+// ── نطاقات الحملات: كل نطاق = صف فعّال بجدول bottle_sequences نوعه «الحملات» واسمه بعمود notes، وأنواعه بإعداد seq_ranges ──
+let _campRanges=[];
+function campRangeLabel(r){ const nm=(r.notes&&r.notes!=='تجديد تلقائي')?r.notes:'نطاق الحملات'; return nm+' ('+r.start_number+'–'+r.end_number+')'; }
+function campSelRange(){ const id=G('camp-range')?.value; return _campRanges.find(r=>String(r.id)===String(id))||null; }
+function campTypeOptionsHtml(){
+  const r=campSelRange(); const types=r?seqrCampTypes(r.id):[];
+  if(!types.length) return '<option value="">— اختر النطاق أولاً —</option>';
+  return types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
+}
+async function campRangesFill(){
+  const sel=G('camp-range'); if(!sel) return;
+  sel.innerHTML='<option value="">جاري التحميل…</option>';
+  try{
+    const r=await db.from('bottle_sequences').select('id,start_number,end_number,notes,created_at,is_active').eq('bottle_type','الحملات').eq('is_active',true).order('created_at',{ascending:true});
+    _campRanges=(r&&r.data)||[];
+  }catch(e){ _campRanges=[]; }
+  sel.innerHTML=_campRanges.length ? '<option value="">— اختر نطاق الحملات —</option>'+_campRanges.map(x=>'<option value="'+esc(x.id)+'">'+esc(campRangeLabel(x))+'</option>').join('')
+    : '<option value="">لا يوجد نطاق حملات — أضف من الإعدادات</option>';
+  if(_campRanges.length===1){ sel.value=String(_campRanges[0].id); }
+  campRangeChanged();
+}
+function campRangeChanged(){
+  const r=campSelRange();
+  const h=G('camp-range-hint');
+  if(h) h.textContent = r ? ('النطاق المختار: '+r.start_number+' ← '+r.end_number+' — أنواعه: '+(seqrCampTypes(r.id).join('، ')||'—')) : 'اختر نطاق أرقام الحملات الذي ستأخذ منه الحملة أرقام قنانيها (النطاقات تُضاف من الإعدادات ← تسلسلات القناني)';
+  // أنواع الأسطر تتبع النطاق؛ نحافظ على النوع المختار إن كان ضمن النطاق الجديد
+  document.querySelectorAll('#campReserveRows .crr-type').forEach(el=>{ const keep=el.value; el.innerHTML=campTypeOptionsHtml(); if(keep && [...el.options].some(o=>o.value===keep)) el.value=keep; });
+  try{ campPreviewReset(); }catch(e){}
+}
+
 function addCampReserveRow(){
   const div=document.createElement('div');
   div.className='camp-reserve-row';
   div.style.cssText='display:grid;grid-template-columns:1.5fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center';
   const inp='padding:10px;border:1.5px solid #EEF2F6;border-radius:10px;font-family:inherit;min-width:0;text-align:center';
   div.innerHTML=`
-    <select class="crr-type" style="padding:10px;border:1.5px solid #EEF2F6;border-radius:10px;font-family:inherit;background:#fff;min-width:0">
-      <option value="مفلتر">مفلتر</option><option value="ريفيوس">ريفيوس</option>
-      <option value="رباعي">رباعي</option><option value="رباعي SAG">رباعي SAG</option>
-      <option value="ثنائي">ثنائي</option><option value="أحادي">أحادي</option>
-    </select>
+    <select class="crr-type" style="padding:10px;border:1.5px solid #EEF2F6;border-radius:10px;font-family:inherit;background:#fff;min-width:0">${campTypeOptionsHtml()}</select>
     <input type="text" inputmode="numeric" class="crr-from" placeholder="من" style="${inp}">
     <input type="text" inputmode="numeric" class="crr-to" placeholder="إلى" style="${inp}">
     <button class="ibtn" onclick="this.parentElement.remove()" style="color:#DC2626"><i class="ti ti-trash"></i></button>`;
@@ -297,16 +324,17 @@ async function campPreviewBuild(){
   }
   const sum=rows.reduce((t,r)=>t+(r.to-r.from+1),0), total=tt-tf+1;
   if(sum!==total){ toast('⛔ مجموع الأنواع ('+sum+') لا يساوي المدى الكلي ('+total+'). يجب أن يتطابقا تماماً','error',9000); return; }
+  const _rg=campSelRange();
+  if(!_rg){ toast('⛔ اختر نطاق التسلسل أولاً','error',7000); return; }
+  if(tf<_rg.start_number||tt>_rg.end_number){ toast('⛔ المدى '+tf+'–'+tt+' خارج النطاق «'+campRangeLabel(_rg)+'»','error',10000); return; }
+  { const ok=seqrCampTypes(_rg.id); const bad=rows.find(r=>!ok.includes(r.type)); if(bad){ toast('⛔ السطر '+bad.n+': النوع «'+bad.type+'» ليس ضمن أنواع هذا النطاق ('+ok.join('، ')+')','error',10000); return; } }
   load(true);
   try{
-    const sq=await db.from('bottle_sequences').select('start_number,end_number').eq('bottle_type','الحملات').eq('is_active',true);
-    if(sq.data && sq.data.length && !sq.data.some(x=>tf>=x.start_number && tt<=x.end_number)){
-      load(false); toast('⛔ المدى '+tf+'–'+tt+' خارج تسلسل «الحملات» المسجّل بالإعدادات ('+sq.data.map(x=>x.start_number+'–'+x.end_number).join('، ')+')','error',10000); return; }
     const msg=await bbRangeClash(tf,tt,{ignoreSeqs:true});
     if(msg){ load(false); toast('⛔ '+msg+'. ولا يمكن المتابعة','error',10000); return; }
   }catch(e){ load(false); toast('خطأ: '+e.message,'error'); return; }
   load(false);
-  _campPlan={name,date,location:G('camp-location').value.trim(),tf,tt,rows,kind:_campKind};
+  _campPlan={name,date,location:G('camp-location').value.trim(),tf,tt,rows,kind:_campKind,rangeId:_rg.id};
   const sorted=rows.slice().sort((a,b)=>a.from-b.from);
   const rangeBar='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px;border:1px dashed #FCA5A5;border-radius:10px;background:#FFF7F7"><b style="font-size:14px;color:#991B1B">تحديد مدى تالف:</b><span style="font-size:13px">من</span><input type="number" id="camp-rf" inputmode="numeric" style="width:90px;padding:7px"><span style="font-size:13px">إلى</span><input type="number" id="camp-rt" inputmode="numeric" style="width:90px;padding:7px"><button class="btn" style="border-color:#991B1B;color:#991B1B" onclick="campMarkRange(true)">تحديد تالف</button><button class="btn" onclick="campMarkRange(false)">إلغاء التلف</button></div>';
   G('campPreviewBody').innerHTML=rangeBar+sorted.map(r=>{

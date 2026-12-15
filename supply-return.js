@@ -169,7 +169,7 @@ function srvFillSelects(id, v){
   const cEl=G('srvc-'+id), tEl=G('srvt-'+id), bEl=G('srvb-'+id);
   const cur={ c:comp, t:v.type!==undefined?v.type:tEl.value, b:v.bt!==undefined?v.bt:bEl.value };
   cEl.innerHTML='<option value="">— اختر —</option>'+SRV_COMPS.map(c=>opt(c[0],c[1],c[0]===cur.c)).join('');
-  tEl.innerHTML='<option value="">— اختر —</option>'+SRV_BTYPES.map(t=>opt(t,t,t===cur.t)).join('');
+  tEl.innerHTML='<option value="">— اختر —</option>'+SRV_BTYPES.concat(typeof bbCbtNames==='function'?bbCbtNames():[]).map(t=>opt(t,t,t===cur.t)).join('');
   const list=srvBtList(cur.c); let bv=cur.b; if(bv && !list.includes(bv)){ const stripped=String(bv).replace(/[+\-−]/g,''); bv = list.includes(stripped)?stripped:''; }
   bEl.innerHTML='<option value="">— اختر —</option>'+list.map(b=>opt(b,b,b===bv)).join('');
   if(v.draw!==undefined) G('srvd-'+id).value=v.draw||'';

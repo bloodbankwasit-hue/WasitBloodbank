@@ -85,11 +85,11 @@ const HS_BLOCKS=[
    const wait=await _hsCount(_hsBD().select('id',{count:'exact',head:true}).eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'));
    const isV=x=>x.donation_type==='طوعي', isC=x=>x.donation_type==='تعويضي';
    const vol=ok.filter(isV), cmp=ok.filter(isC);
-   const pairs=['رباعي','رباعي SAG','مفلتر','أحادي','ريفيوس'].map(t=>{ const a=ok.filter(x=>x.bottle_type===t); return [t==='رباعي SAG'?'رباعي ساك':t==='مفلتر'?'الفلتر':t, a.filter(isV).length, a.filter(isC).length, a.filter(isV), a.filter(isC)]; });
+   const pairs=['رباعي','رباعي SAG','مفلتر','أحادي','ريفيوس'].concat(bbCbtNames()).map(t=>{ const a=ok.filter(x=>x.bottle_type===t); return [t==='رباعي SAG'?'رباعي ساك':t==='مفلتر'?'الفلتر':t, a.filter(isV).length, a.filter(isC).length, a.filter(isV), a.filter(isC)]; });
    pairs.push(['العدد الكلي',vol.length,cmp.length,vol,cmp]);
    return {pairsFirst:true, top:[[['السحب الكلي',ok.length,undefined,ok],['الطوعي',vol.length,undefined,vol],['العوض (التعويضي)',cmp.length,undefined,cmp]].concat(ok.length>vol.length+cmp.length?[['بلا نوع تبرع',ok.length-vol.length-cmp.length,'warn',ok.filter(x=>!isV(x)&&!isC(x))]]:[])], pairs,
      tiles:[['التالف الكلي',dmg.length,'bad',dmg],['انسحبوا (لم يتم السحب)',wdr,'warn'],['رفض طبي',med,'warn'],['بانتظار الآن',wait,undefined,_hsLazy(()=>_hsBD().select('id').eq('status','pending_draw').eq('is_deleted',false).neq('bottle_type','تريما'))]],
-     groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالف حسب النوع',['مفلتر','رباعي','رباعي SAG','أحادي','ريفيوس'].map(t=>{ const a=dmg.filter(x=>x.bottle_type===t); return [t==='مفلتر'?'تالف الفلتر':t==='رباعي SAG'?'تالف الرباعي ساك':'تالف '+t, a.length, a]; })]], src:ok};
+     groups:[['حسب نوع القنينة',hsCount(ok,x=>x.bottle_type)],['سبب التلف',hsCount(dmg,x=>x.damage_reason)],['التالف حسب النوع',['مفلتر','رباعي','رباعي SAG','أحادي','ريفيوس'].concat(bbCbtNames()).map(t=>{ const a=dmg.filter(x=>x.bottle_type===t); return [t==='مفلتر'?'تالف الفلتر':t==='رباعي SAG'?'تالف الرباعي ساك':'تالف '+t, a.length, a]; })]], src:ok};
  }},
  {perm:'trima', icon:'🩸', title:'التريما', load: async (r)=>{
    const comps=await _hsFetchAll(()=>_hsBD().select('id,donor_id,bottle_number,draw_date,component_type,collection_form_id,parent_donation_id').eq('bottle_type','تريما')

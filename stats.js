@@ -128,7 +128,7 @@ const _RP_GENERAL={perm:'stats', icon:'🏥', title:'عام — المصرف', l
   return {tiles, groups:[
     ['نوع التبرع',['طوعي','تعويضي'].map(k=>[k,g.byTyp[k]||0]).filter(x=>x[1])],
     ['الجنس',Object.entries(g.byGen).filter(x=>x[1])],
-    ['نوع القنينة',_RP_BTS.filter(b=>g.byBot[b]).map(b=>[b,g.byBot[b]])],
+    ['نوع القنينة',_RP_BTS.concat(bbCbtNames()).filter(b=>g.byBot[b]).map(b=>[b,g.byBot[b]])],
     ['فصيلة الدم',srt(g.byBld)],
     ['دخول حسب المكوّن',comps.map(c=>[c,g.byCompIn[c]||0]).filter(x=>x[1])],
     ['خروج حسب المكوّن'+(g.opOut?' (يشمل '+fnum(g.opOut)+' من الرصيد الخارجي)':''),comps.map(c=>[c,g.byCompOut[c]||0]).filter(x=>x[1])]

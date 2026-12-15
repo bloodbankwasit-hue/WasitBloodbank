@@ -117,6 +117,9 @@ html{-webkit-text-size-adjust:100%}
 .sec-popup-back:hover{background:#FCE7F3;color:#9D174D}
 #addSeqModal .fgrid,#editSeqModal .fgrid{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
 #addSeqModal .fgrp,#editSeqModal .fgrp{min-width:0}
+#addSeqModal .fgrp.s2,#editSeqModal .fgrp.s2,#srEditModal .fgrp.s2,#cbtAddModal .fgrp.s2,#cbtEditModal .fgrp.s2{grid-column:1/-1 !important}
+#srEditModal .fgrid,#cbtAddModal .fgrid{grid-template-columns:minmax(0,1fr) !important}
+#addSeqModal select,#srEditModal input,#cbtAddModal input,#cbtAddModal select{max-width:100%;min-width:0;box-sizing:border-box}
 #addSeqModal select,#addSeqModal input,#editSeqModal input{max-width:100%;min-width:0;box-sizing:border-box}
 #addSeqModal .modal,#editSeqModal .modal{overflow-x:hidden}
 .modal{background:#fff;border-radius:12px;padding:22px;width:500px;max-width:96vw;max-height:90vh;overflow-y:auto}
@@ -1466,7 +1469,8 @@ tbody tr:hover td{background:#fafafa}
       <div class="sc" id="s-settings">
         <!-- BOTTLE SEQUENCES MANAGEMENT -->
         <div class="sh"><div class="sh-t">💉 تسلسلات القناني</div></div>
-        <button class="seq-add-btn" onclick="openAddSeqModal()">➕ إضافة تسلسل جديد</button>
+        <button class="seq-add-btn" onclick="openAddSeqModal()">➕ إضافة نطاق تسلسل</button>
+        <button class="seq-add-btn" style="margin-top:8px;background:#FFF1F2;color:#BE123C;border:1.5px solid #FDA4AF" onclick="cbtMgrOpen()">🧪 أنواع القناني (إضافة / تعديل / حذف)</button>
         <button class="seq-add-btn" style="margin-top:8px;background:#EFF6FF;color:#1D4ED8;border:1.5px solid #93C5FD" onclick="seqTplOpen()">🔄 قوالب التجديد التلقائي</button>
         <button class="seq-add-btn" style="margin-top:8px;background:#ECFDF5;color:#166534;border:1.5px solid #86EFAC" onclick="runIntegrityCheck()">🛡️ فحص سلامة الأرقام والتسلسلات</button>
         <div class="seq-grid" id="seqGrid">
@@ -1609,8 +1613,11 @@ tbody tr:hover td{background:#fafafa}
               <div class="fgrp"><label id="camp-date-lbl">تاريخ الحملة *</label><input type="date" id="camp-date"></div>
               <div class="fgrp"><label id="camp-loc-lbl">المكان / الدائرة</label><input type="text" id="camp-location" placeholder="مثال: كلية الهندسة"></div>
             </div>
+            <div style="font-size:15.5px;font-weight:700;color:#374151;margin:14px 0 4px">نطاق التسلسل *</div>
+            <div id="camp-range-hint" style="font-size:13.5px;color:#6B7280;margin-bottom:8px">اختر نطاق أرقام الحملات الذي ستأخذ منه الحملة أرقام قنانيها (النطاقات تُضاف من الإعدادات ← تسلسلات القناني)</div>
+            <div class="fgrid"><div class="fgrp s2"><select id="camp-range" onchange="campRangeChanged()"></select></div></div>
             <div style="font-size:15.5px;font-weight:700;color:#374151;margin:14px 0 4px">المدى الكلي للحملة</div>
-            <div id="camp-range-note" style="font-size:13.5px;color:#6B7280;margin-bottom:8px">أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن تسلسل «الحملات» بالإعدادات)</div>
+            <div id="camp-range-note" style="font-size:13.5px;color:#6B7280;margin-bottom:8px">أول رقم وآخر رقم لكل قناني الحملة (يجب أن يكون ضمن النطاق المختار أعلاه)</div>
             <div class="fgrid">
               <div class="fgrp"><label>من رقم *</label><input type="text" inputmode="numeric" id="camp-tot-from" oninput="campPreviewReset()"></div>
               <div class="fgrp"><label>إلى رقم *</label><input type="text" inputmode="numeric" id="camp-tot-to" oninput="campPreviewReset()"></div>
@@ -2670,7 +2677,49 @@ async function bbFetchAll(build,size){
 // تسلسل واحد مشترك لهذه الأنواع الخمسة (الباقي: تريما، ريفيوس... كل نوع بتسلسله). يطابق دالة seq_key في قاعدة البيانات.
 const SEQ_SHARED=['أحادي','ثنائي','رباعي','رباعي SAG','مفلتر'];
 const SEQ_SHARED_KEY='تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)';
-function seqKey(t){ return SEQ_SHARED.includes(t) ? SEQ_SHARED_KEY : t; }
+// ===== نطاقات التسلسل (الإعدادات ← تسلسلات القناني) =====
+// نطاق «تبرع طبيعي»: مفتاحه = اسمه (bottle_sequences.bottle_type) ويضم أنواعاً (types)؛ كل نوع ينتمي لنطاق عادي واحد فقط.
+// نطاق «حملات»: كل نطاقات الحملات تبقى bottle_type='الحملات' واسم النطاق بعمود notes، وأنواعه بـ SEQR.camp[id].types.
+// تُحفظ بجدول app_settings (المفتاح seq_ranges) وتُنسخ محلياً للعمل بدون نت. تقرؤها دالة seq_key في قاعدة البيانات بنفس القاعدة.
+const SEQR_KEY='seq_ranges';
+const SEQ_CAMP_DEFAULT_TYPES=['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي'];   // أنواع نطاق «الحملات» الأصلي (قبل أن يُحدَّد له أنواع)
+let SEQR={normal:[],camp:{},have:null};
+function seqrClean(v){
+  const out={normal:[],camp:{}}; if(!v||typeof v!=='object') return out;
+  const keys=new Set();
+  (Array.isArray(v.normal)?v.normal:[]).forEach(r=>{
+    if(!r||typeof r.key!=='string'||!r.key.trim()||keys.has(r.key)) return;
+    const types=[...new Set((Array.isArray(r.types)?r.types:[]).filter(t=>typeof t==='string'&&t.trim()))];
+    keys.add(r.key); out.normal.push({key:r.key,name:String(r.name||r.key).slice(0,40),types,details:String(r.details||'').slice(0,300),created:r.created||null});
+  });
+  if(v.camp&&typeof v.camp==='object') Object.keys(v.camp).forEach(id=>{
+    const c=v.camp[id]; if(!c||!Array.isArray(c.types)) return;
+    out.camp[id]={types:[...new Set(c.types.filter(t=>typeof t==='string'&&t.trim()))]};
+  });
+  return out;
+}
+function seqKey(t){
+  if(SEQ_SHARED.includes(t)) return SEQ_SHARED_KEY;
+  const r=SEQR.normal.find(x=>x.types.includes(t));
+  return r ? r.key : t;
+}
+function seqrSet(v){
+  const c=seqrClean(v); SEQR.normal=c.normal; SEQR.camp=c.camp;
+  try{ localStorage.setItem('bb_seqr',JSON.stringify(c)); }catch(e){}
+  try{ bbCbtFillSelects(); }catch(e){}
+}
+function srHaveSet(key,on){ if(!Array.isArray(SEQR.have)) return; const i=SEQR.have.indexOf(key); if(on&&i<0) SEQR.have.push(key); if(!on&&i>=0) SEQR.have.splice(i,1); try{ localStorage.setItem('bb_seqr_have',JSON.stringify(SEQR.have)); }catch(e){} try{ bbCbtFillSelects(); }catch(e){} }
+function seqrCampTypes(id){ const c=SEQR.camp[id]; return c?c.types:SEQ_CAMP_DEFAULT_TYPES.slice(); }
+async function seqrLoad(){
+  try{
+    const r=await db.from('app_settings').select('value').eq('key',SEQR_KEY).maybeSingle();
+    if(r.error) return;
+    if(!r._cached){ seqrSet(r.data&&r.data.value||{}); }
+    const q=await db.from('bottle_sequences').select('bottle_type').eq('is_active',true);
+    if(!q.error && !q._cached && Array.isArray(q.data)){ SEQR.have=[...new Set(q.data.map(x=>x.bottle_type))]; try{ localStorage.setItem('bb_seqr_have',JSON.stringify(SEQR.have)); }catch(e){} try{ bbCbtFillSelects(); }catch(e){} }
+  }catch(e){}
+}
+try{ const _c=localStorage.getItem('bb_seqr'); if(_c){ const c=seqrClean(JSON.parse(_c)); SEQR.normal=c.normal; SEQR.camp=c.camp; } const _h=localStorage.getItem('bb_seqr_have'); if(_h){ const h=JSON.parse(_h); if(Array.isArray(h)) SEQR.have=h; } }catch(e){}
 // تكرار رقم القنينة: المشروع = تسلسل أُعيد/عُدّل (يسجّله السيرفر)، وغير المشروع (بدون إعادة تسلسل) يوقفه السيرفر.
 // القناني التالفة/المرفوضة (مخزن الإتلاف) لا تُعدّ ولا ينبَّه عنها.
 async function bbNumConflict(n){ try{ const r=await db.rpc('bb_num_conflict',{p_num:n,p_comp:'دم كامل',p_excl:null}); return (r&&!r.error&&r.data)?r.data:null; }catch(e){ return null; } }
@@ -4306,6 +4355,8 @@ function bbAskLogout(){
 async function showApp(){
   try{ document.body.classList.toggle('view-only',bbViewOnly()); let vb=G('voBar'); if(bbViewOnly()){ if(!vb){ vb=document.createElement('div'); vb.id='voBar'; vb.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:9990;background:#1E293B;color:#fff;text-align:center;padding:6px;font-size:14px;font-weight:700;opacity:.95;pointer-events:none'; vb.textContent='👁️ وضع المعاينة فقط — لا إضافة ولا تعديل'; document.body.appendChild(vb); } } else if(vb) vb.remove(); }catch(e){}
   try{ expLoad(); }catch(e){}
+  try{ bbCbtLoad(); }catch(e){}
+  try{ seqrLoad(); }catch(e){}
   try{ hospLoad(); }catch(e){}
   G('loginPage').style.display='none';
   G('app').classList.add('on');
@@ -4490,6 +4541,61 @@ function bbReadyStatus(m){
   if(ct==='صفائح دموية' && m.bottle_type==='ريفيوس' && !m.pool_numbers && !m.pooled_into) return 'pending_release';
   return 'in_stock';
 }
+// ================================================================
+// أنواع القناني المخصصة (تسلسل جديد يضيفه المدير من «تسلسلات القناني» ← إضافة تسلسل ← نوع مخصص جديد)
+// تُحفظ بجدول app_settings (المفتاح custom_bottle_types) وتُنسخ محلياً للعمل بدون نت. كل نوع: الاسم، مدة صلاحية الدم الكامل،
+// هل يُفصل (ويشابه أي نوع بالمكوّنات)، التفاصيل. تُحقَن بنفس الكائنات التي تقرأ منها كل الشاشات (WHOLE_BLOOD_DAYS / COMPONENT_RULES)
+// فيعمل الاستقبال والسحب والفحص والفصل والتجهيز والملصق والإحصائيات للنوع الجديد كما للأنواع الحالية.
+// ================================================================
+const CBT_KEY='custom_bottle_types';
+const CBT_SEP_BASES=['مفلتر','رباعي','رباعي SAG','ثنائي'];                       // أنواع جاهزة للفصل يستعير النوع المخصص مكوّناتها
+const CBT_BUILTIN=['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي','تريما','الحملات','حملة تبرع رباعي','حملة تبرع مفلتر','تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)'];
+let CBT=[], _cbtApplied=[];
+function bbCbtClean(list){
+  const seen=new Set();
+  return (Array.isArray(list)?list:[]).filter(t=>t&&typeof t.name==='string').map(t=>{
+    const d=Number(t.days); return { name:t.name.trim(), days:(Number.isInteger(d)&&d>=1&&d<=3650)?d:35, sep:CBT_SEP_BASES.includes(t.sep)?t.sep:null,
+      details:String(t.details||'').slice(0,300), active:t.active!==false, dest:'center', created:t.created||null }; })
+    .filter(t=>{ if(!t.name || CBT_BUILTIN.includes(t.name) || seen.has(t.name)) return false; seen.add(t.name); return true; });
+}
+const bbCbtNames=(onlyActive)=>CBT.filter(t=>!onlyActive||t.active).map(t=>t.name);
+const bbCbtGet=n=>CBT.find(t=>t.name===n)||null;
+function bbCbtSet(list){
+  CBT=bbCbtClean(list);
+  try{ localStorage.setItem('bb_cbt',JSON.stringify(CBT)); }catch(e){}
+  bbCbtApply();
+}
+function bbCbtApply(){
+  _cbtApplied.forEach(n=>{ if(!CBT.some(t=>t.name===n)){ delete WHOLE_BLOOD_DAYS[n]; delete COMPONENT_RULES[n]; } });
+  CBT.forEach(t=>{
+    WHOLE_BLOOD_DAYS[t.name]=t.days;
+    if(t.sep && COMPONENT_RULES[t.sep]) COMPONENT_RULES[t.name]=COMPONENT_RULES[t.sep].map(c=>({type:c.type,days:c.days}));
+    else delete COMPONENT_RULES[t.name];
+  });
+  _cbtApplied=CBT.map(t=>t.name);
+  bbCbtFillSelects();
+}
+// يحقن الأنواع المخصصة بقوائم «نوع القنينة» (الاستقبال/تعديل التبرع/الفلتر...). الموقوف يظهر فقط بقائمة البحث.
+function bbCbtFillSelects(){
+  try{
+    [['rc-btype',true],['f-btyp',true],['ed-btyp',true],['sr-bt',false]].forEach(([id,onlyActive])=>{
+      const el=document.getElementById(id); if(!el) return;
+      el.querySelectorAll('option[data-cbt]').forEach(o=>o.remove());
+      const keep=el.value;
+      bbCbtNames(onlyActive).filter(n=>!onlyActive||!Array.isArray(SEQR.have)||SEQR.have.includes(seqKey(n))).forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; o.dataset.cbt='1'; el.appendChild(o); });
+      if(keep && [...el.options].some(o=>o.value===keep)) el.value=keep;
+    });
+  }catch(e){}
+}
+async function bbCbtLoad(){
+  try{
+    const r=await db.from('app_settings').select('value').eq('key',CBT_KEY).maybeSingle();
+    if(r.error) return;
+    if(r.data && Array.isArray(r.data.value)){ if(!r._cached || !CBT.length) bbCbtSet(r.data.value); }
+  }catch(e){}
+}
+try{ const _c=localStorage.getItem('bb_cbt'); if(_c) CBT=bbCbtClean(JSON.parse(_c)); }catch(e){}
+
 // Trima's two possible direct outputs (chosen by the draw employee — no separate step).
 // Red-cell shelf life follows the separation rules for a filtered (leukoreduced) unit = 45 days.
 const TRIMA_OUTPUTS = [{type:'دم مضغوط',days:45},{type:'صفائح دموية',days:5}];
@@ -4522,8 +4628,9 @@ function expApply(cfg){
   const cd=(bt,type)=> type==='دم مضغوط' ? (bt==='رباعي SAG' ? EXP_CFG.comp['دم مضغوط SAG'] : EXP_CFG.comp['دم مضغوط']) : EXP_CFG.comp[type];
   Object.keys(COMPONENT_RULES).forEach(bt=>{ COMPONENT_RULES[bt].forEach(c=>{ const d=cd(bt,c.type); if(d) c.days=d; }); });
   TRIMA_OUTPUTS.forEach(o=>{ o.days = o.type==='دم مضغوط' ? EXP_CFG.comp['دم مضغوط تريما'] : EXP_CFG.comp[o.type]; });
+  try{ bbCbtApply(); }catch(e){}   // الأنواع المخصصة تعيد نسخ مكوّنات النوع الذي تشابهه بعد أي تغيير للصلاحيات
 }
-try{ const _c=localStorage.getItem('bb_expiry_cfg'); if(_c) expApply(JSON.parse(_c)); }catch(e){}
+try{ const _c=localStorage.getItem('bb_expiry_cfg'); if(_c) expApply(JSON.parse(_c)); else bbCbtApply(); }catch(e){}
 async function expLoad(){
   try{
     const r=await db.from('app_settings').select('value').eq('key','expiry_days').maybeSingle();
@@ -4568,7 +4675,7 @@ async function expCfgSave(){
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
   finally{ load(false); }
 }
-setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); hospLoad(); } }catch(e){} },600000);
+setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); } }catch(e){} },600000);
 
 // ================================================================
 // قائمة المستشفيات — تُدار من الإعدادات (بطاقة «المستشفيات») وتُحفظ بجدول app_settings (مفتاح hospitals).
@@ -5180,9 +5287,9 @@ const SEQ_CAMP='الحملات';
 // الدورات: بعد تجديد تلقائي لتسلسل الحملات، الحجوزات/القناني القديمة بنفس الأرقام تُعدّ أرشيفاً (الفاصل هو التاريخ)
 async function campCycleSince(from,to){
   try{
-    const r=await db.from('bottle_sequences').select('start_number,end_number,created_at,notes').eq('bottle_type',SEQ_CAMP).eq('is_active',true).order('created_at',{ascending:false}).limit(1);
-    const q=r.data&&r.data[0];
-    if(q && q.notes==='تجديد تلقائي' && from<=q.end_number && to>=q.start_number) return q.created_at;
+    const r=await db.from('bottle_sequences').select('start_number,end_number,created_at,notes').eq('bottle_type',SEQ_CAMP).eq('is_active',true).eq('notes','تجديد تلقائي').order('created_at',{ascending:false});
+    const q=((r&&r.data)||[]).find(x=>from<=x.end_number && to>=x.start_number);   // أحدث تجديد يتقاطع مع المدى (نطاقات الحملات الأخرى المسمّاة لا تؤثر)
+    if(q) return q.created_at;
   }catch(e){}
   return null;
 }
@@ -5211,8 +5318,9 @@ async function seqAutoRenew(type){
   if(!type||window._seqRenewing) return null;
   window._seqRenewing=true;
   try{
-    const q=await db.from('bottle_sequences').select('*').eq('bottle_type',type).eq('is_active',true).order('created_at',{ascending:false}).limit(1);
-    const s=q.data&&q.data[0]; if(!s) return null;
+    const q=await db.from('bottle_sequences').select('*').eq('bottle_type',type).eq('is_active',true).order('created_at',{ascending:false});
+    // نطاقات الحملات المسمّاة (seq_ranges.camp) لا تتجدد تلقائياً أبداً؛ يتجدد فقط نطاق الحملات الأصلي
+    const s=(q.data||[]).find(x=>type!==SEQ_CAMP || !SEQR.camp[x.id]); if(!s) return null;
     if(type===SEQ_CAMP){
       const tot=Number(s.end_number)-Number(s.start_number)+1, res=await campReservedCount(s.start_number,s.end_number,s.notes==='تجديد تلقائي'?s.created_at:null);
       if(res<tot) return {id:s.id,current_number:s.current_number,renewed:false};
@@ -5233,15 +5341,23 @@ async function seqAutoRenew(type){
   finally{ window._seqRenewing=false; }
 }
 async function computeSeqAlerts(){
-  const[{data:seqs},{data:pool}]=await Promise.all([db.from('bottle_sequences').select('bottle_type,current_number,start_number,end_number,is_active,created_at,notes'),db.from('bottle_number_pool').select('bottle_type')]);
+  const[{data:seqs},{data:pool}]=await Promise.all([db.from('bottle_sequences').select('id,bottle_type,current_number,start_number,end_number,is_active,created_at,notes'),db.from('bottle_number_pool').select('bottle_type')]);
   const poolCnt={}; (pool||[]).forEach(p=>{ poolCnt[p.bottle_type]=(poolCnt[p.bottle_type]||0)+1; });
   const byType={};
   (seqs||[]).forEach(s=>{ (byType[s.bottle_type]=byType[s.bottle_type]||[]).push(s); });
   const out=[], renew=[];
   const campLeft={};
-  await Promise.all((seqs||[]).filter(x=>x.bottle_type===SEQ_CAMP && x.is_active).map(async cs=>{ campLeft[cs.created_at]=await campReservedCount(cs.start_number,cs.end_number,cs.notes==='تجديد تلقائي'?cs.created_at:null); }));
+  await Promise.all((seqs||[]).filter(x=>x.bottle_type===SEQ_CAMP && x.is_active).map(async cs=>{ campLeft[cs.created_at+'|'+cs.start_number]=await campReservedCount(cs.start_number,cs.end_number,cs.notes==='تجديد تلقائي'?cs.created_at:null); }));
   Object.entries(byType).forEach(([type,list])=>{
-    if(seqKey(type)!==type) return;   // الأنواع الخمسة تُحسب على التسلسل المشترك فقط
+    if(seqKey(type)!==type && type!==SEQ_CAMP) return;   // الأنواع المضمومة لنطاق تُحسب على مفتاح نطاقها فقط
+    if(type===SEQ_CAMP){
+      // كل نطاق حملات فعّال له تنبيهه (المسمّى: بلا تجديد تلقائي)؛ الأصلي كما كان
+      list.filter(c=>c.is_active).forEach(c=>{
+        const left=Math.max(0,(c.end_number-c.start_number+1)-(campLeft[c.created_at+'|'+c.start_number]||0));
+        if(SEQR.camp[c.id]){ if(left<=50) out.push({type:'الحملات — '+(c.notes||''), remaining:left, rung:seqRung(left)}); }
+        else { const rem=left; if(rem<=0) renew.push({type,rem}); else if(rem<=50) out.push({type, remaining:rem, rung:seqRung(rem)}); }
+      }); return;
+    }
     // same pick as reception: the newest ACTIVE sequence of that type
     const cur=list.filter(s=>s.is_active).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];
     let left=cur ? Math.max(0, cur.end_number-cur.current_number+1) : 0;
@@ -6738,7 +6854,7 @@ const BBX_COMP=['دم كامل','دم مضغوط','بلازما','بروتين �
 const BBX_STATUS=Object.keys(AUDIT_STATUS_LABELS).map(k=>[k,AUDIT_STATUS_LABELS[k]]);
 const BBX_DIS=['HBsAg','HCV','Anti-HBc','HIV','Syphilis','سفلس VDRL'];
 const bbxMulti=(id,label,col,options)=>({type:'multi',id,label,col,options});
-const bbxBT=()=>bbxMulti('bt','نوع القنينة','bottle_type',BBX_BT);
+const bbxBT=()=>bbxMulti('bt','نوع القنينة','bottle_type',BBX_BT.concat(bbCbtNames()));
 const bbxBL=()=>bbxMulti('bl','الفصيلة','blood_type',BBX_BL);
 const bbxBN=()=>[{type:'range',id:'bn',label:'تسلسل القنينة (من — إلى)',col:'bottle_number'},{type:'list',id:'sp',label:'أرقام قناني معينة',col:'bottle_number',placeholder:'مثال: 21930, 21935, 21940'}];
 const bbxName=()=>({type:'text',id:'nm',label:'بحث بالاسم',col:'donors.full_name',placeholder:'اسم المتبرع (اختياري)'});
@@ -6996,31 +7112,7 @@ if('serviceWorker' in navigator){
 
 
 <!-- ADD SEQUENCE MODAL -->
-<div class="overlay" id="addSeqModal">
-  <div class="modal">
-    <div class="modal-title">💉 إضافة تسلسل قناني</div>
-    <div class="modal-body">
-      <div class="fgrid">
-        <div class="fgrp s2">
-          <label>نوع القنينة *</label>
-          <select id="sq-type">
-            <option value="تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)">تسلسل (أحادي، ثنائي، رباعي، رباعي SAG، مفلتر)</option>
-            <option value="ريفيوس">ريفيوس</option>
-            <option value="تريما">تريما (سحب آلي)</option>
-            <option value="الحملات">الحملات</option>
-</select>
-        </div>
-        <div class="fgrp"><label>من رقم *</label><input type="text" inputmode="numeric" id="sq-from" placeholder="21928" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
-        <div class="fgrp"><label>إلى رقم *</label><input type="text" inputmode="numeric" id="sq-to" placeholder="25000" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
-        <div class="fgrp s2"><label>ملاحظات</label><input type="text" id="sq-notes" placeholder="اختياري"></div>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" onclick="G('addSeqModal').classList.remove('on')">إلغاء</button>
-      <button class="btn btn-p" onclick="saveNewSeq()">💾 حفظ</button>
-    </div>
-  </div>
-</div>
+<div class="overlay" id="addSeqModal"><div class="modal" id="addSeqBox"></div></div>
 
 <!-- EDIT SEQUENCE MODAL -->
 <div class="overlay" id="editSeqModal">
