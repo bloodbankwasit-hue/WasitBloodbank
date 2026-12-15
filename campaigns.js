@@ -65,7 +65,7 @@ async function sepEditSave(id,num){
 }
 // الفصل الآن يعرض الاستمارات (راجع forms-view.js) بدل شبكة أنواع القناني؛ الإحصائيات تبقى بزرها
 const SEP_FV = {
-  unit:'sep', undoKind:'sep', host:'sepBoardList', groups:['R','B'], clientCounts:true, extra:{label:'🟡 مخزن صفيحات الريفيوس المؤقت', fn:'sepPltOpen()'}, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
+  unit:'sep', undoKind:'sep', host:'sepBoardList', get groups(){ return bbFormGroupIds(['T']); }, clientCounts:true, extra:{label:'🟡 مخزن صفيحات الريفيوس المؤقت', fn:'sepPltOpen()'}, chk:'sep-chk', onSel:'updateSepBulkBar', bigBottle:true,
   // الفصل للدم الكامل فقط (ناتج الفصل لا يدخل هنا)
   // تظهر كل أسماء الاستمارة؛ غير القابلة للفصل (مثل الأحادي) يُكتب أمامها «غير قابلة للفصل»
   filter:m=> (m.component_type||'دم كامل')==='دم كامل' || m.status==='pending_draw' || m.exit_reason==='medical_reject',

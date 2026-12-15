@@ -26,7 +26,7 @@ function openClassificationExport(){
 const CLS_EDITABLE=['pending_lab','pending_release','in_stock','rejected_positive','separated'];
 let _cmEditOld=null;
 const CLS_FV = {
-  unit:'classification', childDmg:true, undoKind:'classification', host:'classificationList', groups:['T','R','B'], chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
+  unit:'classification', childDmg:true, undoKind:'classification', host:'classificationList', get groups(){ return bbFormGroupIds(); }, chk:'cm-chk', onSel:'updateCmBulkBar', bigBottle:true,
   // سحبة التريما تُمثَّل بسجل الأم وحده (هو الوحيد المربوط بالاستمارة): يُفحص/يُصنَّف مرة واحدة للسحبة، والنتيجة تنتقل لناتجيها (A/B/C) عبر applyLabUpdate
   // (إخفاء الأم هنا كان يُضيّع السحبة كلها من هذه الشاشة لأن ناتجيها غير مربوطين بالاستمارة)
   dedup:m=>m.donor_id+'|'+m.bottle_number,

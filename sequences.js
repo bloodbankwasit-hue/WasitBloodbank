@@ -203,6 +203,7 @@ async function openAddSeqModal(){
     <div class="fgrp s2" id="sq-target-wrap"><label>النطاق *</label><select id="sq-target" onchange="sqKindChanged()">${keys.map(k=>'<option value="'+esc(k[0])+'">'+esc(k[1])+' — إضافة أرقام لنطاق موجود</option>').join('')}<option value="__new__">➕ نطاق جديد…</option></select></div>
     <div class="fgrp s2" id="sq-name-wrap" style="display:none"><label id="sq-name-lbl">اسم النطاق *</label><input type="text" id="sq-name" maxlength="40" placeholder="مثال: حملات الأقضية"></div>
     <div class="fgrp s2" id="sq-types-wrap" style="display:none"><label id="sq-types-lbl">الأنواع التي يشملها النطاق *</label><div id="sq-types" style="display:flex;flex-direction:column;gap:6px;border:1.5px solid #EEF2F6;border-radius:12px;padding:10px;background:#FAFAFA"></div></div>
+    <div class="fgrp s2" id="sq-form-wrap" style="display:none"><label>الاستمارة *</label><select id="sq-form"></select></div>
     <div class="fgrp s2" id="sq-details-wrap" style="display:none"><label>تفاصيل (اختياري)</label><input type="text" id="sq-details" maxlength="300" placeholder="وصف مختصر للنطاق"></div>
     <div class="fgrp"><label>من رقم *</label><input type="text" inputmode="numeric" id="sq-from" placeholder="21928" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')"></div>
     <div class="fgrp"><label>إلى رقم *</label><input type="text" inputmode="numeric" id="sq-to" placeholder="25000" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')"></div>
@@ -232,6 +233,8 @@ function sqKindChanged(){
   G('sq-name-wrap').style.display = isNew ? '' : 'none';
   G('sq-types-wrap').style.display = isNew ? '' : 'none';
   G('sq-details-wrap').style.display = (kind==='normal' && isNew) ? '' : 'none';
+  G('sq-form-wrap').style.display = (kind==='normal' && isNew) ? '' : 'none';
+  if(kind==='normal' && isNew){ const fs=G('sq-form'), keep=fs.value; fs.innerHTML='<option value="__new__">🆕 استمارة جديدة بنفس اسم النطاق</option>'+FG_BASE.filter(g=>g.id!=='T').concat(FG.groups).map(g=>'<option value="'+esc(g.id)+'">إضافة لاستمارة «'+esc(g.name)+'» الموجودة</option>').join(''); if([...fs.options].some(o=>o.value===keep)) fs.value=keep; }
   G('sq-notes-wrap').style.display = kind==='camp' ? 'none' : '';
   G('sq-name-lbl').textContent = kind==='camp' ? 'اسم نطاق الحملات *' : 'اسم النطاق *';
   G('sq-types-lbl').textContent = kind==='camp' ? 'أنواع القناني التي تشملها حملات هذا النطاق *' : 'أنواع القناني التي يشملها النطاق *';
@@ -264,6 +267,7 @@ async function srSaveNormalExisting(key,from,to){
   await loadSeqGrid(); refreshExpiryNotifications();
 }
 async function srSaveNormalNew(from,to){
+  let fgId=null, fgMade=false;
   const name=cbtNorm(G('sq-name').value), details=G('sq-details').value.trim(), types=srPickedTypes();
   if(!types.length){ toast('اختر نوعاً واحداً على الأقل','error'); return; }
   const ne=srNameError(name,{types}); if(ne){ toast('⛔ '+ne,'error'); return; }
@@ -274,19 +278,38 @@ async function srSaveNormalNew(from,to){
   try{
     if(!(await srSqlReady())){ load(false); toast('⛔ شغّل سكربت ranges.sql مرة واحدة في Supabase ثم أعد المحاولة','error',12000); return; }
     { const _m=await bbRangeClash(from,to); if(_m){ load(false); toast('⛔ '+_m+'. غيّر الأرقام','error',9000); return; } }
+    const fchoice=G('sq-form').value;
+    if(fchoice!=='B'){ if(!(await fgSqlReady())){ load(false); toast('⛔ شغّل سكربت forms.sql مرة واحدة في Supabase ثم أعد المحاولة (أو اختر استمارة «بقية الأنواع»)','error',12000); return; } }
+    if(fchoice==='__new__'){ const fe=fgNameError(name,null); if(fe){ load(false); toast('⛔ لا يمكن إنشاء استمارة بهذا الاسم: '+fe,'error',9000); return; } }
+    else if(fchoice!=='B' && fchoice!=='R' && !FG.groups.some(g=>g.id===fchoice)){ load(false); toast('⛔ الاستمارة المختارة غير موجودة','error'); return; }
     const created=new Date().toISOString();
     await srMutate(c=>{ if(c.normal.some(r=>r.key===name)) throw new Error('يوجد نطاق بنفس الاسم'); types.forEach(t=>{ if(srOwner(t)) throw new Error('النوع «'+t+'» صار بنطاق آخر'); }); c.normal.push({key:name,name,types,details,created}); return c; });
+    if(fchoice!=='B'){
+      try{
+        await fgMutate(c=>{
+          let gid=fchoice;
+          if(fchoice==='__new__'){ if(c.groups.some(g=>g.name.toLowerCase()===name.toLowerCase())) throw new Error('يوجد استمارة بنفس الاسم'); gid='G'+c.next; c.next=c.next+1; c.groups.push({id:gid,name}); fgMade=true; }
+          else if(gid!=='R' && !c.groups.some(g=>g.id===gid)) throw new Error('الاستمارة المختارة غير موجودة');
+          fgId=gid; types.forEach(t=>{ if(t!=='تريما') c.map[t]=gid; }); return c;
+        });
+      }catch(e){
+        try{ await srMutate(c=>{ c.normal=c.normal.filter(r=>r.key!==name); return c; }); }catch(x){}
+        load(false); toast('⛔ فشل ربط الاستمارة وأُلغي النطاق: '+(e.message||e),'error',9000); return;
+      }
+    }
+    const fgUndo=async()=>{ if(!fgId) return; try{ await fgMutate(c=>{ types.forEach(t=>{ if(c.map[t]===fgId) delete c.map[t]; }); if(fgMade) c.groups=c.groups.filter(g=>g.id!==fgId); return c; }); }catch(e){} };
     const ins=await db.from('bottle_sequences').insert({bottle_type:name,start_number:from,end_number:to,current_number:from,is_active:true,notes:null});
     if(ins.error || ins._queued){
+      await fgUndo();
       try{ await srMutate(c=>{ c.normal=c.normal.filter(r=>r.key!==name); return c; }); }catch(e){}
       load(false); toast('خطأ: '+(ins.error?ins.error.message:'تعذّر الحفظ بدون اتصال')+' — أُلغي النطاق','error',8000); return;
     }
     try{ await seqDropPool(name); }catch(e){}
-    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'bottle_sequences',record_id:null,new_values:{range:name,kind:'normal',types,start_number:from,end_number:to}}); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'bottle_sequences',record_id:null,new_values:{range:name,kind:'normal',types,start_number:from,end_number:to,form_group:fgId}}); }catch(e){}
   }catch(e){ load(false); toast('خطأ: '+(e.message||e),'error',8000); return; }
   load(false);
   srHaveSet(name,true);
-  toast('✅ أُضيف النطاق «'+name+'» وتظهر أنواعه بقائمة الاستقبال','success',6000);
+  toast('✅ أُضيف النطاق «'+name+'» وتظهر أنواعه بقائمة الاستقبال'+(fgMade?' واستمارة جديدة بنفس الاسم':(fgId?' ضمن استمارة «'+bbFormGroupName(fgId)+'»':'')),'success',7000);
   G('addSeqModal').classList.remove('on');
   await loadSeqGrid(); try{ bbCbtFillSelects(); }catch(e){} refreshExpiryNotifications();
 }
@@ -465,6 +488,148 @@ async function cbtAddSave(){
   G('cbtAddModal')?.remove(); G('cbtMgrModal')?.remove(); cbtMgrOpen(); await loadSeqGrid();
 }
 
+// ================================================================
+// الاستمارات (مجموعات): إضافة / تعديل / دمج أنواع / فصل أنواع / حذف
+//  T=تريما ثابتة. R=ريفيوس، B=بقية الأنواع: تُعدَّل أنواعهما. مجموعات جديدة G1,G2... باسم وأنواع.
+//  نقل نوع يسري على الاستمارات الجديدة فقط؛ الاستمارات القائمة تبقى بمجموعاتها.
+// ================================================================
+const fgHome=t=>t==='ريفيوس'?'R':'B';   // المجموعة الأصلية للنوع (غير تريما)
+async function fgSqlReady(){ try{ const r=await db.rpc('bb_form_groups_ready'); return !r.error && !r._queued && r.data===true; }catch(e){ return false; } }
+async function fgMutate(fn){
+  if(!IS_ONLINE) throw new Error('هذه العملية تحتاج اتصالاً بالإنترنت');
+  const r=await db.from('app_settings').select('value').eq('key',FG_KEY).maybeSingle();
+  if(r.error) throw r.error;
+  if(r._cached) throw new Error('لا يوجد اتصال بالخادم');
+  const cur=fgClean(r.data&&r.data.value||{});
+  const out=fgClean(fn(JSON.parse(JSON.stringify(cur))));
+  const w=await db.from('app_settings').upsert({key:FG_KEY,value:out,updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'});
+  if(w.error) throw w.error;
+  if(w._queued) throw new Error('تعذّر الحفظ الفوري (لا اتصال)');
+  fgSet(out);
+  return out;
+}
+function fgNameError(name,exceptId){
+  if(name.length<2) return 'الاسم قصير';
+  if(name.length>40) return 'الاسم طويل (الحد 40 حرفاً)';
+  if(/[|\\\/'"<>`]/.test(name)) return 'الاسم لا يحتوي على الرموز | / \\ \' " < > `';
+  const low=name.toLowerCase();
+  if(FG_BASE.some(g=>g.id!==exceptId && g.name.toLowerCase()===low)||FG.groups.some(g=>g.id!==exceptId && g.name.toLowerCase()===low)) return 'يوجد استمارة بنفس الاسم';
+  return '';
+}
+// يحسب خريطة الأنواع الجديدة عندما تصير مجموعة X تضم بالضبط أنواع chosen (يرجع {map,error})
+function fgApplyTypes(map,X,chosen){
+  const out=Object.assign({},map);
+  for(const t of srAllTypes()){
+    if(t==='تريما') continue;
+    const cur=(function(){ const g=out[t]; if(g&&(g==='R'||g==='B'||FG.groups.some(x=>x.id===g)||g===X)) return g; return fgHome(t); })();
+    const want=chosen.includes(t);
+    if(want && cur!==X){ if(fgHome(t)===X) delete out[t]; else out[t]=X; }
+    else if(!want && cur===X){
+      if(fgHome(t)===X) return {error:'النوع «'+t+'» أصله بهذه الاستمارة؛ لنقله افتح الاستمارة التي تريدها وفعّله هناك'};
+      delete out[t];
+    }
+  }
+  return {map:out};
+}
+function fgMgrOpen(){
+  if(!(UPROF?.role==='admin' || (typeof hasPermission==='function' && hasPermission('settings')))){ toast('⛔ هذا للمدير أو من لديه صلاحية الإعدادات','error'); return; }
+  let ov=G('fgMgrModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='fgMgrModal'; ov.style.zIndex=9050;
+  const groups=FG_BASE.concat(FG.groups);
+  const rows=groups.map(g=>{
+    const ts=bbFormGroupTypes(g.id);
+    const btn = g.id==='T' ? '<span style="font-size:12px;color:#6B7280;font-weight:700">ثابتة</span>' : '<button class="btn" style="font-size:14px;padding:5px 10px" onclick="fgEditOpen(\''+g.id+'\')">⚙️ تعديل</button>';
+    return '<div style="display:flex;gap:8px;align-items:center;padding:10px;border:1px solid '+(g.id.startsWith('G')?'#FDA4AF':'#EEF2F6')+';border-radius:10px;margin-bottom:6px"><div style="flex:1"><b>'+esc(g.name)+'</b><div style="font-size:12.5px;color:#6B7280;line-height:1.7">'+(ts.length?esc(ts.join('، ')):'لا توجد أنواع')+'</div></div>'+btn+'</div>';
+  }).join('');
+  ov.innerHTML=`<div class="modal" style="width:min(600px,96vw);max-height:92vh;overflow-y:auto"><div class="modal-title">📋 الاستمارات</div><div class="modal-body">
+    <div style="font-size:13.5px;color:#6B7280;margin-bottom:8px;line-height:1.7">كل استمارة تضم أنواعاً معينة وتظهر باسمها في السحب والتصنيف والفيروسات والفصل والأرشيف. نقل نوع من استمارة لأخرى يسري على القناني الجديدة فقط؛ ما سُجّل سابقاً يبقى باستمارته.</div>
+    <button class="btn btn-p" style="margin-bottom:10px" onclick="fgAddOpen()">➕ استمارة جديدة</button>${rows}
+  </div><div class="modal-foot"><button class="btn" onclick="G('fgMgrModal').remove()">إغلاق</button></div></div>`;
+  document.body.appendChild(ov);
+}
+function fgTypesBoxHtml(X,checked,cls){
+  return srAllTypes().filter(t=>t!=='تريما').map(t=>{
+    const cur=bbFormGroup(t), native=fgHome(t)===X;
+    const inf = cur===X ? (native?'<span style="color:#6B7280;font-size:12.5px"> — أصلي هنا</span>':'') : '<span style="color:#B45309;font-size:12.5px"> — حالياً بـ «'+esc(bbFormGroupName(cur))+'»</span>';
+    return '<label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" class="'+cls+'" value="'+esc(t)+'"'+(checked.includes(t)?' checked':'')+(native&&cur===X?' disabled':'')+' style="width:18px;height:18px;flex:none"> <span>'+esc(t)+inf+'</span></label>';
+  }).join('');
+}
+const fgPicked=cls=>[...document.querySelectorAll('.'+cls+':checked')].map(x=>x.value);
+function fgAddOpen(){
+  let ov=G('fgEditModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='fgEditModal'; ov.style.zIndex=9100;
+  ov.innerHTML=`<div class="modal" style="width:min(560px,96vw);max-height:92vh;overflow-y:auto"><div class="modal-title">➕ استمارة جديدة</div><div class="modal-body"><div class="fgrid">
+    <div class="fgrp s2"><label>اسم الاستمارة *</label><input type="text" id="fge-name" maxlength="40" placeholder="مثال: حملات الأقضية"></div>
+    <div class="fgrp s2"><label>الأنواع التي تدخل هذه الاستمارة *</label><div id="fge-types" style="display:flex;flex-direction:column;gap:6px;border:1.5px solid #EEF2F6;border-radius:12px;padding:10px;background:#FAFAFA">${fgTypesBoxHtml('__new__',[],'fge-cb')}</div></div>
+  </div></div><div class="modal-foot"><button class="btn" onclick="G('fgEditModal').remove()">إلغاء</button><button class="btn btn-p" onclick="fgSaveNew()">💾 حفظ</button></div></div>`;
+  document.body.appendChild(ov);
+}
+async function fgSaveNew(){
+  const name=cbtNorm(G('fge-name').value), types=fgPicked('fge-cb');
+  const ne=fgNameError(name,null); if(ne){ toast('⛔ '+ne,'error'); return; }
+  if(!types.length){ toast('اختر نوعاً واحداً على الأقل','error'); return; }
+  if(!IS_ONLINE){ toast('الإضافة تحتاج اتصالاً بالإنترنت','error'); return; }
+  load(true);
+  try{
+    if(!(await fgSqlReady())){ load(false); toast('⛔ شغّل سكربت forms.sql مرة واحدة في Supabase ثم أعد المحاولة','error',12000); return; }
+    let newId=null;
+    await fgMutate(c=>{ const id='G'+c.next; newId=id; c.next=c.next+1; c.groups.push({id,name}); types.forEach(t=>{ if(t!=='تريما') c.map[t]=id; }); return c; });
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'INSERT',table_name:'collection_forms',record_id:null,new_values:{form_group:newId,name,types}}); }catch(e){}
+  }catch(e){ load(false); toast('خطأ: '+(e.message||e),'error',8000); return; }
+  load(false);
+  toast('✅ أُضيفت الاستمارة «'+name+'». القناني الجديدة بأنواعها تدخلها','success',7000);
+  G('fgEditModal')?.remove(); fgMgrOpen(); try{ if(G('seqGrid')) loadSeqGrid(); }catch(e){}
+}
+function fgEditOpen(id){
+  const g=FG_BASE.find(x=>x.id===id)||FG.groups.find(x=>x.id===id); if(!g||id==='T') return;
+  let ov=G('fgEditModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='fgEditModal'; ov.style.zIndex=9100;
+  const custom=id.startsWith('G');
+  ov.innerHTML=`<div class="modal" style="width:min(560px,96vw);max-height:92vh;overflow-y:auto"><div class="modal-title">⚙️ استمارة «${esc(g.name)}»</div><div class="modal-body"><div class="fgrid">
+    ${custom?`<div class="fgrp s2"><label>اسم الاستمارة *</label><input type="text" id="fge-name" maxlength="40" value="${esc(g.name)}"></div>`:''}
+    <div class="fgrp s2"><label>الأنواع التي بهذه الاستمارة</label><div id="fge-types" style="display:flex;flex-direction:column;gap:6px;border:1.5px solid #EEF2F6;border-radius:12px;padding:10px;background:#FAFAFA">${fgTypesBoxHtml(id,bbFormGroupTypes(id),'fge-cb')}</div></div>
+  </div><div style="font-size:12.5px;color:#6B7280;margin-top:8px;line-height:1.7">تفعيل نوع هنا ينقله من استمارته الحالية. إلغاء تفعيل نوع منقول يعيده لاستمارته الأصلية. يسري على القناني الجديدة فقط.</div></div>
+  <div class="modal-foot">${custom?`<button class="btn" style="color:#B91C1C;margin-inline-end:auto" onclick="fgDelete('${id}')">🗑️ حذف الاستمارة</button>`:''}<button class="btn" onclick="G('fgEditModal').remove()">إلغاء</button><button class="btn btn-p" onclick="fgSaveEdit('${id}')">💾 حفظ</button></div></div>`;
+  document.body.appendChild(ov);
+}
+async function fgSaveEdit(id){
+  const g=FG_BASE.find(x=>x.id===id)||FG.groups.find(x=>x.id===id); if(!g) return;
+  const custom=id.startsWith('G');
+  const name=custom?cbtNorm(G('fge-name').value):g.name, types=fgPicked('fge-cb');
+  if(custom){ const ne=fgNameError(name,id); if(ne){ toast('⛔ '+ne,'error'); return; } }
+  const ap=fgApplyTypes(FG.map,id,types); if(ap.error){ toast('⛔ '+ap.error,'error',9000); return; }
+  if(custom && !types.length){ toast('يجب أن تبقى نوع واحد على الأقل (أو احذف الاستمارة)','error'); return; }
+  if(!IS_ONLINE){ toast('التعديل يحتاج اتصالاً بالإنترنت','error'); return; }
+  load(true);
+  try{
+    if(!(await fgSqlReady())){ load(false); toast('⛔ شغّل سكربت forms.sql مرة واحدة في Supabase ثم أعد المحاولة','error',12000); return; }
+    const before={name:g.name,types:bbFormGroupTypes(id)};
+    await fgMutate(c=>{ const r=fgApplyTypes(c.map,id,types); if(r.error) throw new Error(r.error); c.map=r.map; if(custom){ const x=c.groups.find(y=>y.id===id); if(!x) throw new Error('الاستمارة غير موجودة'); x.name=name; } return c; });
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'collection_forms',record_id:null,old_values:{form_group:id,...before},new_values:{form_group:id,name,types}}); }catch(e){}
+  }catch(e){ load(false); toast('خطأ: '+(e.message||e),'error',8000); return; }
+  load(false);
+  toast('✅ تم حفظ الاستمارة «'+name+'»','success',5000);
+  G('fgEditModal')?.remove(); fgMgrOpen();
+}
+async function fgDelete(id){
+  const g=FG.groups.find(x=>x.id===id); if(!g) return;
+  if(!IS_ONLINE){ toast('الحذف يحتاج اتصالاً بالإنترنت','error'); return; }
+  load(true);
+  let n=0;
+  try{ const q=await db.from('collection_forms').select('id',{count:'exact',head:true}).eq('form_group',id); if(q.error) throw q.error; if(q._cached) throw new Error('لا يوجد اتصال'); n=q.count||0; }
+  catch(e){ load(false); toast('تعذّر الفحص: '+(e.message||e),'error'); return; }
+  load(false);
+  if(n>0){ toast('⛔ لا يمكن حذف «'+g.name+'»: توجد '+n+' استمارة مسجّلة بها (فيها أسماء). انقل أنواعها لاستمارة أخرى بدل الحذف — الاستمارات القديمة تبقى بأرشيفها.','error',11000); return; }
+  if(!(await bbConfirm('حذف الاستمارة «'+g.name+'»؟\nأنواعها ('+bbFormGroupTypes(id).join('، ')+') تعود لاستمارتها الأصلية. لا توجد استمارات مسجّلة بها.'))) return;
+  load(true);
+  try{ await fgMutate(c=>{ c.groups=c.groups.filter(x=>x.id!==id); Object.keys(c.map).forEach(t=>{ if(c.map[t]===id) delete c.map[t]; }); return c; });
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'collection_forms',record_id:null,old_values:{form_group:id,name:g.name}}); }catch(e){}
+  }catch(e){ load(false); toast('خطأ: '+(e.message||e),'error',8000); return; }
+  load(false);
+  toast('🗑️ حُذفت الاستمارة «'+g.name+'»','success');
+  G('fgEditModal')?.remove(); fgMgrOpen();
+}
+
 function openEditSeq(id,type,current,end,start){
   G('esq-id').value=id;
   G('esq-start').value=start||'';
@@ -631,7 +796,7 @@ async function cbtRename(oldName,newName){
   const done=[];
   const nBottles=await cbtCount('blood_donations',oldName);
   if(!(await bbConfirm('تغيير اسم «'+oldName+'» إلى «'+newName+'»؟\nسيُحدَّث اسم النوع في '+nBottles+' قنينة وفي النطاقات التي يشملها.\nتأكد أنه لا توجد عمليات استقبال معلّقة على أجهزة أخرى بلا نت.'))) return false;
-  let cbtDone=false;
+  let cbtDone=false, mapDone=false;
   try{
     for(const [tb,lbl] of steps){
       const r=await db.from(tb).update({bottle_type:newName},{count:'exact'}).eq('bottle_type',oldName);
@@ -641,6 +806,7 @@ async function cbtRename(oldName,newName){
     }
     await cbtMutate(list=>{ const x=list.find(y=>y.name===oldName); if(!x) throw new Error('النوع غير موجود'); x.name=newName; return list; });
     cbtDone=true;
+    if(Object.prototype.hasOwnProperty.call(FG.map,oldName)){ try{ mapDone=true; await fgMutate(c=>{ if(c.map[oldName]){ c.map[newName]=c.map[oldName]; delete c.map[oldName]; } return c; }); }catch(e){ throw new Error('تعذّر تحديث الاستمارة: '+(e.message||e)); } }
     await srMutate(c=>{ c.normal.forEach(r=>{ r.types=r.types.map(t=>t===oldName?newName:t); }); Object.keys(c.camp).forEach(id=>{ c.camp[id].types=c.camp[id].types.map(t=>t===oldName?newName:t); }); return c; });
     if(legacy){ try{ const st=await db.from('app_settings').select('value').eq('key','seq_templates').maybeSingle(); const v=st.data&&st.data.value;
       if(v && v[oldName]){ const nv=Object.assign({},v); nv[newName]=nv[oldName]; delete nv[oldName]; await db.from('app_settings').upsert({key:'seq_templates',value:nv,updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'}); } }catch(e){} }
@@ -648,6 +814,7 @@ async function cbtRename(oldName,newName){
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'bottle_sequences',record_id:null,old_values:{custom_type_name:oldName},new_values:{custom_type_name:newName,bottles:nBottles}}); }catch(e){}
     return true;
   }catch(e){
+    if(mapDone){ try{ await fgMutate(c=>{ if(c.map[newName]){ c.map[oldName]=c.map[newName]; delete c.map[newName]; } return c; }); }catch(x){} }
     if(cbtDone){ try{ await cbtMutate(list=>{ const x=list.find(y=>y.name===newName); if(x) x.name=oldName; return list; }); }catch(x){} }
     for(const tb of done.reverse()){ try{ await db.from(tb).update({bottle_type:oldName}).eq('bottle_type',newName); }catch(x){} }
     toast('⛔ فشل تغيير الاسم وأُعيد كل شيء لوضعه: '+(e.message||e),'error',10000);
@@ -670,6 +837,7 @@ async function cbtDelete(name){
   load(true);
   try{
     await cbtMutate(list=>list.filter(x=>x.name!==name));
+    if(Object.prototype.hasOwnProperty.call(FG.map,name)){ try{ await fgMutate(c=>{ delete c.map[name]; return c; }); }catch(e){} }
     try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'DELETE',table_name:'bottle_sequences',record_id:null,old_values:{custom_type:t}}); }catch(e){}
   }catch(e){ load(false); toast('خطأ: '+(e.message||e),'error',8000); return; }
   load(false);

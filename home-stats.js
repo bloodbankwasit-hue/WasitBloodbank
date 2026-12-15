@@ -264,7 +264,7 @@ async function loadRoleHome(){
 // «الاستمارات والأسماء»: من أي بطاقة بالرئيسية تفتح استمارات الفترة ← الاستمارة ← الأسماء ← بيانات الاسم
 // ================================================================
 window._hsSrc=window._hsSrc||[];
-const _HS_GN={T:'تريما',R:'ريفيوس',B:'بقية الأنواع',A:'قديمة'};
+const _HS_GN=new Proxy({A:'قديمة'},{ get:(o,k)=>{ if(typeof k!=='string') return o[k]; if(k==='A') return o.A; return (typeof bbFormGroupName==='function'?bbFormGroupName(k):'')||o[k]; } });
 function _hsOv(){
   let o=G('hsFormsOv'); if(o) o.remove();
   o=document.createElement('div'); o.className='overlay on'; o.id='hsFormsOv'; o.style.zIndex=7695;
@@ -288,7 +288,7 @@ async function hsOpenForms(i,title){
     const cnt={}; let none=0;
     src.forEach(r=>{ const f=formOf.get(r.id); if(f) cnt[f]=(cnt[f]||0)+1; else none++; });
     const ids=Object.keys(cnt);
-    const{data:forms,error}=await db.rpc('forms_recent',{p_groups:['T','R','B','A'],p_limit:5000}); if(error) throw error;
+    const{data:forms,error}=await db.rpc('forms_recent',{p_groups:(typeof bbFormGroupIds==='function'?bbFormGroupIds():['T','R','B']).concat(['A']),p_limit:5000}); if(error) throw error;
     const byId=new Map((forms||[]).map(f=>[f.id,f]));
     const list=ids.map(id=>byId.get(id)).filter(Boolean).sort((a,b)=>b.form_no-a.form_no);
     window._hsPeriodIds=new Set(src.map(r=>r.id));

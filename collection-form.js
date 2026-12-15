@@ -3,7 +3,14 @@
 // ثلاث قوائم منفصلة: T = تريما، R = ريفيوس، B = بقية الأنواع. A = رمز قديم يبقى لاسم الأرشيف فقط.
 const COLLECTION_SIZE = 10;
 const COL_GROUPS = { T:{ name:'تريما' }, R:{ name:'ريفيوس' }, B:{ name:'بقية الأنواع' }, A:{ name:'تريما وريفيوس (قديمة)' } };
-const COL_LISTS = ['T','R','B'];
+const COL_LISTS = ['T','R','B'];   // (قديم) القوائم الفعلية من bbFormGroupIds()
+const colGName = id => (typeof bbFormGroupName==='function' ? bbFormGroupName(id) : ((COL_GROUPS[id]||{}).name||''));
+function colTabsRender(){
+  const bar=G('colTabsBar'); if(!bar) return;
+  const ids=bbFormGroupIds(); const order=['B'].concat(ids.filter(x=>x!=='B'));
+  const css='flex:1;justify-content:center;font-size:12px;padding:8px 4px;min-width:'+(order.length>4?'72':'0')+'px';
+  bar.innerHTML=order.map(g=>'<button class="btn'+(_colTab===g?' btn-p':'')+'" id="colTab'+g+'" onclick="colTab(\''+g+'\')" style="'+css+'">'+esc(colGName(g))+'</button>').join('')+'<button class="btn'+(_colTab==='arc'?' btn-p':'')+'" id="colTabArc" onclick="colTab(\'arc\')" style="'+css+'">الأرشيف</button>';
+}
 let _colTab = 'B', _colBusy = false, _colPopupTimer = null;
 
 const _colDate = v => (typeof bbDmy==='function' ? bbDmy(v) : '');   // DD/MM/YYYY
@@ -178,10 +185,10 @@ function _colDayHdr(day,n){
 function _colGroupByDay(forms, render){
   const m=new Map(); forms.forEach(f=>{ const d=_colDayOf(f); (m.get(d)||m.set(d,[]).get(d)).push(f); });
   const days=[...m.keys()].sort((a,b)=>String(b).localeCompare(String(a)));
-  const ORD={R:0,T:1,B:2,A:3};
+  const ORD=Object.assign({R:0,T:1,B:2,A:3},...bbFormGroupIds().filter(x=>!'RTBA'.includes(x)).map((x,i)=>({[x]:4+i})));
   return days.map(d=>{ const fs=m.get(d).sort((a,b)=>((ORD[a.form_group]??9)-(ORD[b.form_group]??9))||((+b.form_no||0)-(+a.form_no||0)));
     const gs=[]; fs.forEach(f=>{ const l=gs[gs.length-1]; if(l&&l.g===f.form_group) l.f.push(f); else gs.push({g:f.form_group,f:[f]}); });
-    return _colDayHdr(d,fs.length)+gs.map(x=>'<div style="margin:10px 0 6px;font-weight:800;color:#BE123C;font-size:14px">🩸 '+((COL_GROUPS[x.g]||{}).name||'')+' <span style="color:#6B7280;font-weight:600">· '+x.f.length+'</span></div>'+render(x.f)).join(''); });
+    return _colDayHdr(d,fs.length)+gs.map(x=>'<div style="margin:10px 0 6px;font-weight:800;color:#BE123C;font-size:14px">🩸 '+colGName(x.g)+' <span style="color:#6B7280;font-weight:600">· '+x.f.length+'</span></div>'+render(x.f)).join(''); });
 }
 let _colArcFrom='', _colArcTo='';
 function colArcSet(){ _colArcFrom=G('colArcFrom').value; _colArcTo=G('colArcTo').value; colRender(); }
@@ -220,25 +227,25 @@ function _colFormBlock(f, members, mode){
 
 async function colRender(){
   const box = G('colBody'); if(!box) return;
-  ['T','R','B','Arc'].forEach(k=>{ const e=G('colTab'+k); if(e) e.classList.toggle('btn-p', _colTab===(k==='Arc'?'arc':k)); });
+  colTabsRender();
   box.innerHTML = '<div style="text-align:center;padding:20px;color:#6B7280">جاري التحميل...</div>';
   try{
-    if(COL_LISTS.includes(_colTab)){
+    if(bbFormGroupIds().includes(_colTab)){
       const g=_colTab, _pred=f=>f.status==='open' || (f.status==='closed' && !f.printed_at && !f.waiting_print_at);
       let _raw=[]; try{ _raw=await colForms([g],30); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
       let forms=_raw.filter(_pred), by={};
       try{ by=await colMembers(forms.map(f=>f.id)); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
       { const o=colOverlay(forms,by,[g]); forms=o.forms.filter(_pred); by=o.by; }
       forms.sort((a,b)=>(+b.form_no||0)-(+a.form_no||0));
-      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${COL_GROUPS[g].name}</b>: تُفتح تلقائياً مع أول متبرع، وتغطي أرقام عشرة تنتهي بصفر (1 إلى 10). «ريفيوس» و«تريما»: تُقفل عند الصفر أو عند أمر الطباعة ولا يدخلها اسم جديد، وتبدأ استمارة جديدة بعد آخر رقم. «بقية الأنواع»: تبقى تمتلئ حتى لو طُبعت ناقصة. أي قنينة يرجع رقمها تدخل استمارتها حتى لو مقفلة وتعود للطباعة.</div>`;
+      let h = `<div style="font-size:13px;color:#374151;margin-bottom:8px">استمارة <b>${esc(colGName(g))}</b>: تُفتح تلقائياً مع أول متبرع، وتغطي أرقام عشرة تنتهي بصفر (1 إلى 10). «ريفيوس» و«تريما»: تُقفل عند الصفر أو عند أمر الطباعة ولا يدخلها اسم جديد، وتبدأ استمارة جديدة بعد آخر رقم. «بقية الأنواع»: تبقى تمتلئ حتى لو طُبعت ناقصة. أي قنينة يرجع رقمها تدخل استمارتها حتى لو مقفلة وتعود للطباعة.</div>`;
       h += forms.length ? _colGroupByDay(forms,fs=>fs.map(f=>_colFormBlock(f,by[f.id]||[],'print')).join('')).join('') : '<div style="text-align:center;padding:18px;color:#6B7280">لا توجد استمارة مفتوحة — تُفتح عند تسجيل أول متبرع</div>';
       h += `<button class="btn" onclick="colPrintBlank()" style="width:100%;justify-content:center;margin-top:4px">📄 طباعة استمارة فارغة (معاينة)</button>`;
       box.innerHTML = h;
     } else {
       const _td=_colLocalDay(new Date()), _f=_colArcFrom||_colArcTo||_td, _t=_colArcTo||_colArcFrom||_td;
       const _from=_f<=_t?_f:_t, _to=_f<=_t?_t:_f, _isToday=(_from===_td && _to===_td);
-      let forms=[]; try{ forms = await colForms(['T','R','B','A'],_isToday?80:1000); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
-      forms = colOverlay(forms,{},['T','R','B']).forms;
+      let forms=[]; try{ forms = await colForms(bbFormGroupIds().concat(['A']),_isToday?80:1000); }catch(e){ if(IS_ONLINE && !bbofHasPending()) throw e; }
+      forms = colOverlay(forms,{},bbFormGroupIds()).forms;
       const waiting = forms.filter(f=>f.waiting_print_at && !f.printed_at), printed = forms.filter(f=>{ if(!f.printed_at) return false; const d=_colLocalDay(f.last_name_at||f.printed_at); return d>=_from && d<=_to; });
       // الأرشيف: كل استمارة تُفتح كالمفتوحة — الأسماء + تعديل اسم + معاينة + طباعة/إعادة طباعة (v144)
       const shown=waiting.concat(printed.slice(0,40)), srv=shown.filter(f=>!colOffFind(f.id)).map(f=>f.id);

@@ -20,7 +20,7 @@ function openVirologyExport(){
 
 // عرض الاستمارات (راجع forms-view.js): أخضر = جاهز، إطار أحمر = بانتظار السحب، رمادي ✓ = أُنجز، أحمر مظلل = خرج
 const VIR_FV = {
-  unit:'virology', childDmg:true, undoKind:'virology', host:'virologyList', groups:['T','R','B'], chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
+  unit:'virology', childDmg:true, undoKind:'virology', host:'virologyList', get groups(){ return bbFormGroupIds(); }, chk:'vm-chk', onSel:'updateVmBulkBar', bigBottle:true,
   // سحبة التريما تُمثَّل بسجل الأم وحده (هو الوحيد المربوط بالاستمارة): يُفحص/يُصنَّف مرة واحدة للسحبة، والنتيجة تنتقل لناتجيها (A/B/C) عبر applyLabUpdate
   // (إخفاء الأم هنا كان يُضيّع السحبة كلها من هذه الشاشة لأن ناتجيها غير مربوطين بالاستمارة)
   dedup:m=>m.donor_id+'|'+m.bottle_number,

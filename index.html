@@ -1471,6 +1471,7 @@ tbody tr:hover td{background:#fafafa}
         <div class="sh"><div class="sh-t">💉 تسلسلات القناني</div></div>
         <button class="seq-add-btn" onclick="openAddSeqModal()">➕ إضافة نطاق تسلسل</button>
         <button class="seq-add-btn" style="margin-top:8px;background:#FFF1F2;color:#BE123C;border:1.5px solid #FDA4AF" onclick="cbtMgrOpen()">🧪 أنواع القناني (إضافة / تعديل / حذف)</button>
+        <button class="seq-add-btn" style="margin-top:8px;background:#F5F3FF;color:#5B21B6;border:1.5px solid #C4B5FD" onclick="fgMgrOpen()">📋 الاستمارات (إضافة / تعديل / دمج)</button>
         <button class="seq-add-btn" style="margin-top:8px;background:#EFF6FF;color:#1D4ED8;border:1.5px solid #93C5FD" onclick="seqTplOpen()">🔄 قوالب التجديد التلقائي</button>
         <button class="seq-add-btn" style="margin-top:8px;background:#ECFDF5;color:#166534;border:1.5px solid #86EFAC" onclick="runIntegrityCheck()">🛡️ فحص سلامة الأرقام والتسلسلات</button>
         <div class="seq-grid" id="seqGrid">
@@ -1951,7 +1952,7 @@ tbody tr:hover td{background:#fafafa}
 <div class="overlay" id="collectionModal" style="z-index:8000">
   <div class="modal" style="width:460px;max-width:96vw">
     <div style="font-size:17px;font-weight:800;margin-bottom:10px;text-align:center">🩸 استمارة سحب الدم (A4)</div>
-    <div style="display:flex;gap:6px;margin-bottom:10px"><button class="btn btn-p" id="colTabB" onclick="colTab('B')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">بقية الأنواع</button><button class="btn" id="colTabR" onclick="colTab('R')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">ريفيوس</button><button class="btn" id="colTabT" onclick="colTab('T')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">تريما</button><button class="btn" id="colTabArc" onclick="colTab('arc')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">الأرشيف</button></div>
+    <div id="colTabsBar" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-p" id="colTabB" onclick="colTab('B')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">بقية الأنواع</button><button class="btn" id="colTabR" onclick="colTab('R')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">ريفيوس</button><button class="btn" id="colTabT" onclick="colTab('T')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">تريما</button><button class="btn" id="colTabArc" onclick="colTab('arc')" style="flex:1;justify-content:center;font-size:12px;padding:8px 4px">الأرشيف</button></div>
     <div id="colBody"></div>
     <button class="btn" onclick="G('collectionModal').classList.remove('on')" style="width:100%;justify-content:center;margin-top:10px">إغلاق</button>
   </div>
@@ -4357,6 +4358,7 @@ async function showApp(){
   try{ expLoad(); }catch(e){}
   try{ bbCbtLoad(); }catch(e){}
   try{ seqrLoad(); }catch(e){}
+  try{ fgLoad(); }catch(e){}
   try{ hospLoad(); }catch(e){}
   G('loginPage').style.display='none';
   G('app').classList.add('on');
@@ -4675,7 +4677,7 @@ async function expCfgSave(){
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
   finally{ load(false); }
 }
-setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); } }catch(e){} },600000);
+setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); fgLoad(); } }catch(e){} },600000);
 
 // ================================================================
 // قائمة المستشفيات — تُدار من الإعدادات (بطاقة «المستشفيات») وتُحفظ بجدول app_settings (مفتاح hospitals).
@@ -6318,7 +6320,36 @@ function bbAutoBackupInit(){
   loadSectionScript('backup').then(()=>{ if(typeof bbAutoStart==='function') bbAutoStart(); }).catch(()=>{});
 }
 // ── Collection forms: a new donation joins the open form of its group (T = Trima, R = Reveos, B = the rest) ──
-function bbFormGroup(bt){ bt=String(bt||'').trim(); return bt==='تريما'?'T':(bt==='ريفيوس'?'R':'B'); }
+// ===== مجموعات الاستمارات (الإعدادات ← تسلسلات القناني ← الاستمارات) =====
+// T=تريما (ثابتة) و R=ريفيوس و B=بقية الأنواع، ويمكن إضافة مجموعات G1,G2... ونقل أي نوع (غير تريما) لأي مجموعة.
+// الإعداد app_settings.form_groups = {groups:[{id,name}], map:{نوع:رمز مجموعة}, next:n}. بلا إعداد = القاعدة القديمة تماماً.
+// تقرؤه دالة form_group_of في قاعدة البيانات بنفس القاعدة (ملف forms.sql).
+const FG_KEY='form_groups';
+const FG_BASE=[{id:'T',name:'تريما'},{id:'R',name:'ريفيوس'},{id:'B',name:'بقية الأنواع'}];
+let FG={groups:[],map:{},next:1};
+function fgClean(v){
+  const out={groups:[],map:{},next:1}; if(!v||typeof v!=='object') return out;
+  const ids=new Set();
+  (Array.isArray(v.groups)?v.groups:[]).forEach(g=>{ if(g&&typeof g.id==='string'&&/^G\d+$/.test(g.id)&&!ids.has(g.id)&&typeof g.name==='string'&&g.name.trim()){ ids.add(g.id); out.groups.push({id:g.id,name:g.name.trim().slice(0,40)}); } });
+  if(v.map&&typeof v.map==='object') Object.keys(v.map).forEach(t=>{ const g=v.map[t]; if(t!=='تريما'&&typeof g==='string'&&(g==='R'||g==='B'||ids.has(g))) out.map[t]=g; });
+  let mx=0; out.groups.forEach(g=>{ mx=Math.max(mx,+g.id.slice(1)); });
+  out.next=Math.max(Number.isInteger(v.next)?v.next:1,mx+1);
+  return out;
+}
+function fgSet(v){ FG=fgClean(v); try{ localStorage.setItem('bb_fg',JSON.stringify(FG)); }catch(e){} }
+async function fgLoad(){
+  try{ const r=await db.from('app_settings').select('value').eq('key',FG_KEY).maybeSingle(); if(r.error||r._cached) return; fgSet(r.data&&r.data.value||{}); }catch(e){}
+}
+try{ const _f=localStorage.getItem('bb_fg'); if(_f) FG=fgClean(JSON.parse(_f)); }catch(e){}
+function bbFormGroup(bt){
+  bt=String(bt||'').trim(); if(bt==='تريما') return 'T';
+  const g=FG.map[bt]; if(g && (g==='R'||g==='B'||FG.groups.some(x=>x.id===g))) return g;
+  return bt==='ريفيوس'?'R':'B';
+}
+const bbFormGroupIds=(excl)=>FG_BASE.map(g=>g.id).concat(FG.groups.map(g=>g.id)).filter(id=>!(excl||[]).includes(id));
+function bbFormGroupName(id){ const g=FG_BASE.find(x=>x.id===id)||FG.groups.find(x=>x.id===id); return g?g.name:(id==='A'?'تريما وريفيوس (قديمة)':''); }
+// أنواع كل مجموعة حسب الإعداد الحالي (لعرض الإعدادات)
+function bbFormGroupTypes(id){ const all=(typeof srAllTypes==='function'?srAllTypes():['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي','تريما'].concat(bbCbtNames())); return all.filter(t=>bbFormGroup(t)===id); }
 async function bbAssignForm(donationId, bottleType){
   // الاسم يجب أن يدخل استمارة دائماً: 3 محاولات، وإن فشلت كلها يظهر تنبيه واضح (كان الفشل صامتاً فيبقى الاسم بلا استمارة)
   let lastErr='';
@@ -6358,7 +6389,7 @@ async function bbofSnapRefresh(){
   if(UPROF?.role!=='admin' && !hasPermission('reception')) return;
   try{ const q=await getPendingQueue(); if(q.length) return; }catch(e){ return; }
   const snap={};
-  for(const g of ['T','R','B']){
+  for(const g of bbFormGroupIds()){
     const r=await db.rpc('forms_recent',{p_groups:[g],p_limit:30}); if(r.error) return;
     const fl=r.data||[], open=fl.find(f=>f.status==='open');
     const last=fl.reduce((a,f)=>Math.max(a,+f.form_no||0),0);
@@ -6428,7 +6459,7 @@ function bbofAssignRanged(localId,bt,m,g,s,sg,b){
     const lo=(prev==null)?b:Math.max(band_lo,prev+1);
     let hi=band_hi; if(nxts.length) hi=Math.min(hi,Math.min.apply(null,nxts)-1);
     const snapAll=bbofSnap(); let gl=0;
-    ['T','R','B'].forEach(x=>{ if(snapAll[x]) gl=Math.max(gl,+snapAll[x].last_no||0); });
+    bbFormGroupIds().forEach(x=>{ if(snapAll[x]) gl=Math.max(gl,+snapAll[x].last_no||0); });
     s.forms.forEach(x=>{ gl=Math.max(gl,+x.form_no||0); });
     f={lid:rid(),group:g,status:'open',server_id:null,form_no:gl+1,guessed:true,base:[],members:[],range_lo:lo,range_hi:hi,cut:false};
     s.forms.push(f);

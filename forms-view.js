@@ -8,7 +8,7 @@
 // ================================================================
 const FV = (function(){
   const units = {};
-  const GN = { T:'تريما', R:'ريفيوس', B:'بقية الأنواع', A:'قديمة' };
+  const GN = new Proxy({A:'قديمة'},{ get:(o,k)=>{ if(typeof k!=='string') return o[k]; if(k==='A') return o.A; return (typeof bbFormGroupName==='function'?bbFormGroupName(k):'')||o[k]; } });
   const esc2 = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
   const dfmt = v => (typeof bbDmy==='function' ? bbDmy(v) : '');   // DD/MM/YYYY
   const today = () => new Date().toLocaleDateString('en-CA');
@@ -163,7 +163,7 @@ const FV = (function(){
   function dayGroups(list,cardFn,u){
     const m=new Map(); list.forEach(f=>{ const k=dayKey(f); (m.get(k)||m.set(k,[]).get(k)).push(f); });
     return [...m.keys()].sort((a,b)=>String(b).localeCompare(String(a))).map(k=>{
-      const ORD={R:0,T:1,B:2,A:3};
+      const ORD=Object.assign({R:0,T:1,B:2,A:3},...(typeof bbFormGroupIds==='function'?bbFormGroupIds():[]).filter(x=>!'RTBA'.includes(x)).map((x,i)=>({[x]:4+i})));
       const fs=m.get(k).sort((x,y)=>((ORD[x.form_group]??9)-(ORD[y.form_group]??9)) || ((+y.form_no||0)-(+x.form_no||0)));
       const gs=[]; fs.forEach(f=>{ const l=gs[gs.length-1]; if(l&&l.g===f.form_group) l.f.push(f); else gs.push({g:f.form_group,f:[f]}); });
       const p=k.split('-'), t=p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):'بدون تاريخ';
