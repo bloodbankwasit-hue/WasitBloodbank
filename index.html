@@ -3412,7 +3412,19 @@ function bbFailNotice(list){
     document.body.appendChild(o);
   }catch(e){ toast('⛔ '+list.length+' عملية لم تُرفع — افتح «العمليات المعلّقة»','error',30000); }
 }
+// قفل المزامنة (v326): الفحص القديم كان يقرأ SYNC_RUNNING ثم ينتظر قراءة الطابور قبل أن يرفعه، فإذا استُدعيت المزامنة من أكثر من مكان
+// بنفس اللحظة (عودة النت + المؤقت + فتح الشاشة) قرأت كلها نفس الطابور ونفّذت كل عملية استقبال عدة مرات (قنينة بكل مرة). القفل هنا يُرفع
+// قبل أي انتظار، ويشمل نوافذ/تبويبات المتصفح نفسه عبر navigator.locks.
 async function syncQueue(){
+  if(!IS_ONLINE || SYNC_RUNNING || window._bbSyncLock) return;
+  window._bbSyncLock=true;
+  try{
+    if(navigator.locks && navigator.locks.request){
+      await navigator.locks.request('bb-sync-queue',{ifAvailable:true},async lock=>{ if(!lock) return; await _syncQueueRun(); });
+    } else await _syncQueueRun();
+  } finally { window._bbSyncLock=false; }
+}
+async function _syncQueueRun(){
   if(!IS_ONLINE || SYNC_RUNNING) return;
   const queue = await getPendingQueue();
   if(queue.length===0) return;

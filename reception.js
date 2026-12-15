@@ -323,7 +323,13 @@ async function checkRejectedName(){
   else window._rejPopKey=null;
 }
 
+// حماية الضغط المزدوج (v326): ضغطتان متتاليتان على «تأكيد القبول» كانتا تسجّلان قنينتين؛ الآن تُنفَّذ واحدة والثانية تُتجاهل حتى تنتهي الأولى
 async function saveReception(){
+  if(window._rcSaving) return;
+  window._rcSaving=true;
+  try{ await _saveReceptionRun(); } finally { window._rcSaving=false; }
+}
+async function _saveReceptionRun(){
   if(G('rejWarn').classList.contains('show')){
     toast('المتبرع مرفوض — لا يمكن المتابعة','error'); return;
   }
