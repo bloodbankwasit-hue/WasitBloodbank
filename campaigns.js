@@ -103,7 +103,7 @@ const SEP_FV = {
       <button class="btn" style="background:#CCFBF1;border-color:#0F766E;color:#0F766E" onclick="markNotSeparated(['${m.id}'])"><i class="ti ti-droplet"></i> لم تُفصل</button>
       <button class="btn" style="background:#FEE2E2;border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${m.id}'])"><i class="ti ti-trash"></i> تلف</button>`;
   },
-  campArch:{ cols:'not_separated', filter:q=>q.or('status.eq.separated,not_separated.eq.true'), sub:r=>r.status==='separated'?'✓ فُصلت':'🩸 لم تُفصل — دم طبيعي' },
+  campArch:{ kind:'sep', cols:'not_separated', filter:q=>q.or('status.eq.separated,not_separated.eq.true'), sub:r=>r.status==='separated'?'✓ فُصلت':'🩸 لم تُفصل — دم طبيعي' },
   async legacy(){
     const{data}=await db.from('blood_donations')
       .select('id,bottle_number,bottle_type,blood_type,status,campaign_name,donors(full_name)')

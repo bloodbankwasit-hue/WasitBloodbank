@@ -57,7 +57,7 @@ const VIR_FV = {
     return '';
   },
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
-  campArch:{ filter:q=>q.not('serology_result','is',null), sub:r=>r.serology_result==='Positive'?'🦠 موجب'+(r.serology_type?' ('+esc(r.serology_type)+')':''):'✅ سالب' },
+  campArch:{ kind:'virology', filter:q=>q.not('serology_result','is',null), sub:r=>r.serology_result==='Positive'?'🦠 موجب'+(r.serology_type?' ('+esc(r.serology_type)+')':''):'✅ سالب' },
   async legacy(){
     const{data}=await db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,donors(full_name)')

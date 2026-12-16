@@ -201,26 +201,83 @@ const FV = (function(){
       }
       u.reload=true;
       if(u.view==='detail') return renderDetail(u,host);
-      renderList(u,host);
+      await renderList(u,host);
     }catch(e){ host.innerHTML='<div class="empty"><i class="ti ti-alert-circle"></i><p>تعذر التحميل: '+esc2(e.message||String(e))+'<br><small>تأكد من تشغيل SQL الاستمارات</small></p></div>'; }
   }
 
+  // ===== الأرشيف: بحث برقم الاستمارة أو بتاريخ (من/إلى)، وبدونهما تُعرض استمارات اليوم فقط =====
+  const _p2=n=>String(n).padStart(2,'0');
+  function archBounds(af,at){   // حدود الأيام المحلية: [من 00:00 ، إلى 00:00 لليوم التالي)
+    const pr=x=>{ const a=x.split('-').map(Number); return new Date(a[0],a[1]-1,a[2]); };
+    const a=pr(af), b=pr(at); b.setDate(b.getDate()+1); return [a.toISOString(), b.toISOString()];
+  }
+  function archFilter(u){
+    const n=String(normDigits(u.an||'')).replace(/\D/g,'');
+    let af=u.af||'', at=u.at||'';
+    if(!n){ if(!af&&!at){ af=at=today(); } else { af=af||at; at=at||af; } }
+    return {n, af, at, isToday: !n && af===today() && at===today() && !u.af && !u.at};
+  }
+  async function archLoad(u){
+    const F=archFilter(u); let rows=null;
+    try{
+      let q=db.from('collection_forms').select('id,form_no,form_group,last_name_at,printed_at,status,range_lo,range_hi,names_count').in('form_group',u.cfg.groups);
+      if(F.n) q=q.eq('form_no',parseInt(F.n,10));
+      else { const b=archBounds(F.af,F.at); q=q.gte('last_name_at',b[0]).lt('last_name_at',b[1]).order('last_name_at',{ascending:false}).limit(400); }
+      const r=await q; if(r.error) throw r.error; rows=r.data||[];
+    }catch(e){ rows=null; }
+    if(rows===null){   // تعذّر الجلب (بلا اتصال): نكتفي بما حُمّل سابقاً
+      rows=(u.forms||[]).filter(f=> F.n ? String(f.form_no)===F.n : (dayKey(f)>=F.af && dayKey(f)<=F.at));
+      u._archOff=true;
+    } else u._archOff=false;
+    u._archCap = !F.n && rows.length>=400;
+    rows.forEach(f=>{ u.extra[f.id]=Object.assign({},u.extra[f.id]||{},f); });
+    const ids=rows.map(f=>f.id).filter(id=>true);
+    if(ids.length){
+      const by={}, chunks=[]; for(let i=0;i<ids.length;i+=40) chunks.push(ids.slice(i,i+40));
+      try{
+        const parts=await Promise.all(chunks.map(c=>rpc('form_members',{p_forms:c})));
+        parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
+        ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
+        await markAllDmg(u,ids.map(id=>u.by[id]));
+      }catch(e){ u._archOff=true; }
+    }
+    // بدون رقم: نعرض فقط ما أُنجز عمله (الأرشيف). برقم الاستمارة: تظهر كما هي مع حالتها.
+    u._arch = rows.filter(f=>{ const c=counts(u,f); return c.total>0 && (F.n || !isActive(u,f)); })
+                  .map(f=>Object.assign({},f,{status:f.status}));
+    u._archF=F;
+  }
+  function archControls(u){
+    const un=u.cfg.unit, F=archFilter(u);
+    const lbl = F.n ? ('🔢 استمارة رقم '+esc2(F.n)) : (F.isToday ? '📅 استمارات اليوم فقط' : ('📅 من '+F.af.split('-').reverse().join('/')+' إلى '+F.at.split('-').reverse().join('/')));
+    return `<div id="fv-ac-${un}" style="margin:10px 0;padding:10px;border:1px solid #E5E7EB;border-radius:12px;background:#fff">
+      <div style="display:flex;gap:8px;margin-bottom:8px"><input class="fv-search" id="fv-an-${un}" type="text" inputmode="numeric" placeholder="🔢 رقم الاستمارة" value="${esc2(u.an||'')}" onkeydown="if(event.key==='Enter')FV.archGo('${un}')" style="flex:1"><button class="btn btn-p" onclick="FV.archGo('${un}')">بحث</button></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;flex:1 1 140px;font-weight:700;font-size:14px">من <input type="date" class="fv-search" id="fv-af-${un}" value="${esc2(u.af||'')}" style="flex:1;min-width:0"></label>
+        <label style="display:flex;align-items:center;gap:6px;flex:1 1 140px;font-weight:700;font-size:14px">إلى <input type="date" class="fv-search" id="fv-at-${un}" value="${esc2(u.at||'')}" style="flex:1;min-width:0"></label>
+        <button class="btn" onclick="FV.archToday('${un}')">اليوم</button>
+      </div>
+      <div style="margin-top:8px;font-size:13.5px;font-weight:800;color:#1E1B4B">${lbl}</div>
+      ${u._archCap?'<div style="margin-top:4px;font-size:12.5px;color:#B45309">⚠️ عُرض أحدث 400 استمارة فقط — ضيّق المدى</div>':''}
+      ${u._archOff?'<div style="margin-top:4px;font-size:12.5px;color:#B45309">⚠️ تعذّر الاتصال بالخادم: المعروض من البيانات المحمّلة سابقاً فقط</div>':''}
+    </div>`;
+  }
   async function renderList(u,host){
     const arch = u.tab==='archive';
-    const list = u.forms.filter(f=> arch ? !isActive(u,f) : isActive(u,f));
+    if(arch){ try{ await archLoad(u); }catch(e){ u._arch=[]; u._archF=archFilter(u); } }
+    const list = arch ? (u._arch||[]) : u.forms.filter(f=> isActive(u,f));
     const top = `<div class="fv-top">
       <input class="fv-search" id="fv-q-${u.cfg.unit}" placeholder="🔍 ابحث بالاسم في كل الاستمارات" value="${esc2(u.q||'')}" oninput="FV.search('${u.cfg.unit}',this.value)">
       <div class="fv-tabs"><button class="btn ${arch?'':'btn-p'}" onclick="FV.tab('${u.cfg.unit}','active')">الاستمارات</button><button class="btn ${arch?'btn-p':''}" onclick="FV.tab('${u.cfg.unit}','archive')">الأرشيف</button>${u.cfg.extra?`<button class="btn" style="border-color:#B91C1C;color:#B91C1C;font-weight:800" onclick="${u.cfg.extra.fn}">${u.cfg.extra.label}</button>`:''}</div></div>`;
-    let body = list.length ? dayGroups(list,card,u) : `<div class="empty"><i class="ti ti-check"></i><p>${arch?'لا توجد استمارات في الأرشيف':'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
+    let body = list.length ? dayGroups(list,card,u) : `<div class="empty"><i class="ti ti-check"></i><p>${arch?(u._archF&&u._archF.n?'لا توجد استمارة بهذا الرقم في هذا القسم':(u._archF&&u._archF.isToday?'لا توجد استمارات منجزة اليوم — اختر تاريخاً أو ابحث برقم الاستمارة':'لا توجد استمارات منجزة بهذا التاريخ')):'لا توجد استمارات بانتظار هذه الوحدة'}</p></div>`;
     let legacy='';
     if(arch && u.cfg.campArch){ try{ legacy=await campArchive(u.cfg.campArch); }catch(e){} }
     if(!arch && u.cfg.legacy){
       const lp=u._lp; u._lp=null;
       try{ legacy = await (lp || u.cfg.legacy()); }catch(e){}
     }
-    if(arch && legacy && !list.length) body='';
-    const more = (u.forms.length >= (u.limit||60)) ? `<button class="btn" style="width:100%;justify-content:center;margin:10px 0" onclick="FV.more('${u.cfg.unit}')"><i class="ti ti-chevron-down"></i> عرض المزيد</button>` : '';
-    host.innerHTML = top + `<div id="fv-res-${u.cfg.unit}"></div><div id="fv-list-${u.cfg.unit}">${body}${legacy}${more}</div>`;
+    if(arch && u._archF && u._archF.n) legacy=''; if(arch && legacy && !list.length) body='';
+    const more = (!arch && u.forms.length >= (u.limit||60)) ? `<button class="btn" style="width:100%;justify-content:center;margin:10px 0" onclick="FV.more('${u.cfg.unit}')"><i class="ti ti-chevron-down"></i> عرض المزيد</button>` : '';
+    host.innerHTML = top + (arch?archControls(u):'') + `<div id="fv-res-${u.cfg.unit}"></div><div id="fv-list-${u.cfg.unit}">${body}${legacy}${more}</div>`;
     if(u.q && u.q.trim().length>=2) FV.search(u.cfg.unit,u.q,true);
   }
 
@@ -257,8 +314,15 @@ const FV = (function(){
     }).join('');
   }
 
-  // أرشيف الحملات لكل قسم: كل حملة مجلد باسمها يضم قنانيها التي أُنجز عليها عمل هذا القسم (قراءة فقط).
-  // opts: {filter(q)->q (شرط «تم العمل»)، sub(r)->نص، cols (أعمدة إضافية)}
+  // أرشيف الحملات لكل قسم: كل حملة مجلد باسمها يضم قنانيها التي أُنجز عليها عمل هذا القسم.
+  // الضغط على القلم يفتح نافذة تعديل/إلغاء عمل القسم لتلك القنينة (نفس نافذة استمارات المتبرعين).
+  // opts: {filter(q)->q (شرط «تم العمل»)، sub(r)->نص، cols (أعمدة إضافية)، kind (undoKind للقلم)}
+  const _ca={};   // مفتاح المجلد -> {rows,row}: تُرسم قناني المجلد عند فتحه فقط (آلاف القناني لا تُحمَّل بالصفحة دفعة واحدة)
+  function campOpen(det){
+    if(!det || !det.open || det.dataset.f) return;
+    const c=_ca[det.dataset.k]; if(!c) return;
+    det.dataset.f='1'; const b=det.querySelector('.fv-fbody'); if(b) b.innerHTML=c.rows.map(c.row).join('');
+  }
   async function campArchive(opts){
     let rows=[];
     try{
@@ -267,8 +331,17 @@ const FV = (function(){
     const seen=new Set(); rows=rows.filter(r=>{ const k=r.campaign_name+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     rows.sort((a,b)=>(+a.bottle_number||0)-(+b.bottle_number||0));
-    const row=r=>`<div class="flow-card" style="cursor:pointer" onclick="FV.info('${r.id}')"><div class="fc-av">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1"><div class="fc-name fc-bn">${esc2(r.bottle_number||'—')}</div><div class="fc-sub">${esc2(r.bottle_type||'')} | ${opts.sub(r)}</div></div></div>`;
-    return folders(rows,{row});
+    const by={}; rows.forEach(r=>{ (by[r.campaign_name]=by[r.campaign_name]||[]).push(r); });
+    const ks=Object.keys(by).sort((a,b)=>a.localeCompare(b,'ar'));
+    const base='fvca-'+(opts.kind||'x')+'-';
+    const rowFn=name=>r=>{
+      const pen = (opts.kind && typeof uwChoose==='function') ? `<button class="ibtn fv-pen" onclick="event.stopPropagation();uwChoose('${opts.kind}','${r.id}','${typeof sq==='function'?sq(name):''}','${r.bottle_number||''}','')" title="تعديل العمل" style="color:#B45309"><i class="ti ti-pencil"></i></button>` : '';
+      return `<div class="flow-card"><div class="fc-av" onclick="FV.info('${r.id}')" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1;min-width:0"><div class="fc-name fc-bn" onclick="FV.info('${r.id}')" style="cursor:pointer">${esc2(r.bottle_number||'—')}</div><div class="fc-sub">${esc2(r.bottle_type||'')} | ${opts.sub(r)}</div></div><div class="fc-act">${pen}</div></div>`;
+    };
+    return '<div style="margin:14px 0 6px;font-weight:700;color:#6B7280">🚐 الحملات (كل الأيام)</div>'+ks.map((k,i)=>{
+      const key=base+i; _ca[key]={rows:by[k],row:rowFn(k)};
+      return `<details class="fv-folder" data-k="${key}" ontoggle="FV.campOpen(this)" style="border:1px solid #E5E7EB;border-radius:12px;background:#fff;margin-bottom:8px;padding:6px 10px"><summary style="cursor:pointer;font-weight:800;font-size:16px;padding:6px 0">📁 ${esc2(k)} <span class="fv-b g" style="margin-right:6px">${by[k].length} قنينة</span></summary><div class="fv-fbody" style="padding-top:6px"></div></details>`;
+    }).join('');
   }
 
   // نافذة صغيرة مربعة ببيانات المتبرع عند الضغط على القنينة: الاسم، تاريخ التبرع، السكن، نوع القنينة
@@ -299,7 +372,7 @@ const FV = (function(){
   }
 
   let _qt=null;
-  return { folders, campArchive, info, isInf,
+  return { folders, campArchive, campOpen, info, isInf,
     view(unit){ const u=units[unit]; return u?u.view:null; },
     formId(unit){ const u=units[unit]; return u?u.formId:null; },
     async show(cfg){
@@ -313,6 +386,14 @@ const FV = (function(){
       u.reload=false; await render(unit); scrollTopHost(u); setTimeout(()=>scrollTopHost(u),60); },
     async back(unit){ const u=units[unit]; if(!u) return; u.view='list'; u.reload=true; await render(unit); scrollTopHost(u); },
     async more(unit){ const u=units[unit]; if(!u) return; u.limit=(u.limit||60)+60; u.view='list'; u.reload=true; await render(unit); },
+    async archGo(unit){
+      const u=units[unit]; if(!u) return;
+      const g=id=>{ const e=G(id); return e?String(normDigits(e.value||'')).trim():''; };
+      const n=g('fv-an-'+unit).replace(/\D/g,''), af=g('fv-af-'+unit), at=g('fv-at-'+unit);
+      if(af&&at&&af>at){ toast('تاريخ «من» يجب أن يكون قبل «إلى»','error'); return; }
+      u.an=n; u.af=af; u.at=at; u.view='list'; u.reload=false; await render(unit);
+    },
+    async archToday(unit){ const u=units[unit]; if(!u) return; u.an=''; u.af=''; u.at=''; u.view='list'; u.reload=false; await render(unit); },
     async tab(unit,t){ const u=units[unit]; if(!u) return; u.tab=t; u.view='list'; u.reload=false; await render(unit); },
     search(unit,q,immediate){
       const u=units[unit]; if(!u) return; u.q=q||'';
