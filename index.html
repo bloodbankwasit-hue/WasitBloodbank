@@ -1867,7 +1867,7 @@ tbody tr:hover td{background:#fafafa}
           <button id="openingBtn" class="btn sup-b y" onclick="openOpeningStock()"><i class="ti ti-packages"></i><span>الرصيد الخارجي</span></button>
           <button class="btn sup-b n" onclick="openSupplyExport()"><i class="ti ti-file-export"></i><span>تصدير متقدم</span></button>
           <button id="viewDamagedBtn" class="btn sup-b d" onclick="bbGoSection('damaged_store')">🗑️ القناني التالفة (0)</button>
-          <button class="btn sup-b r" onclick="toast('الإتلاف — قيد التصميم','info',4000)"><i class="ti ti-trash"></i><span>إتلاف</span></button>
+          <button class="btn sup-b r" onclick="openSupplyDestroy()"><i class="ti ti-trash"></i><span>إتلاف</span></button>
         </div>
         <div id="supplyTypeGrid" class="comp-stock-grid" style="margin-bottom:16px"></div>
         <div id="supplyGrid"></div>
@@ -2616,6 +2616,10 @@ async function openOpeningStock(){
 async function openSupplyHosp(nums,pre){
   try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة تجهيز المستشفيات','error'); return; }
   shpOpen(Array.isArray(nums)?nums:null,pre||null);   // nums: أرقام، أو أزواج {id,num} من التجهيز المحدد
+}
+async function openSupplyDestroy(){
+  try{ await loadOneScript('supply-hosp.js'); }catch(e){ toast('تعذر تحميل شاشة الإتلاف','error'); return; }
+  shdOpen();
 }
 async function openSupplyReturn(){
   try{ await loadOneScript('supply-return.js'); }catch(e){ toast('تعذر تحميل شاشة الاسترجاع','error'); return; }

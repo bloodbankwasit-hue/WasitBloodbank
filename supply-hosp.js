@@ -237,3 +237,218 @@ async function shpSubmit(){
   }catch(e){ toast('⛔ '+(e.message||e),'error',8000); }
   finally{ _shpBusy=false; load(false); shpProgress(); await bbqLeave(_q0); }
 }
+
+
+// ================================================================
+// إتلاف من التجهيز — نافذة: (عدد القناني + نوع المكوّن + السبب) ثم تتولّد أسطر بعدد القناني.
+// كل سطر: رقم القنينة فقط ← تُملأ الفصيلة ونوع القنينة تلقائياً. عند التأكيد تُسحب القناني من الرصيد (تتحول إلى «تالفة»)
+// وتظهر في مخزن القناني التالفة تحت مجلد واحد «المُتلَفة من التجهيز» (يُعرَف بأن سببها يبدأ بـ SHD_PREFIX).
+// ================================================================
+const SHD_PREFIX = 'إتلاف من التجهيز';          // نفسها DST_SUP_PREFIX في damaged-store.js
+const SHD_REASONS = ['انتهاء الصلاحية','تلف','تسرّب','أخرى'];
+let _shdRows = [], _shdSeq = 0, _shdBusy = false;
+
+function shdEnsureModal(){
+  if(G('supplyDestroyModal')) return;
+  const m = document.createElement('div');
+  m.className='overlay'; m.id='supplyDestroyModal';
+  m.innerHTML = `<style>
+    #supplyDestroyModal .modal{overflow-x:hidden}
+    #supplyDestroyModal input,#supplyDestroyModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
+    #supplyDestroyModal .modal-body{overflow-x:hidden;min-width:0}
+    #supplyDestroyModal .shd-head{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:start;direction:rtl}
+    #supplyDestroyModal .shd-head>*{min-width:0}
+    #supplyDestroyModal .shd-head input,#supplyDestroyModal .shd-head select{width:100%;box-sizing:border-box;min-width:0}
+    #supplyDestroyModal .shd-row{display:grid;grid-template-columns:34px 130px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:7px 10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:7px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
+    #supplyDestroyModal .shd-row>*{min-width:0}
+    #supplyDestroyModal .shd-row input{width:100%;box-sizing:border-box}
+    #supplyDestroyModal .shd-row.ok{border-color:#86EFAC;background:#F0FDF4}
+    #supplyDestroyModal .shd-row.bad{border-color:#FECACA;background:#FEF2F2}
+    #supplyDestroyModal .shd-n{font-weight:800;color:#9CA3AF;text-align:center}
+    #supplyDestroyModal .shd-info{font-size:22px;font-weight:700;color:#374151;min-height:22px;overflow-wrap:anywhere}
+    #supplyDestroyModal .shd-msg{grid-column:2 / -1;font-size:13.5px;font-weight:600;margin-top:-2px}
+    #supplyDestroyModal .shd-hint{border:1.5px dashed #D1D5DB;border-radius:12px;padding:26px 12px;text-align:center;color:#6B7280;font-size:15px}
+    @media(max-width:760px){ #supplyDestroyModal .shd-head{grid-template-columns:1fr 1fr} #supplyDestroyModal .shd-row{grid-template-columns:28px 100px minmax(0,1fr) 30px} }
+  </style>
+  <div class="modal" style="width:min(1100px,98vw);max-height:94vh">
+    <div class="modal-title"><i class="ti ti-trash"></i> إتلاف — من رصيد التجهيز</div>
+    <div class="modal-body">
+      <div class="shd-head">
+        <div class="fgrp"><label>عدد القناني *</label>
+          <input type="text" inputmode="numeric" id="shd-cnt" placeholder="مثال: 5" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');shdBuild()"></div>
+        <div class="fgrp"><label>نوع المكوّن * <small style="color:#6B7280;font-weight:600">(لكل القناني)</small></label>
+          <select id="shd-comp" onchange="shdBuild();shdApplyAll()">${SHP_COMPS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
+        <div class="fgrp"><label>السبب *</label>
+          <select id="shd-reason" onchange="G('shd-reason-o').style.display=this.value==='أخرى'?'block':'none';shdBuild()"><option value="">— اختر —</option>${SHD_REASONS.map(x=>`<option value="${x}">${x}</option>`).join('')}</select>
+          <input type="text" id="shd-reason-o" placeholder="اكتب السبب" oninput="shdBuild()" style="display:none;margin-top:5px"></div>
+      </div>
+      <div id="shd-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
+      <div id="shd-rows"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="G('supplyDestroyModal').classList.remove('on')"><i class="ti ti-x"></i> إلغاء</button>
+      <button class="btn btn-p" id="shd-go" onclick="shdSubmit()" disabled style="background:#B91C1C;border-color:#B91C1C"><i class="ti ti-trash"></i> إتلاف</button>
+    </div></div>`;
+  document.body.appendChild(m);
+}
+
+function shdOpen(){
+  shdEnsureModal();
+  G('shd-cnt').value=''; G('shd-comp').value='__blood'; G('shd-reason').value=''; G('shd-reason-o').value=''; G('shd-reason-o').style.display='none';
+  _shdRows=[]; G('shd-rows').innerHTML='';
+  shdBuild();
+  G('supplyDestroyModal').classList.add('on');
+  setTimeout(()=>G('shd-cnt').focus(),50);
+}
+
+function shdHeader(){
+  const cnt=parseInt(G('shd-cnt').value)||0, comp=G('shd-comp')?.value||'';
+  let reason=G('shd-reason').value; if(reason==='أخرى') reason=G('shd-reason-o').value.trim();
+  return { cnt, comp, reason, ok: !!(cnt>0 && cnt<=SHP_SANE && comp && reason) };
+}
+
+function shdBuild(){
+  const h=shdHeader(), box=G('shd-rows');
+  if(!h.ok){
+    const why = h.cnt>SHP_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'أكمل الحقول (العدد، نوع المكوّن، السبب) لتظهر أسطر القناني';
+    if(!_shdRows.length) box.innerHTML='<div class="shd-hint"><i class="ti ti-list-numbers" style="font-size:26px;display:block;margin-bottom:6px"></i>'+why+'</div>';
+    else { if(!G('shd-hint2')){ const d=document.createElement('div'); d.id='shd-hint2'; d.style.cssText='color:#B45309;font-size:13.5px;font-weight:700;margin-bottom:6px'; box.prepend(d); } G('shd-hint2').textContent='⚠️ '+why; }
+    shdProgress(); return;
+  }
+  G('shd-hint2')?.remove();
+  if(!_shdRows.length) box.innerHTML='';
+  while(_shdRows.length<h.cnt) shdAddRow();
+  // تقليل العدد: الأسطر الفارغة بالنهاية تُحذف تلقائياً؛ السطر الذي فيه قنينة لا يُحذف إلا بزر الحذف
+  while(_shdRows.length>h.cnt){ const last=_shdRows[_shdRows.length-1]; if(last.num) break; G('shdr-'+last.id)?.remove(); _shdRows.pop(); }
+  shdRenumber(); shdProgress();
+}
+function shdRenumber(){ _shdRows.forEach((r,i)=>{ const n=G('shdN-'+r.id); if(n) n.textContent=i+1; }); }
+
+function shdAddRow(){
+  const id=++_shdSeq; _shdRows.push({id, num:'', opts:[], pick:'', hit:null, looked:0, state:'', sel:''});
+  const d=document.createElement('div'); d.className='shd-row'; d.id='shdr-'+id;
+  d.innerHTML=`<div class="shd-n" id="shdN-${id}"></div>
+    <input type="text" inputmode="numeric" id="shdn-${id}" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="shdLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();shdLookup(${id},true)}">
+    <div class="shd-info" id="shdi-${id}">—</div>
+    <button class="btn" title="حذف هذا السطر" onclick="shdDelRow(${id})" style="padding:3px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>
+    <div class="shd-msg" id="shdm-${id}"></div>`;
+  G('shd-rows').appendChild(d);
+}
+function shdDelRow(id){
+  if(!_shdRows.find(x=>x.id===id)) return;
+  if(_shdRows.length<=1){ G('shdn-'+id).value=''; shdLookup(id); return; }
+  const h=shdHeader(), wasOver=_shdRows.length>h.cnt;
+  _shdRows=_shdRows.filter(x=>x.id!==id); G('shdr-'+id)?.remove();
+  if(!wasOver) G('shd-cnt').value=String(_shdRows.length);
+  shdRenumber(); shdApplyAll();
+}
+function shdSel(id,v){ const r=_shdRows.find(x=>x.id===id); if(r){ r.sel=v; shdApplyAll(); } }
+
+// المرشَّح للإتلاف: القنينة الجاهزة بالرصيد (in_stock) من المكوّن المختار بالأعلى. «دم» = كامل/مضغوط/مفلتر.
+function shdApply(r){
+  const row=G('shdr-'+r.id), msg=G('shdm-'+r.id), info=G('shdi-'+r.id); if(!row) return;
+  r.pick=''; r.hit=null; r.state='';
+  if(!r.num){ row.className='shd-row'; msg.textContent=''; info.textContent='—'; return; }
+  if(!r.opts.length) return;                                    // الخطأ (غير موجودة / ليست بالرصيد) يبقى كما كتبه البحث
+  msg.style.color=''; msg.textContent=''; row.className='shd-row';
+  const g=G('shd-comp')?.value||'__blood', inG=c=> g==='__blood' ? shpIsBlood(c) : c===g;
+  const optsG=r.opts.filter(x=>inG(x.component_type||'دم كامل'));
+  if(!optsG.length){
+    const have=[...new Set(r.opts.map(x=>shpIsBlood(x.component_type||'دم كامل')?'دم':shpLbl(x.component_type)))].join('، ');
+    r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' ليس لها «'+shpLbl(g)+'» بالرصيد — المتوفر منها: '+have; info.textContent='—'; return;
+  }
+  const comps=[...new Set(optsG.map(x=>x.component_type||'دم كامل'))];
+  const comp = comps.length===1 ? comps[0] : r.sel;
+  const takenIds=new Set(_shdRows.filter(x=>x.id!==r.id && x.pick).map(x=>x.pick));
+  const cands=comp ? optsG.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
+  const hit = cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
+  const f = hit || optsG[0], fc=f.component_type||'دم كامل';
+  let h=shpEsc((bbBt(f.blood_type,shpIsBlood(fc)?'دم':fc)||'—')+'  /  '+(f.bottle_type||'—')+'  /  '+(shpIsBlood(fc)?fc:shpLbl(fc)));
+  if(comps.length>1) h+=' <select onchange="shdSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpIsBlood(c)?c:shpLbl(c))+'</option>').join('')+'</select>';
+  info.innerHTML=h;
+  if(hit===null){ r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ كل وحدات «'+shpLbl(g)+'» للقنينة '+r.num+' مُستعملة بالأسطر'; return; }
+  if(!hit){ msg.style.color='#B45309'; msg.textContent='اختر المكوّن المراد إتلافه للقنينة '+r.num; return; }
+  r.pick=hit.id; r.hit=hit; r.state='ok'; row.className='shd-row ok';
+  const pooled = typeof bbIsPool==='function' && bbIsPool(hit);
+  if(pooled){ msg.style.color='#B45309'; msg.textContent='⚠️ دمج صفيحات (أرقام: '+(Array.isArray(hit.pool_numbers)?hit.pool_numbers.join('، '):String(hit.pool_numbers).split(/[^0-9]+/).filter(Boolean).join('، '))+') — يُتلَف الدمج كله'; }
+  else if(hit.unit_suffix){ msg.style.color='#0F766E'; msg.textContent='✓ '+r.num+'-'+hit.unit_suffix; }
+}
+function shdApplyAll(){ _shdRows.forEach(r=>{ r.pick=''; }); _shdRows.forEach(shdApply); shdProgress(); }
+
+async function shdLookup(id,enter){
+  const r=_shdRows.find(x=>x.id===id); if(!r) return;
+  const num=parseInt(G('shdn-'+id).value)||0;
+  if(num && num===r.looked){ if(enter) shdNext(id); return; }
+  r.looked=num; r.num=num||''; r.opts=[]; r.pick=''; r.hit=null; r.state=''; r.sel='';
+  const info=G('shdi-'+id), msg=G('shdm-'+id), row=G('shdr-'+id);
+  info.textContent='—'; msg.textContent=''; msg.style.color=''; row.className='shd-row';
+  if(!num){ shdApplyAll(); return; }
+  const bad=(t)=>{ r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent=t; shdProgress(); };
+  try{
+    let{data,error}=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,unit_suffix,pool_numbers')
+      .eq('bottle_number',num).eq('is_deleted',false);
+    if(error && /unit_suffix|pool_numbers/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date').eq('bottle_number',num).eq('is_deleted',false));
+    if(error) return bad('تعذر البحث: '+error.message);
+    if(r.looked!==num) return;                                   // المستخدم كتب رقماً آخر أثناء البحث
+    const rows=(data||[]).slice();
+    { const pooled=await bbPooledPlatelets(num); pooled.forEach(p=>{ if(!rows.some(x=>x.id===p.id)) rows.push(p); }); }
+    if(r.looked!==num) return;
+    if(!rows.length) return bad('⛔ القنينة '+num+' غير موجودة');
+    const ready=rows.filter(x=>x.status==='in_stock');
+    if(!ready.length){
+      const st=[...new Set(rows.map(x=>(typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[x.status])||x.status))].join('، ');
+      return bad('⛔ القنينة '+num+' ليست بالرصيد — حالتها: '+st);
+    }
+    r.opts=ready;
+    shdApplyAll();
+    if(enter && r.pick) shdNext(id);
+  }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
+}
+function shdNext(id){ const i=_shdRows.findIndex(x=>x.id===id); const nx=_shdRows[i+1]; if(nx) G('shdn-'+nx.id)?.focus(); }
+
+function shdProgress(){
+  const p=G('shd-prog'), go=G('shd-go'); if(!p) return;
+  const h=shdHeader(), done=_shdRows.filter(r=>r.pick).length, total=_shdRows.length;
+  const over = h.ok ? total-h.cnt : 0;
+  p.innerHTML = total ? `مكتمل <span style="color:#166534">${done}</span> من ${total}`
+    + (over>0 ? ` <span style="color:#B45309">— العدد المطلوب ${h.cnt}: احذف ${over} سطراً بزر 🗑️ ثم احفظ</span>` : '')
+    + (_shdRows.some(r=>r.state==='bad')?' <span style="color:#B91C1C">— فيه أسطر فيها خطأ</span>':'') : '';
+  if(go) go.disabled = !(h.ok && total && total===h.cnt && done===total && !_shdRows.some(r=>r.state==='bad')) || _shdBusy;
+}
+
+async function shdSubmit(){
+  if(_shdBusy) return;
+  const h=shdHeader(); if(!h.ok){ toast('أكمل العدد والمكوّن والسبب','error'); return; }
+  const picked=_shdRows.filter(r=>r.pick && r.hit);
+  const ids=picked.map(r=>r.pick);
+  if(!ids.length || ids.length!==_shdRows.length || ids.length!==h.cnt){ toast('أكمل كل الأسطر ليتطابق العدد','error'); return; }
+  if(new Set(ids).size!==ids.length){ toast('قنينة مكررة بأكثر من سطر','error'); return; }
+  const label=r=>String(r.num)+(r.hit.unit_suffix?'-'+r.hit.unit_suffix:'');
+  const nums=picked.map(label).sort((a,b)=>parseInt(a)-parseInt(b)||a.localeCompare(b));
+  const reasonFull=SHD_PREFIX+' — '+h.reason;
+  if(!(await bbConfirm('تأكيد إتلاف '+ids.length+' قنينة ('+shpLbl(h.comp)+') — السبب: '+h.reason+'\nالقناني: '+nums.join('، ')+'\nستُسحب من الرصيد وتنتقل لمخزن القناني التالفة.'))) return;
+  _shdBusy=true; shdProgress(); load(true);
+  const _q0=bbqEnter();
+  try{
+    const upd={status:'damaged', damage_reason:reasonFull, damaged_date:bbToday()};
+    const done=new Set(); let queued=false;
+    for(let i=0;i<ids.length;i+=100){
+      const chunk=ids.slice(i,i+100);
+      // الشرط status=in_stock: قنينة تغيّرت حالتها (جُهّزت من جهاز آخر مثلاً) لا تُمسّ ولا تُحسب
+      const res=await db.from('blood_donations').update(upd).in('id',chunk).eq('status','in_stock').select('id');
+      if(res.error) throw new Error((done.size?('أُتلفت '+done.size+' قنينة قبل الخطأ (راجع مخزن التالفة قبل إعادة المحاولة). '):'')+res.error.message);
+      if(res._queued) queued=true; else (res.data||[]).forEach(x=>done.add(x.id));
+    }
+    const failed = queued ? [] : picked.filter(r=>!done.has(r.pick));
+    const okRows = queued ? picked : picked.filter(r=>done.has(r.pick));
+    if(okRows.length){
+      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:okRows[0].pick,new_values:{status:'damaged',source:'إتلاف من التجهيز',reason:h.reason,count:okRows.length,component:shpLbl(h.comp),bottles:okRows.map(label).join('، ')}}); }catch(e){}
+    }
+    if(failed.length) toast('⚠️ أُتلفت '+okRows.length+' قنينة، ولم تُتلَف: '+failed.map(label).join('، ')+' (تغيّرت حالتها — راجعها)','warning',9000);
+    else if(!queued) toast('✅ أُتلفت '+okRows.length+' قنينة وانتقلت لمخزن القناني التالفة','success',5000);
+    G('supplyDestroyModal').classList.remove('on');
+    if(typeof _supplyRefreshCurrentLevel==='function') await _supplyRefreshCurrentLevel();
+  }catch(e){ toast('⛔ '+(e.message||e),'error',8000); }
+  finally{ _shdBusy=false; load(false); shdProgress(); await bbqLeave(_q0); }
+}

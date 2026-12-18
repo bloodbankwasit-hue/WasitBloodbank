@@ -12,7 +12,9 @@ window.bbDayList=window.bbDayList||function(list,dateOf,card){
 //   destroyed = status 'damaged' with destruction_report_id set (the bottle row is kept for history)
 // Needs: table destruction_reports + column blood_donations.destruction_report_id (SQL file).
 // ================================================================
-let _dstComp='', _dstTab='wait', _dstRows=[], _dstKind='month', _dstToken=0;
+let _dstComp='', _dstTab='wait', _dstRows=[], _dstKind='month', _dstToken=0, _dstFolderOpen=false;
+// قناني «إتلاف» التجهيز: سببها يبدأ بهذه العبارة (نفسها في supply-hosp.js) فتظهر هنا تحت عنوان واحد
+const DST_SUP_PREFIX='إتلاف من التجهيز';
 const _DST_KINDS={day:'يومي',week:'أسبوعي',month:'شهري',half:'نصف سنوي',year:'سنوي',custom:'مخصص'};
 const _DST_METHODS=['حرق','إتلاف طبي'];
 
@@ -86,7 +88,27 @@ function dstRenderWaiting(){
   const comps=[...compOrder.filter(c=>compCnt[c]),...Object.keys(compCnt).filter(c=>!compOrder.includes(c))];
   if(_dstComp && !compCnt[_dstComp]) _dstComp='';
   let rows=_dstRows.filter(r=>(!_dstComp||compOf(r)===_dstComp) && (!rs||(r.damage_reason||'—')===rs) && (!q||[r.bottle_number,r.donors?.full_name,r.blood_type,r.component_type,r.bottle_note].join(' ').toLowerCase().includes(q)));
-  const LIM=400, shown=rows.slice(0,LIM);
+  const LIM=400, isSup=r=>String(r.damage_reason||'').startsWith(DST_SUP_PREFIX);
+  const fRows=rows.filter(isSup); rows=rows.filter(r=>!isSup(r));
+  const shown=rows.slice(0,LIM), fShown=fRows.slice(0,LIM), fOpen=_dstFolderOpen||!!q;
+  const card=r=>`
+      <label class="flow-card" style="cursor:pointer">
+        <input type="checkbox" class="dst-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
+        <div class="fc-av">${BAG}</div>
+        <div style="flex:1;min-width:0">
+          <div class="fc-name">قنينة ${esc(r.bottle_number)}${r.unit_suffix?'-'+esc(r.unit_suffix):''} — ${esc(r.blood_type||'—')} — ${esc(r.component_type||'دم كامل')}</div>
+          <div class="fc-sub">${esc(r.damage_reason||'—')} | ${fd(r.damaged_date)} | ${esc(r.donors?.full_name||'—')}</div>
+          ${r.bottle_note?`<div style="font-size:14px;color:#92400E;background:#FFFBEB;border-radius:8px;padding:5px 8px;margin-top:5px">📝 ${esc(r.bottle_note)}</div>`:''}
+        </div>
+        <button type="button" class="btn" style="font-size:14px;padding:6px 10px;flex-shrink:0" data-n="${esc(r.bottle_note||'')}" onclick="event.preventDefault();event.stopPropagation();openNoteModal('${r.id}',this.dataset.n,dstLoadWaiting)"><i class="ti ti-notes"></i> ${r.bottle_note?'تعديل':'ملاحظة'}</button>
+      </label>`;
+  const folder=fRows.length?`<div style="border:1.5px solid #FCA5A5;border-radius:12px;margin-bottom:10px;background:#FFF7F7;overflow:hidden">
+      <div onclick="dstFolderToggle()" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;cursor:pointer;background:#FEE2E2">
+        <span style="font-weight:800;color:#7F1D1D;font-size:16px">🗑️ المُتلَفة من التجهيز</span>
+        <span style="font-weight:800;color:#7F1D1D">${fnum(fRows.length)} قنينة <i class="ti ti-chevron-${fOpen?'up':'down'}"></i></span>
+      </div>
+      ${fOpen?`<div id="dst-fold" style="padding:10px">${selAllRow('dst-chk','dstUpdateBar',true,'dst-fold')}${fShown.map(card).join('')}${fRows.length>LIM?`<div style="text-align:center;color:#757575;padding:8px">عُرض أول ${LIM} من ${fnum(fRows.length)} — استخدم البحث لتضييق القائمة</div>`:''}</div>`:''}
+    </div>`:'';
   box.innerHTML=`
     <div class="rr" style="padding:10px 12px;background:#FEF2F2;border-radius:10px;margin-bottom:10px"><span style="font-weight:700;color:#7F1D1D">بانتظار الإتلاف</span><span class="rv" style="font-size:20px;color:#7F1D1D">${fnum(_dstRows.length)}</span></div>
     <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button class="btn ${_dstComp?'':'btn-p'}" onclick="dstSetComp('')">الكل (${_dstRows.length})</button>${comps.map(c=>`<button class="btn ${_dstComp===c?'btn-p':''}" onclick="dstSetComp(this.dataset.c)" data-c="${esc(c)}">${esc(c)} (${compCnt[c]})</button>`).join('')}</div>
@@ -98,18 +120,15 @@ function dstRenderWaiting(){
       <span id="dstCount">0 محدد</span>
       <button class="btn" style="background:#7F1D1D;color:#fff;border:none" onclick="dstOpenDestroy()"><i class="ti ti-flame"></i> إتلاف المحدد بمحضر</button>
     </div>
-    ${rows.length?selAllRow('dst-chk','dstUpdateBar')+shown.map(r=>`
-      <label class="flow-card" style="cursor:pointer">
-        <input type="checkbox" class="dst-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="dstUpdateBar()" style="width:18px;height:18px;flex-shrink:0">
-        <div class="fc-av">${BAG}</div>
-        <div style="flex:1;min-width:0">
-          <div class="fc-name">قنينة ${esc(r.bottle_number)}${r.unit_suffix?'-'+esc(r.unit_suffix):''} — ${esc(r.blood_type||'—')} — ${esc(r.component_type||'دم كامل')}</div>
-          <div class="fc-sub">${esc(r.damage_reason||'—')} | ${fd(r.damaged_date)} | ${esc(r.donors?.full_name||'—')}</div>
-          ${r.bottle_note?`<div style="font-size:14px;color:#92400E;background:#FFFBEB;border-radius:8px;padding:5px 8px;margin-top:5px">📝 ${esc(r.bottle_note)}</div>`:''}
-        </div>
-        <button type="button" class="btn" style="font-size:14px;padding:6px 10px;flex-shrink:0" data-n="${esc(r.bottle_note||'')}" onclick="event.preventDefault();event.stopPropagation();openNoteModal('${r.id}',this.dataset.n,dstLoadWaiting)"><i class="ti ti-notes"></i> ${r.bottle_note?'تعديل':'ملاحظة'}</button>
-      </label>`).join('')+(rows.length>LIM?`<div style="text-align:center;color:#757575;padding:8px">عُرض أول ${LIM} من ${fnum(rows.length)} — استخدم البحث أو الفلتر لتضييق القائمة</div>`:'')
-    :'<div class="empty"><i class="ti ti-check"></i><p>لا توجد قناني تالفة بانتظار الإتلاف</p></div>'}`;
+    ${folder}${rows.length?'<div id="dst-oth">'+selAllRow('dst-chk','dstUpdateBar',true,'dst-oth')+shown.map(card).join('')+(rows.length>LIM?`<div style="text-align:center;color:#757575;padding:8px">عُرض أول ${LIM} من ${fnum(rows.length)} — استخدم البحث أو الفلتر لتضييق القائمة</div>`:'')+'</div>'
+    :(fRows.length?'':'<div class="empty"><i class="ti ti-check"></i><p>لا توجد قناني تالفة بانتظار الإتلاف</p></div>')}`;
+  dstUpdateBar();
+}
+// فتح/غلق مجلد «المُتلَفة من التجهيز»: التحديدات الظاهرة تُحفظ عبر إعادة الرسم
+function dstFolderToggle(){
+  const keep=[...document.querySelectorAll('.dst-chk:checked')].map(c=>c.value);
+  _dstFolderOpen=!_dstFolderOpen; dstRenderWaiting();
+  keep.forEach(v=>{ const e=document.querySelector('.dst-chk[value="'+String(v).replace(/"/g,'')+'"]'); if(e) e.checked=true; });
   dstUpdateBar();
 }
 function dstSetComp(c){ _dstComp=c||''; dstRenderWaiting(); }
