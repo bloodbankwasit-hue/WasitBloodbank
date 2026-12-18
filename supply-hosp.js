@@ -10,6 +10,12 @@ let _shpRows = [], _shpSeq = 0, _shpBusy = false;
 const shpEsc = s => (typeof esc==='function' ? esc(s) : String(s==null?'':s));
 const SHP_BLOOD = ['دم كامل','دم مضغوط','دم مفلتر'];   // «دم» = أي واحد منها؛ نوع كل قنينة يُحدَّد تلقائياً من رقمها
 const shpIsBlood = t => SHP_BLOOD.includes(t||'دم كامل');
+// قنينة الدمج (Bolling): صف واحد يحمل أرقام كل الأعضاء بـ pool_numbers — تُكتب كلها مرتبة تحت الاسم
+function shpPoolNums(x){
+  if(!x || typeof bbIsPool!=='function' || !bbIsPool(x)) return [];
+  const v=x.pool_numbers, a=Array.isArray(v)?v:String(v).split(/[^0-9]+/);
+  return [...new Set(a.filter(Boolean).map(Number))].sort((p,q)=>p-q);
+}
 const shpLbl = k => (SHP_COMPS.find(c=>c[0]===k)||[k,k])[1];
 
 function shpEnsureModal(){
@@ -161,6 +167,8 @@ function shpApply(r){
   const hit = wantHit || cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   if(info){
     let h=shpEsc(r.infoTxt||'—');
+    { const pn=shpPoolNums(hit||(comps.length===1?optsG[0]:null));
+      if(pn.length) h='<span style="color:#B45309">Bolling</span> — '+h+'<div style="font-size:13.5px;font-weight:600;color:#64748B;line-height:1.7;margin-top:2px">أرقام الدمج ('+pn.length+'): '+pn.join('، ')+'</div>'; }
     if(comps.length>1) h+=' <select onchange="shpSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpLbl(c))+'</option>').join('')+'</select>';
     info.innerHTML=h;
   }
@@ -182,9 +190,9 @@ async function shpLookup(id,enter){
   const bad=(t)=>{ r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent=t; shpProgress(); };
   try{
     let{data,error}=await db.from('blood_donations')
-      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,unit_suffix')
+      .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,unit_suffix,pool_numbers')
       .eq('bottle_number',num).eq('is_deleted',false);
-    if(error && /unit_suffix/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date').eq('bottle_number',num).eq('is_deleted',false));
+    if(error && /unit_suffix|pool_numbers/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date').eq('bottle_number',num).eq('is_deleted',false));
     if(error) return bad('تعذر البحث: '+error.message);
     if(r.looked!==num) return;                                   // the user already typed another number
     const today=bbToday(), rows=(data||[]).slice();
@@ -282,6 +290,8 @@ function shdEnsureModal(){
     #supplyDestroyModal .shd-chip{display:inline-flex;align-items:center;padding:4px 12px;border-radius:99px;background:#F1F5F9;color:#334155;font-weight:800;font-size:16px;border:1px solid #E2E8F0}
     #supplyDestroyModal .shd-chip.bt{background:#FFE4E6;color:#BE123C;border-color:#FDA4AF;font-size:20px;padding:3px 14px}
     #supplyDestroyModal .shd-chip.cp{background:#E0F2FE;color:#075985;border-color:#BAE6FD}
+    #supplyDestroyModal .shd-chip.pl{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
+    #supplyDestroyModal .shd-pn{flex-basis:100%;font-size:14px;font-weight:600;color:#64748B;line-height:1.7}
     #supplyDestroyModal .shd-info select{font-size:15px;min-height:40px;padding:4px 8px;width:auto}
     #supplyDestroyModal .shd-del{width:46px;height:46px;min-width:46px;padding:0;display:flex;align-items:center;justify-content:center;color:#B91C1C;border-radius:12px;font-size:18px}
     #supplyDestroyModal .shd-msg{grid-column:2 / -1;font-size:14px;font-weight:700;margin-top:-2px}
@@ -396,13 +406,14 @@ function shdApply(r){
   const hit = cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   const f = hit || optsG[0], fc=f.component_type||'دم كامل';
   let h='<span class="shd-chip bt">'+shpEsc(bbBt(f.blood_type,shpIsBlood(fc)?'دم':fc)||'—')+'</span><span class="shd-chip">'+shpEsc(f.bottle_type||'—')+'</span><span class="shd-chip cp">'+shpEsc(shpIsBlood(fc)?fc:shpLbl(fc))+'</span>';
+  { const pn=shpPoolNums(hit||(comps.length===1?optsG[0]:null));
+    if(pn.length) h='<span class="shd-chip pl">Bolling</span>'+h+'<div class="shd-pn">أرقام الدمج ('+pn.length+'): '+pn.join('، ')+'</div>'; }
   if(comps.length>1) h+=' <select onchange="shdSel('+r.id+',this.value)"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpIsBlood(c)?c:shpLbl(c))+'</option>').join('')+'</select>';
   info.innerHTML=h;
   if(hit===null){ r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ كل وحدات «'+shpLbl(g)+'» للقنينة '+r.num+' مُستعملة بالأسطر'; return; }
   if(!hit){ msg.style.color='#B45309'; msg.textContent='اختر المكوّن المراد إتلافه للقنينة '+r.num; return; }
   r.pick=hit.id; r.hit=hit; r.state='ok'; row.className='shd-row ok';
-  const pooled = typeof bbIsPool==='function' && bbIsPool(hit);
-  if(pooled){ msg.style.color='#B45309'; msg.textContent='⚠️ دمج صفيحات (أرقام: '+(Array.isArray(hit.pool_numbers)?hit.pool_numbers.join('، '):String(hit.pool_numbers).split(/[^0-9]+/).filter(Boolean).join('، '))+') — يُتلَف الدمج كله'; }
+  if(shpPoolNums(hit).length){ msg.style.color='#B45309'; msg.textContent='⚠️ يُتلَف الدمج كله (كل الأرقام أعلاه)'; }
   else if(hit.unit_suffix){ msg.style.color='#0F766E'; msg.textContent='✓ '+r.num+'-'+hit.unit_suffix; }
 }
 function shdApplyAll(){ _shdRows.forEach(r=>{ r.pick=''; }); _shdRows.forEach(shdApply); shdProgress(); }

@@ -49,6 +49,30 @@ function shOpen(){
   setTimeout(()=>G('sh-pat').focus(),50);
 }
 
+// قنينة الدمج (Bolling): صف واحد يحمل أرقام كل الأعضاء في pool_numbers (أصغر رقم هو رقم الصف). تُكتب كل الأرقام مرتبة تحت الاسم.
+function shPoolNums(x){
+  if(!x || typeof bbIsPool!=='function' || !bbIsPool(x)) return [];
+  const v=x.pool_numbers, a=Array.isArray(v)?v:String(v).split(/[^0-9]+/);
+  return [...new Set(a.filter(Boolean).map(Number))].sort((p,q)=>p-q);
+}
+function shInfoTxt(r,opt){
+  const ready=r.opts||[]; if(!ready.length) return '—';
+  return opt ? ((opt.bottle_type||'—')+' / '+(bbBt(opt.blood_type,opt.component_type)||'—'))
+             : ((ready[0].bottle_type||'—')+' / '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
+}
+// opt = الخيار المحدد (أو الوحيد): إن كان قنينة دمج يظهر «Bolling» وتحته أرقام الدمج بخط أصغر
+function shInfoSet(id,txt,opt){
+  const info=G('shi-'+id); if(!info) return;
+  const nums=shPoolNums(opt);
+  if(!nums.length){ info.textContent=txt; return; }
+  info.innerHTML='<div><span style="color:#B45309">Bolling</span> — '+shEsc(txt)+'</div>'
+    +'<div style="font-size:14px;font-weight:600;color:#64748B;line-height:1.7;margin-top:2px">أرقام الدمج ('+nums.length+'): '+nums.map(shEsc).join('، ')+'</div>';
+}
+function shInfoRefresh(id){
+  const r=_shRows.find(x=>x.id===id); if(!r || !(r.opts||[]).length) return;
+  const opt=r.opts.find(o=>o.id===r.pick)||null;
+  shInfoSet(id,shInfoTxt(r,opt),opt||(r.opts.length===1?r.opts[0]:null));
+}
 const SH_BOOK='تجهيز بكتاب';
 // «تجهيز بكتاب»: قيد فقط (يُسجَّل ويظهر بالإحصائيات) — لا قناني ولا سحب من الرصيد
 function shRowComp(id){
@@ -96,9 +120,9 @@ async function shLookup(id,enter){
   sel.innerHTML='<option value="">—</option>'; sel.disabled=true; info.textContent='—'; msg.textContent=''; msg.style.color='';
   if(!num){ shSummary(); return; }
   let{data,error}=await db.from('blood_donations')
-    .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted,unit_suffix')
+    .select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted,unit_suffix,pool_numbers')
     .eq('bottle_number',num).eq('is_deleted',false);
-  if(error && /unit_suffix/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted').eq('bottle_number',num).eq('is_deleted',false));
+  if(error && /unit_suffix|pool_numbers/.test(error.message||'')) ({data,error}=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,status,expiry_date,is_deleted').eq('bottle_number',num).eq('is_deleted',false));
   if(error){ msg.style.color='#B91C1C'; msg.textContent='تعذر البحث: '+error.message; return; }
   const today=bbToday();
   let rows=data||[];
@@ -115,8 +139,8 @@ async function shLookup(id,enter){
   const wOpt = r.want ? ready.find(x=>x.id===r.want) : null;
   if(r.want && !wOpt){ msg.style.color='#B91C1C'; msg.textContent='⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد'; shSummary(); return; }
   r.opts=ready;
-  info.textContent=wOpt ? ((wOpt.bottle_type||'—')+' / '+(bbBt(wOpt.blood_type,wOpt.component_type)||'—')) : ((ready[0].bottle_type||'—')+' / '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
-  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.unit_suffix?' — '+shEsc(String(x.bottle_number)+'-'+x.unit_suffix):''}${x.pool_numbers?' — Bolling ('+shEsc(x.pool_numbers)+')':''}</option>`).join('');
+  shInfoSet(id,shInfoTxt(r,wOpt),wOpt||(ready.length===1?ready[0]:null));
+  sel.innerHTML='<option value="">— اختر —</option>'+ready.map(x=>`<option value="${x.id}">${shEsc(SH_LABEL[x.component_type||'دم كامل']||x.component_type)}${x.unit_suffix?' — '+shEsc(String(x.bottle_number)+'-'+x.unit_suffix):''}${shPoolNums(x).length?' — Bolling':''}</option>`).join('');
   sel.disabled=false;
   shRefreshOptions();
   if(wOpt){ sel.value=wOpt.id; shPick(id); }   // المكوّن/الوحدة التي حدّدها المستخدم بالتجهيز تُختار تلقائياً
@@ -150,7 +174,7 @@ function shCompVis(id){
 }
 function shPick(id){
   const r=_shRows.find(x=>x.id===id); r.pick=G('shs-'+id).value;
-  shRefreshOptions(); shCompVis(id); shSummary();
+  shRefreshOptions(); shCompVis(id); shInfoRefresh(id); shSummary();
 }
 
 function shSummary(){
