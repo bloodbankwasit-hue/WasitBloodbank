@@ -280,7 +280,7 @@ function osAct(kind){
   const hs=window._osHospSel;
   G('oa-title').innerHTML={hospital:'<i class="ti ti-building-hospital"></i> تجهيز مستشفيات — الرصيد الخارجي',hand:'<i class="ti ti-hand-grab"></i> تجهيز by hand — الرصيد الخارجي',destroy:'<i class="ti ti-trash"></i> إتلاف — من الرصيد الخارجي'}[kind];
   let head='';
-  if(kind==='hospital') head=`<div class="fgrid" style="grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr)"><div class="fgrp"><label>اسم المستشفى *</label>${hs('oa-hosp')}</div><div class="fgrp"><label>عدد القناني *</label><input type="text" inputmode="numeric" id="oa-cnt" placeholder="مثال: 10" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osHospBuild()"></div><div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="oa-book" placeholder="رقم الكتاب"></div><div class="fgrp"><label>تاريخ الكتاب *</label><input type="date" id="oa-bdate"></div></div>`;
+  if(kind==='hospital') head=`<div class="fgrid" style="grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr)"><div class="fgrp"><label>اسم المستشفى *</label>${hs('oa-hosp')}</div><div class="fgrp"><label>عدد القناني *</label><input type="text" inputmode="numeric" id="oa-cnt" placeholder="مثال: 10" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osHospBuild()"></div><div class="fgrp"><label>رقم الكتاب *</label><input type="text" id="oa-book" placeholder="رقم الكتاب"></div><div class="fgrp"><label>تاريخ الكتاب *</label><input type="date" id="oa-bdate"></div><div class="fgrp"><label>نوع المكوّن * <small style="color:#6B7280;font-weight:600">(لكل القناني)</small></label><select id="oa-hc" onchange="osHospComp()"><option value="دم كامل">دم</option><option value="بلازما">بلازما</option><option value="بروتين بارد">Cryo</option><option value="صفائح دموية">صفيحات دموية</option></select></div></div>`;
   else if(kind==='hand') head=`<div class="fgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="fgrp"><label>اسم المريض *</label><input type="text" id="oa-pat" placeholder="اسم المريض"></div><div class="fgrp"><label>المستشفى *</label>${hs('oa-hosp')}</div></div>`;
   else head=`<div class="fgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div class="fgrp"><label>سبب الإتلاف *</label><select id="oa-reason" onchange="G('oa-reason-o').style.display=this.value==='أخرى'?'block':'none'"><option value="">— اختر —</option>${OS_DESTROY_REASONS.map(x=>`<option value="${x}">${x}</option>`).join('')}</select><input type="text" id="oa-reason-o" placeholder="اكتب السبب" style="display:none;margin-top:5px"></div></div>`;
   G('oa-head').innerHTML=head; G('oa-rows').innerHTML=''; G('oa-rows').style.display=''; G('oa-go').innerHTML='<i class="ti ti-check"></i> تجهيز';
@@ -291,11 +291,11 @@ function osAct(kind){
 }
 
 function osAddRow(noFocus){
-  const id=++_oaSeq, c0=_osComp; _oaRows.push({id,c:c0,b:'',n:0,q:''});
+  const id=++_oaSeq, c0=(_oaKind==='hospital'?(G('oa-hc')?.value||'دم كامل'):_osComp); _oaRows.push({id,c:c0,b:'',n:0,q:''});
   const d=document.createElement('div'); d.className='oa-row'; d.id='oar-'+id;
   d.innerHTML=`<div><label>رقم القنينة</label><input type="text" inputmode="numeric" id="oaq-${id}" class="oa-no" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');osRowChg(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();osNextRow(${id})}"></div>
     <div><label>الفصيلة</label><select id="oab-${id}" onchange="osRowChg(${id})"></select></div>
-    <div><label>النوع</label><select id="oac-${id}" onchange="osRowComp(${id})">${OS_COMPS.map(c=>`<option value="${c}" ${c===c0?'selected':''}>${OS_LBL[c]||c}</option>`).join('')}</select></div>
+    <div${_oaKind==='hospital'?' style="display:none"':''}><label>النوع</label><select id="oac-${id}" onchange="osRowComp(${id})">${OS_COMPS.map(c=>`<option value="${c}" ${c===c0?'selected':''}>${OS_LBL[c]||c}</option>`).join('')}</select></div>
     ${_oaKind==='hand'?`<div><label>نوع التجهيز</label><select id="oah-${id}" onchange="osHandChg(${id})"><option value="">— اختر —</option>${OS_HAND_TYPES.map(x=>`<option value="${x}">${x}</option>`).join('')}<option value="أخرى">أخرى</option></select><input type="text" id="oaho-${id}" placeholder="اكتب النوع" style="display:none;margin-top:4px" oninput="osRowChg(${id})"></div>`:''}
     <button class="btn" title="حذف" onclick="osDelRow(${id})" style="color:#B91C1C;min-height:56px"><i class="ti ti-x"></i></button>`;
   if(_oaKind==='hand') d.classList.add('hand');
@@ -312,6 +312,12 @@ function osHospBuild(){
   while(_oaRows.length>cnt){ const l=_oaRows[_oaRows.length-1]; if(l.q||l.b) break; _oaRows.pop(); G('oar-'+l.id)?.remove(); }
   if(!cnt && !_oaRows.length) box.innerHTML='<div style="border:1.5px dashed #D1D5DB;border-radius:12px;padding:22px 12px;text-align:center;color:#6B7280">اكتب عدد القناني لتظهر الأسطر</div>';
   else if(cnt && box.firstElementChild && !box.firstElementChild.id) box.firstElementChild.remove();
+  osSum();
+}
+// تجهيز مستشفى: نوع المكوّن يُختار مرة واحدة ويسري على كل الأسطر (الفصيلة تبقى لكل قنينة لأن الرصيد الخارجي أعداد فقط)
+function osHospComp(){
+  const c=G('oa-hc')?.value||'دم كامل';
+  _oaRows.forEach(r=>{ const e=G('oac-'+r.id); if(e){ e.value=c; osRowComp(r.id); } });
   osSum();
 }
 function osNextRow(id){ const last=_oaRows[_oaRows.length-1]; if(last&&last.id===id) osAddRow(); else { const i=_oaRows.findIndex(x=>x.id===id); G('oaq-'+_oaRows[i+1].id)?.focus(); } }
