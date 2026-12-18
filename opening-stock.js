@@ -175,13 +175,20 @@ function osLogStyle(){
   +'#os-log .osl-chips{display:flex;flex-wrap:wrap;gap:6px}#os-log .osl-chip{background:#fff;border:1px solid #D1D5DB;border-radius:8px;padding:3px 10px;font-weight:800;font-size:15px;color:#111827}';
   document.head.appendChild(st);
 }
+// الملاحظة: «[نوع/سبب | ] أرقام القناني: دم كامل B+: 8434؛ ...» — قد تبدأ بالأرقام مباشرة بلا نوع (تجهيز مستشفى)
+function osParseNote(note){
+  const t=String(note||'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+  const m=/أرقام\s*القناني\s*[:：]/.exec(t);
+  if(!m) return {label:t.trim(), nums:''};
+  return {label:t.slice(0,m.index).replace(/[\s|—\-]+$/,'').trim(), nums:t.slice(m.index+m[0].length)};
+}
 function osLogRender(){
   const box=G('os-log'); if(!box) return;
   const col={hospital:['#0369A1','#E0F2FE','🏥'],hand:['#166534','#DCFCE7','✋'],destroy:['#B91C1C','#FEE2E2','🗑️']};
   // دمج أسطر العملية الواحدة (نفس اليوم/النوع/المستشفى/المريض/الكتاب/الملاحظة) في بطاقة واحدة
   const ops=[], idx={};
   _osLogData.forEach(r=>{
-    const [kindNote,nums]=String(r.note||'').split(' | أرقام القناني: ');
+    const _pn=osParseNote(r.note), kindNote=_pn.label, nums=_pn.nums;
     const key=[r.dispatch_date,r.kind,r.hospital_name,r.patient,r.book_no,kindNote].join('§');
     let o=idx[key]; if(!o){ o=idx[key]={kind:r.kind,date:r.dispatch_date,hosp:r.hospital_name,pat:r.patient,book:r.book_no,type:kindNote||'',items:[],nums:[],tot:0}; ops.push(o); }
     o.items.push({c:r.component_type,b:r.blood_type,q:r.qty||0}); o.tot+=(r.qty||0); if(nums) o.nums.push(nums);
@@ -200,7 +207,7 @@ function osLogRender(){
     const [clr,bg,ic]=col[o.kind]||['#374151','#F3F4F6','•'];
     // أرقام القناني: تُجمَّع حسب المكوّن ثم الفصيلة، وتُرتَّب بالرقم (مثل أرشيف التجهيز)
     const seen=new Set(), bots=[];
-    o.nums.forEach(t=>String(t).split('؛').forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-]?)\s*:\s*(\d+)\s*$/.exec(seg); if(!m) return; const k=m[1].trim()+'|'+m[2]+'|'+m[3]; if(seen.has(k)) return; seen.add(k); bots.push({c:m[1].trim(),b:m[2],n:m[3]}); }));
+    o.nums.forEach(t=>String(t).split(/[؛;،]/).forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-]?)\s*[:：]\s*(\d+)\s*$/.exec(seg); if(!m) return; const k=m[1].trim()+'|'+m[2]+'|'+m[3]; if(seen.has(k)) return; seen.add(k); bots.push({c:m[1].trim(),b:m[2],n:m[3]}); }));
     const grp={}; bots.forEach(x=>{ const k=x.c+'|'+x.b; (grp[k]=grp[k]||[]).push(x.n); });
     const gk=Object.keys(grp).sort((a,b)=>{ const [ca,ba]=a.split('|'),[cb,bb]=b.split('|'); const ia=OS_COMPS.indexOf(ca), ib=OS_COMPS.indexOf(cb); return ((ia<0?99:ia)-(ib<0?99:ib))||(BT.indexOf(ba)-BT.indexOf(bb)); });
     const body=gk.length?gk.map(k=>{ const [c,b]=k.split('|'), arr=grp[k].slice().sort((x,y)=>(+x)-(+y)); return `<div class="osl-grp"><div class="osl-gh"><b>${osEsc(OS_LBL[c]||c)}</b><span class="osl-bt">${osEsc(b)}</span><span class="osl-n">${arr.length} قنينة</span></div><div class="osl-chips">${arr.map(n=>`<span class="osl-chip">${osEsc(n)}</span>`).join('')}</div></div>`; }).join(''):`<div style="color:#6B7280">${o.items.map(i=>osEsc(OS_LBL[i.c]||i.c)+' '+osEsc(i.b)+' × '+i.q).join(' · ')||'لا تفاصيل'}</div>`;
