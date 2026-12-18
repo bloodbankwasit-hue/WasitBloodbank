@@ -160,6 +160,21 @@ async function osLoadLog(){
   _osLogData=data||[]; _osLogF='all'; osLogRender();
 }
 function osLogSetF(f){ _osLogF=f; osLogRender(); }
+function osLogStyle(){
+  if(G('osl-style')) return; const st=document.createElement('style'); st.id='osl-style'; st.textContent=
+   '#os-log .osl-day{display:flex;align-items:center;gap:8px;margin:18px 0 10px;padding-bottom:6px;border-bottom:2px solid #1E1B4B}#os-log .osl-day b{font-size:15px;color:#1E1B4B}#os-log .osl-day span{font-size:12px;color:#6B7280;background:#F3F4F6;border-radius:10px;padding:1px 8px}'
+  +'#os-log .osl-card{border:1px solid #E5E7EB;border-radius:14px;background:#fff;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);overflow:hidden}#os-log .osl-card[open]{border-color:#BE123C55}'
+  +'#os-log .osl-head{display:grid;grid-template-columns:44px minmax(0,1fr) 24px;gap:12px;align-items:center;padding:12px 14px;cursor:pointer;list-style:none}#os-log .osl-head::-webkit-details-marker{display:none}'
+  +'#os-log .osl-ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}'
+  +'#os-log .osl-t{font-weight:800;font-size:16px;color:#111827;overflow-wrap:anywhere}#os-log .osl-s{font-size:13px;color:#6B7280;margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}'
+  +'#os-log .osl-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}#os-log .osl-b{border-radius:20px;padding:2px 10px;font-size:12.5px;font-weight:800;background:#F3F4F6;color:#374151}'
+  +'#os-log .osl-chev{color:#9CA3AF;font-size:18px;transition:transform .15s}#os-log .osl-card[open] .osl-chev{transform:rotate(180deg)}'
+  +'#os-log .osl-body{border-top:1px solid #F3F4F6;padding:12px 14px;background:#FAFAFB}'
+  +'#os-log .osl-grp{margin-bottom:10px}#os-log .osl-grp+.osl-grp{border-top:2px solid #E5E7EB;padding-top:12px;margin-top:12px}#os-log .osl-gh{font-size:13.5px;margin-bottom:5px;display:flex;gap:8px;align-items:center}'
+  +'#os-log .osl-bt{background:#FEE2E2;color:#991B1B;border-radius:8px;padding:0 8px;font-weight:800;direction:ltr}#os-log .osl-n{color:#6B7280;font-weight:700}'
+  +'#os-log .osl-chips{display:flex;flex-wrap:wrap;gap:6px}#os-log .osl-chip{background:#fff;border:1px solid #D1D5DB;border-radius:8px;padding:3px 10px;font-weight:800;font-size:15px;color:#111827}';
+  document.head.appendChild(st);
+}
 function osLogRender(){
   const box=G('os-log'); if(!box) return;
   const col={hospital:['#0369A1','#E0F2FE','🏥'],hand:['#166534','#DCFCE7','✋'],destroy:['#B91C1C','#FEE2E2','🗑️']};
@@ -177,15 +192,22 @@ function osLogRender(){
   const list=ops.filter(o=>_osLogF==='all'||o.kind===_osLogF);
   let html=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${tile('all','الكل (قنينة)','#374151','#F3F4F6')}${tile('hospital','تجهيز مستشفى','#0369A1','#E0F2FE')}${tile('hand','باي هاند','#166534','#DCFCE7')}${tile('destroy','إتلاف','#B91C1C','#FEE2E2')}</div>`;
   if(!list.length){ box.innerHTML=html+'<div style="color:#6B7280;padding:10px;text-align:center">لا توجد عمليات</div>'; return; }
-  let lastD=null;
+  osLogStyle();
+  let lastD=null, dayN={}; list.forEach(o=>{ dayN[o.date]=(dayN[o.date]||0)+1; });
+  const BT=['A+','A-','B+','B-','O+','O-','AB+','AB-','A','B','O','AB'];
   list.forEach(o=>{
-    if(o.date!==lastD){ lastD=o.date; html+=`<div style="margin:12px 0 6px;font-weight:800;color:#374151;font-size:14.5px;border-bottom:2px solid #E5E7EB;padding-bottom:3px">📅 ${bbDmy(o.date)}</div>`; }
+    if(o.date!==lastD){ lastD=o.date; html+=`<div class="osl-day"><b>📅 ${bbDmy(o.date)}</b><span>${dayN[o.date]}</span></div>`; }
     const [clr,bg,ic]=col[o.kind]||['#374151','#F3F4F6','•'];
-    const chips=o.items.map(i=>`<span style="display:inline-block;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:2px 9px;margin:2px 0 2px 4px;font-size:13.5px;font-weight:700">${osEsc(OS_LBL[i.c]||i.c)} <span style="color:#BE123C">${osEsc(i.b)}</span> × ${i.q}</span>`).join('');
-    const meta=[o.hosp?'🏥 '+osEsc(o.hosp):'',o.pat?'👤 '+osEsc(o.pat):'',o.book?'📄 كتاب '+osEsc(o.book):''].filter(Boolean).join(' &nbsp;•&nbsp; ');
-    const typ=o.type?`<span style="background:#FEF3C7;color:#92400E;border-radius:20px;padding:1px 10px;font-size:12.5px;font-weight:700;margin-right:6px">${osEsc(o.type)}</span>`:'';
-    const nums=o.nums.length?`<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12.5px;color:#6B7280">أرقام القناني</summary><div style="font-size:12.5px;color:#374151;line-height:1.7;margin-top:3px">${o.nums.map(osEsc).join('<br>')}</div></details>`:'';
-    html+=`<div style="border:1px solid #E5E7EB;border-right:5px solid ${clr};border-radius:10px;padding:8px 12px;margin-bottom:7px;background:#fff"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="background:${bg};color:${clr};border-radius:20px;padding:2px 11px;font-weight:800;font-size:13.5px">${ic} ${osEsc(OS_KIND[o.kind]||'تجهيز')}</span>${typ}<span style="margin-right:auto;font-weight:800;color:${clr};font-size:15px">${o.tot} قنينة</span></div>${meta?`<div style="font-size:13.5px;color:#4B5563;margin-top:5px">${meta}</div>`:''}<div style="margin-top:4px">${chips}</div>${nums}</div>`;
+    // أرقام القناني: تُجمَّع حسب المكوّن ثم الفصيلة، وتُرتَّب بالرقم (مثل أرشيف التجهيز)
+    const seen=new Set(), bots=[];
+    o.nums.forEach(t=>String(t).split('؛').forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-]?)\s*:\s*(\d+)\s*$/.exec(seg); if(!m) return; const k=m[1].trim()+'|'+m[2]+'|'+m[3]; if(seen.has(k)) return; seen.add(k); bots.push({c:m[1].trim(),b:m[2],n:m[3]}); }));
+    const grp={}; bots.forEach(x=>{ const k=x.c+'|'+x.b; (grp[k]=grp[k]||[]).push(x.n); });
+    const gk=Object.keys(grp).sort((a,b)=>{ const [ca,ba]=a.split('|'),[cb,bb]=b.split('|'); const ia=OS_COMPS.indexOf(ca), ib=OS_COMPS.indexOf(cb); return ((ia<0?99:ia)-(ib<0?99:ib))||(BT.indexOf(ba)-BT.indexOf(bb)); });
+    const body=gk.length?gk.map(k=>{ const [c,b]=k.split('|'), arr=grp[k].slice().sort((x,y)=>(+x)-(+y)); return `<div class="osl-grp"><div class="osl-gh"><b>${osEsc(OS_LBL[c]||c)}</b><span class="osl-bt">${osEsc(b)}</span><span class="osl-n">${arr.length} قنينة</span></div><div class="osl-chips">${arr.map(n=>`<span class="osl-chip">${osEsc(n)}</span>`).join('')}</div></div>`; }).join(''):`<div style="color:#6B7280">${o.items.map(i=>osEsc(OS_LBL[i.c]||i.c)+' '+osEsc(i.b)+' × '+i.q).join(' · ')||'لا تفاصيل'}</div>`;
+    const comps={}; o.items.forEach(i=>{ const k=OS_LBL[i.c]||i.c; comps[k]=(comps[k]||0)+(+i.q||0); });
+    const who=o.kind==='hospital'?(o.hosp||'—'):o.kind==='hand'?(o.pat||'—'):(o.type||'إتلاف');
+    const sub=[`<span>${osEsc(OS_KIND[o.kind]||'تجهيز')}</span>`,(o.book?`<span>كتاب رقم <b>${osEsc(o.book)}</b></span>`:''),(o.kind==='hand'&&o.hosp?`<span>${osEsc(o.hosp)}</span>`:''),(o.type&&o.kind!=='destroy'?`<span>${osEsc(o.type)}</span>`:'')].join('');
+    html+=`<details class="osl-card"><summary class="osl-head"><div class="osl-ic" style="background:${bg};color:${clr}">${ic}</div><div style="min-width:0"><div class="osl-t">${osEsc(who)}</div><div class="osl-s">${sub}</div><div class="osl-badges"><span class="osl-b" style="background:${bg};color:${clr}">${o.tot} وحدة</span>${Object.entries(comps).map(([k,v])=>`<span class="osl-b">${osEsc(k)} ${v}</span>`).join('')}</div></div><i class="ti ti-chevron-down osl-chev"></i></summary><div class="osl-body">${body}</div></details>`;
   });
   box.innerHTML=html+(_osLogData.length>=300?'<div style="font-size:12px;color:#9CA3AF;text-align:center">يُعرض آخر 300 سجل</div>':'');
 }

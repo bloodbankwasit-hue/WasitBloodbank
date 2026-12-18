@@ -164,7 +164,7 @@ function saExtParse(note){
   const out={label:'',bottles:[]}; const t=String(note||'');
   const p=t.split('|').map(x=>x.trim()); 
   const numPart=p.find(x=>/^أرقام القناني\s*:/.test(x)); out.label=p.filter(x=>x!==numPart).join(' — ');
-  if(numPart){ numPart.replace(/^أرقام القناني\s*:/,'').split('؛').forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-])\s*:\s*(\d+)\s*$/.exec(seg); if(m) out.bottles.push({ct:m[1].trim(),bt:m[2],num:m[3]}); }); }
+  if(numPart){ numPart.replace(/^أرقام القناني\s*:/,'').split('؛').forEach(seg=>{ const m=/^\s*(.*?)\s+((?:AB|A|B|O)[+-]?)\s*:\s*(\d+)\s*$/.exec(seg); if(m) out.bottles.push({ct:m[1].trim(),bt:m[2],num:m[3]}); }); }
   return out;
 }
 function saExtOps(l){

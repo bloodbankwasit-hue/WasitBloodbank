@@ -5568,7 +5568,7 @@ async function bbNotifForm(act,id,no,dt){
 // تنبيه الانتهاء: يفتح قائمة القناني المعنية مباشرة (المكوّن + الفصيلة) لتتخذ إجراءً عليها
 async function bbGoSupplyList(ct,bt){
   G('notifModal').classList.remove('on');
-  try{ await bbGoSection('supply'); await loadSupplyByComponent(ct); await loadSupplyList(bt); }catch(e){}
+  try{ if(SUP_BLOOD3.includes(ct)) ct=SUP_BLOOD; await bbGoSection('supply'); await loadSupplyByComponent(ct); await loadSupplyList(bt); }catch(e){}
 }
 // فتح قسم من التنبيهات: على الكمبيوتر الأقسام تُفتح كنافذة (popup) من الرئيسية بزر إغلاق، وعلى الموبايل بالتنقل العادي.
 // الاستدعاء المباشر لـ nav() على الكمبيوتر كان يترك القسم بلا زر رجوع (الصفحة «تتجمد»).
@@ -5663,6 +5663,10 @@ setInterval(refreshExpiryNotifications, 5*60*1000);
 // level is handled entirely by the top "رجوع" button (see goBack()) — no in-page back buttons.
 // ================================================================
 let _supplySelectedComponent = null, _supplySelectedBT = null, _supplyLevel = 1;
+// «دم» = عنوان واحد يجمع الدم الكامل والمضغوط والمفلتر (القيم المخزنة بالقاعدة لا تتغير)
+const SUP_BLOOD='دم', SUP_BLOOD3=['دم كامل','دم مضغوط','دم مفلتر'];
+const supComps=ct=>ct===SUP_BLOOD?SUP_BLOOD3:[ct];
+const supRep=ct=>ct===SUP_BLOOD?'دم كامل':ct;
 
 function _supplyShowLevel(n){
   _supplyLevel = n;
@@ -5788,9 +5792,9 @@ async function loadSupply(){
 async function loadSupplyComponentGrid(){
   _supplySelectedComponent=null;
   let counts=[]; try{ const g=await supplyGroups(); g.groups.forEach(x=>{ for(let i=0;i<x.n;i++) counts.push({component_type:x.c}); }); }catch(e){ toast('تعذر تحميل أعداد الرصيد: '+e.message,'error'); counts=[]; }
-  const compCnt={'دم كامل':0,'دم مضغوط':0,'دم مفلتر':0,'بلازما':0,'صفائح دموية':0,'بروتين بارد':0};
-  (counts||[]).forEach(r=>{ const ct=r.component_type||'دم كامل'; compCnt[ct]=(compCnt[ct]||0)+1; });
-  const compIcons={'دم كامل':BAG,'دم مضغوط':BAG,'دم مفلتر':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
+  const compCnt={[SUP_BLOOD]:0,'بلازما':0,'صفائح دموية':0,'بروتين بارد':0};
+  (counts||[]).forEach(r=>{ let ct=r.component_type||'دم كامل'; if(SUP_BLOOD3.includes(ct)) ct=SUP_BLOOD; compCnt[ct]=(compCnt[ct]||0)+1; });
+  const compIcons={[SUP_BLOOD]:BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
   G('supplyTypeGrid').innerHTML=Object.entries(compCnt).map(([name,n])=>`
     <div class="comp-stock-card ${n===0?'empty-bt':''}" onclick="loadSupplyByComponent('${name}')" style="cursor:pointer">
       <div class="comp-stock-icon">${compIcons[name]||BAG}</div>
@@ -5803,10 +5807,10 @@ async function loadSupplyComponentGrid(){
 // Level 2 — blood types, counted WITHIN the selected component type only
 async function loadSupplyByComponent(componentType){
   _supplySelectedComponent=componentType;
-  const bts=bbNoSign(componentType) ? PLASMA_ABO : ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
-  let counts=[]; try{ const g=await supplyGroups(); g.groups.filter(x=>x.c===componentType).forEach(x=>{ for(let i=0;i<x.n;i++) counts.push({blood_type:x.b}); }); }catch(e){ toast('تعذر تحميل أعداد الرصيد: '+e.message,'error'); counts=[]; }
+  const bts=bbNoSign(supRep(componentType)) ? PLASMA_ABO : ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
+  let counts=[]; try{ const g=await supplyGroups(); g.groups.filter(x=>supComps(componentType).includes(x.c)).forEach(x=>{ for(let i=0;i<x.n;i++) counts.push({blood_type:x.b}); }); }catch(e){ toast('تعذر تحميل أعداد الرصيد: '+e.message,'error'); counts=[]; }
   const cnt={};
-  (counts||[]).forEach(r=>{ const k=bbBt(r.blood_type,componentType); cnt[k]=(cnt[k]||0)+1; });
+  (counts||[]).forEach(r=>{ const k=bbBt(r.blood_type,supRep(componentType)); cnt[k]=(cnt[k]||0)+1; });
   G('supplyGrid').innerHTML=`
     <div style="font-size:18px;font-weight:700;color:#BE123C;margin-bottom:10px">${componentType} — اختر الفصيلة</div>
     <div class="btg">${bts.map(bt=>`<div class="stock-bt ${(cnt[bt]||0)===0?'empty-bt':''}" onclick="loadSupplyList('${bt}')">
@@ -5895,7 +5899,7 @@ async function bbAttachSuffix(rows){
   }catch(e){}
   return rows;
 }
-function bloodBagCard(r, onclickJs, noChk){
+function bloodBagCard(r, onclickJs, noChk, showComp){
   const color=bottleExpiryColor(r.draw_date, r.expiry_date);   // halo (glass frame): expiry status
   const liquid=bottleLiquidColor(r.component_type);             // contents: component type
   return `<div class="bb-card-wrap">
@@ -5903,7 +5907,7 @@ function bloodBagCard(r, onclickJs, noChk){
     <div class="bb-card" onclick="${onclickJs}">
       <svg viewBox="68 34 228 298" class="bb-svg"><use href="#bb-halo" fill="${color}" stroke="${color}"/><use href="#bb-sep"/><use href="#bb-liquid" fill="${liquid}"/><use href="#bb-label"/></svg>
       <div class="bb-num">${bbBnLabel(r)}</div>${bbIsPool(r)?`<div style="font-size:12.5px;color:#475569;line-height:1.3;word-break:break-word">${esc(r.pool_numbers)}</div>`:''}
-      <div class="bb-bt">${bbBt(r.blood_type,r.component_type)||'—'} ${r.component_type&&r.component_type!=='دم كامل'?'· '+r.component_type:''}</div>
+      <div class="bb-bt">${bbBt(r.blood_type,r.component_type)||'—'} ${r.component_type&&(showComp||r.component_type!=='دم كامل')?'· '+r.component_type:''}</div>
       <div class="bb-dates">
         <span>سحب: ${fd(r.draw_date)}</span>
         <span>نفاد: ${fd(r.expiry_date)}</span>
@@ -5914,8 +5918,8 @@ function bloodBagCard(r, onclickJs, noChk){
 
 async function loadSupplyList(bt){
   _supplySelectedBT = bt;
-  const ct=_supplySelectedComponent||'دم كامل';
-  let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,draw_date,expiry_date,pool_numbers,donors(full_name)').eq('status','in_stock').in('blood_type',bbNoSign(ct)?[bt,bt+'+',bt+'-']:[bt]).eq('component_type',ct).eq('is_deleted',false)); data.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||''))); }catch(e){ toast('تعذر تحميل القائمة: '+e.message,'error'); }
+  const ct=_supplySelectedComponent||SUP_BLOOD, ctR=supRep(ct);
+  let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,draw_date,expiry_date,pool_numbers,donors(full_name)').eq('status','in_stock').in('blood_type',bbNoSign(ctR)?[bt,bt+'+',bt+'-']:[bt]).in('component_type',supComps(ct)).eq('is_deleted',false)); data.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||''))); }catch(e){ toast('تعذر تحميل القائمة: '+e.message,'error'); }
   const titleBar=`<div style="font-size:18px;font-weight:700;color:#BE123C;margin-bottom:10px">${ct} — فصيلة ${bt} — ${(data||[]).length} قنينة</div>`;
   if(data&&data.length){ await bbAttachSuffix(data);
     const bar=`<div id="supplyBulkBar" style="display:none;position:sticky;top:0;z-index:5;background:#1a1a1a;color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;align-items:center;justify-content:space-between;gap:8px">
@@ -5926,7 +5930,7 @@ async function loadSupplyList(bt){
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="clearSupplyBulkSelection()">إلغاء التحديد</button>
       </div>
     </div>`;
-    G('supplyList').innerHTML=titleBar+`${bar}${selAllRow('sup-chk','updateSupplyBulkBar')}<div class="bb-grid">${data.map(r=>bloodBagCard(r,`openBottleDetail('${r.id}')`)).join('')}</div>`;
+    G('supplyList').innerHTML=titleBar+`${bar}${selAllRow('sup-chk','updateSupplyBulkBar')}<div class="bb-grid">${data.map(r=>bloodBagCard(r,`openBottleDetail('${r.id}')`,false,ct===SUP_BLOOD)).join('')}</div>`;
   } else {
     G('supplyList').innerHTML=titleBar+'<div class="empty"><i class="ti ti-package"></i><p>لا توجد قناني من فصيلة '+bt+'</p></div>';
   }
