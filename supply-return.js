@@ -1,14 +1,16 @@
 // ================================================================
-// الاسترجاع (التجهيز) — قنينة رجعت من المريض الذي سُحبت له أو من المستشفى فتُضاف لرصيد التجهيز.
+// الاسترجاع (التجهيز) — قنينة رجعت من المريض الذي سُحبت له أو من المستشفى فتُضاف للرصيد الخارجي (دم كامل).
 // نافذة: المستشفى (قائمة) + عدد القناني (أي أرقام عربية/إنكليزية تُحوَّل إنكليزية) + ملاحظات، ثم تتولّد أسطر بعدد القناني.
 // كل سطر: رقم القنينة (يدوي) ← إن كانت مجهَّزة سابقاً تُملأ بياناتها تلقائياً (وتُقفل حتى لا تُغيَّر فصيلة قنينة معروفة)،
 //   وإن لم تكن مسجّلة أصلاً تُدخل بياناتها يدوياً (الفصيلة، نوع القنينة، المكوّن، تاريخ السحب، تاريخ النفاد) وتُضاف كقنينة جديدة.
-// الحفظ: المجهَّزة سابقاً تُرجَع بنفس دالة «إرجاع القنينة للرصيد» الموجودة بالأرشيف (dispatch_remove_bottle)، فتعود للرصيد في مكانها الطبيعي.
+// الحفظ: الاسترجاع للدم الكامل فقط، وتُضاف القناني دائماً إلى «الرصيد الخارجي» (أعداد فقط) بدالة opening_stock_return (الكل أو لا شيء).
+//   سجل القنينة المجهَّزة سابقاً يبقى «مجهَّزة» بالنظام وأرشيف التجهيز مع ملاحظة «رجعت للرصيد الخارجي»، وتُوثَّق العملية بأرشيف الاسترجاع.
 // مطابقة القناني تحتاج اتصالاً (تُقرأ من الخادم)؛ لا يُحفظ شيء قبل أن يكتمل كل الأسطر.
 // ================================================================
 const SRV_COMPS = [ ['دم كامل','دم كامل'], ['دم مضغوط','دم مضغوط'], ['دم مفلتر','دم مفلتر'], ['بلازما','بلازما'], ['صفائح دموية','صفيحات دموية'], ['بروتين بارد','Cryo'] ];
 const SRV_BTYPES = ['مفلتر','ريفيوس','رباعي','رباعي SAG','ثنائي','أحادي','تريما'];
 const SRV_BT8 = ['A+','A-','B+','B-','O+','O-','AB+','AB-'], SRV_ABO = ['A','B','AB','O'];
+const SRV_WB = ['دم كامل','دم مضغوط','دم مفلتر'], SRV_RET_MARK = 'رجعت للرصيد الخارجي';
 const SRV_SANE = 500, SRV_PATIENT = '__patient__', SRV_PATIENT_LBL = 'المريض / المتبرع (استرجاع مباشر)';
 const srvRid=()=>{ try{ return crypto.randomUUID(); }catch(e){ return 'r'+Date.now()+Math.random().toString(36).slice(2,8); } };
 let _srvRows = [], _srvSeq = 0, _srvBusy = false;
@@ -80,7 +82,7 @@ function srvEnsureModal(){
       </div>
       <div class="modal-foot">
         <button class="btn" onclick="srvClose()"><i class="ti ti-x"></i> إلغاء</button>
-        <button class="btn btn-p" id="srv-go" onclick="srvSubmit()" disabled><i class="ti ti-check"></i> إضافة للرصيد</button>
+        <button class="btn btn-p" id="srv-go" onclick="srvSubmit()" disabled><i class="ti ti-check"></i> إضافة للرصيد الخارجي</button>
       </div></div>`;
     document.body.appendChild(m);
   }
@@ -143,10 +145,10 @@ function srvAddRow(){
     <div class="srv-grid">
       <div class="srv-num"><span class="srv-lbl">رقم القنينة</span><input type="text" inputmode="numeric" id="srvn-${id}" placeholder="اكتب الرقم" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="srvLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();srvLookup(${id},true)}"></div>
       <div><span class="srv-lbl">الفصيلة</span><select id="srvb-${id}" onchange="srvEdit(${id})"></select></div>
-      <div><span class="srv-lbl">نوع القنينة</span><select id="srvt-${id}" onchange="srvEdit(${id})"></select></div>
+      <div id="srvw-t-${id}" style="display:none"><span class="srv-lbl">نوع القنينة</span><select id="srvt-${id}" onchange="srvEdit(${id})"></select></div>
       <div><span class="srv-lbl">نوع المكوّن</span><select id="srvc-${id}" onchange="srvCompChange(${id})"></select></div>
-      <div><span class="srv-lbl">تاريخ السحب</span><input type="date" id="srvd-${id}" onchange="srvEdit(${id})"></div>
-      <div><span class="srv-lbl">تاريخ النفاد</span><input type="date" id="srve-${id}" onchange="srvEdit(${id})"></div>
+      <div id="srvw-d-${id}" style="display:none"><span class="srv-lbl">تاريخ السحب</span><input type="date" id="srvd-${id}" onchange="srvEdit(${id})"></div>
+      <div id="srvw-e-${id}" style="display:none"><span class="srv-lbl">تاريخ النفاد</span><input type="date" id="srve-${id}" onchange="srvEdit(${id})"></div>
     </div>
     <div class="srv-info" id="srvi-${id}"></div>`;
   G('srv-rows').appendChild(d);
@@ -164,11 +166,12 @@ function srvDelRow(id){
 
 // تعبئة القوائم المنسدلة للسطر بالقيم (v = {bt, type, comp, draw, exp}) مع الحفاظ على المختار
 function srvFillSelects(id, v){
-  const comp = v.comp!==undefined ? v.comp : (G('srvc-'+id)?.value||'');
+  const comp = v.comp!==undefined ? v.comp : (G('srvc-'+id)?.value||'دم كامل');
   const opt=(val,txt,sel)=>'<option value="'+srvEsc(val)+'"'+(sel?' selected':'')+'>'+srvEsc(txt)+'</option>';
   const cEl=G('srvc-'+id), tEl=G('srvt-'+id), bEl=G('srvb-'+id);
   const cur={ c:comp, t:v.type!==undefined?v.type:tEl.value, b:v.bt!==undefined?v.bt:bEl.value };
-  cEl.innerHTML='<option value="">— اختر —</option>'+SRV_COMPS.map(c=>opt(c[0],c[1],c[0]===cur.c)).join('');
+  const cc0=cur.c||'دم كامل';   // الاسترجاع للدم الكامل فقط: القائمة مقفلة على «دم كامل» (وتُظهر مكوّن القنينة المجهَّزة فقط للاطلاع)
+  cEl.innerHTML=SRV_COMPS.filter(c=>c[0]==='دم كامل'||c[0]===cc0).map(c=>opt(c[0],c[1],c[0]===cc0)).join('');
   tEl.innerHTML='<option value="">— اختر —</option>'+SRV_BTYPES.concat(typeof bbCbtNames==='function'?bbCbtNames():[]).map(t=>opt(t,t,t===cur.t)).join('');
   const list=srvBtList(cur.c); let bv=cur.b; if(bv && !list.includes(bv)){ const stripped=String(bv).replace(/[+\-−]/g,''); bv = list.includes(stripped)?stripped:''; }
   bEl.innerHTML='<option value="">— اختر —</option>'+list.map(b=>opt(b,b,b===bv)).join('');
@@ -209,7 +212,9 @@ async function srvLookup(id,enter){
       const sts=[...new Set(rows.map(x=>srvStLbl(x.status)))].join('، ');
       return bad('⛔ القنينة '+num+' موجودة بحالة «'+sts+'» وليست مجهَّزة — لا تُسترجع (إن كانت قنينة مختلفة بنفس الرقم راجع المسؤول)');
     }
-    r.mode='match'; r.cands=disp;
+    const okC=disp.filter(x=>SRV_WB.includes(x.component_type||'دم كامل'));
+    if(!okC.length) return bad('⛔ القنينة '+num+' مكوّنها «'+srvCompLbl(disp[0].component_type||'دم كامل')+'» — الاسترجاع للدم الكامل فقط ولا تُسترجع المكوّنات');
+    r.mode='match'; r.cands=okC;
     srvResolveAll();
     if(enter && r.pick) srvNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
@@ -246,31 +251,26 @@ function srvEdit(id){ const r=_srvRows.find(x=>x.id===id); if(r && !r.done){ srv
 
 // حالة السطر: ok / bad / '' (ناقص) + رسالة
 function srvRowState(r){
-  if(r.done) return {st:'done', msg:r.queued?'✓ أُضيفت (بالطابور — تُنفَّذ عند عودة الاتصال)':'✓ أُضيفت للرصيد'};
+  if(r.done) return {st:'done', msg:r.queued?'✓ أُضيفت (بالطابور — تُنفَّذ عند عودة الاتصال)':'✓ أُضيفت للرصيد الخارجي'};
   if(!r.num) return {st:'', msg:''};
   if(r.mode==='bad') return {st:'bad', msg:r.err};
   if(!r.mode) return {st:'', msg:''};
   const today=bbToday();
-  const dupNum=_srvRows.some(x=>x!==r && x.num && String(x.num)===String(r.num) && x.mode==='new' && r.mode==='new' && (x.id<r.id) && G('srvc-'+x.id)?.value===G('srvc-'+r.id)?.value);
+  const dupNum=_srvRows.some(x=>x!==r && x.num && String(x.num)===String(r.num) && x.mode==='new' && r.mode==='new' && (x.id<r.id));
   if(r.mode==='match'){
     if(r.err) return {st:'bad', msg:r.err};
     if(!r.pick){ return {st:'', msg:'اختر المكوّن المسترجع للقنينة '+r.num}; }
     const p=r.pick, w=[];
-    if(p.expiry_date && p.expiry_date<today) w.push('⚠️ منتهية الصلاحية — ستُنقل تلقائياً إلى التالفة بعد الإضافة');
+    if(String(p.bottle_note||'').includes(SRV_RET_MARK)) w.push('⚠️ سبق استرجاعها للرصيد الخارجي — تأكد أنها جُهِّزت منه ثم رجعت');
     const h=srvHeader();
     if(h.ok && h.hosp!==SRV_PATIENT && p.dispatch_hospital && String(p.dispatch_hospital).trim()!==h.hosp) w.push('⚠️ كانت مجهَّزة إلى «'+p.dispatch_hospital+'» وليس «'+h.hosp+'»');
     return {st:'ok', msg:w.join(' — '), warn:w.length>0};
   }
   // new
-  const v=srvVals(r.id), miss=[];
-  if(!v.comp) miss.push('نوع المكوّن'); if(!v.type) miss.push('نوع القنينة'); if(!v.bt) miss.push('الفصيلة'); if(!v.draw) miss.push('تاريخ السحب'); if(!v.exp) miss.push('تاريخ النفاد');
-  if(dupNum) return {st:'bad', msg:'⛔ نفس الرقم والمكوّن مكرر بسطر آخر'};
-  if(miss.length) return {st:'', msg:'قنينة غير مسجّلة سابقاً — أكمل: '+miss.join('، ')};
-  if(v.draw>today) return {st:'bad', msg:'⛔ تاريخ السحب بالمستقبل'};
-  if(v.exp<v.draw) return {st:'bad', msg:'⛔ تاريخ النفاد قبل تاريخ السحب'};
-  const w=['قنينة غير مسجّلة سابقاً — ستُضاف كقنينة جديدة بالرصيد'];
-  if(v.exp<today) w.push('⚠️ منتهية الصلاحية — ستُنقل تلقائياً إلى التالفة بعد الإضافة');
-  return {st:'ok', msg:w.join(' — '), warn:v.exp<today};
+  const v=srvVals(r.id);
+  if(dupNum) return {st:'bad', msg:'⛔ نفس الرقم مكرر بسطر آخر'};
+  if(!v.bt) return {st:'', msg:'قنينة غير مسجّلة سابقاً — اختر الفصيلة'};
+  return {st:'ok', msg:'قنينة غير مسجّلة سابقاً — ستُضاف للرصيد الخارجي (دم كامل) فقط', warn:false};
 }
 function srvVals(id){ return { bt:G('srvb-'+id)?.value||'', type:G('srvt-'+id)?.value||'', comp:G('srvc-'+id)?.value||'', draw:G('srvd-'+id)?.value||'', exp:G('srve-'+id)?.value||'' }; }
 
@@ -294,8 +294,9 @@ function srvPaint(r){
       if((r.sameComp||[]).length>1) h+=' <select onchange="srvPickCand('+r.id+',this.value)" style="font-size:15px;min-height:38px;width:auto;padding:3px 8px">'+r.sameComp.map(x=>'<option value="'+x.id+'"'+(x.id===p.id?' selected':'')+'>'+srvEsc((x.unit_suffix||'—')+(x.dispatch_date?' · '+bbDmy(x.dispatch_date):'')+(x.dispatch_hospital?' · '+x.dispatch_hospital:''))+'</option>').join('')+'</select>';
       info.innerHTML=h;
     } else { srvLock(r.id,true); info.textContent=''; }
-  } else if(r.mode==='new' && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=false; info.textContent=''; }
-  else if(!r.mode && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=false; info.textContent=''; }
+  } else if(r.mode==='new' && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=true; info.textContent=''; }
+  else if(!r.mode && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=true; info.textContent=''; }
+  { const sh=(r.mode==='match')?'':'none'; ['t','d','e'].forEach(k=>{ const w=G('srvw-'+k+'-'+r.id); if(w) w.style.display=sh; }); }
   const s=srvRowState(r);
   row.className='srv-row'+(s.st==='ok'?' ok':s.st==='bad'?' bad':s.st==='done'?' done':'');
   msg.style.color = s.st==='bad' ? '#B91C1C' : (s.warn ? '#B45309' : (s.st==='ok'||s.st==='done' ? '#166534' : '#B45309'));
@@ -328,58 +329,56 @@ async function srvSubmit(){
   const sts=_srvRows.map(srvRowState);
   if(!todo.length || _srvRows.length!==h.cnt || sts.some(s=>s.st!=='ok' && s.st!=='done')){ toast('أكمل كل الأسطر ليتطابق العدد','error'); return; }
   // لا تكرار (نفس القنينة بسطرين)
-  const keys=todo.map(r=> r.mode==='match' ? 'm:'+r.pick.id : 'n:'+r.num+':'+G('srvc-'+r.id).value);
+  const keys=todo.map(r=> r.mode==='match' ? 'm:'+r.pick.id : 'n:'+r.num);
   if(new Set(keys).size!==keys.length){ toast('قنينة مكررة بأكثر من سطر','error'); return; }
-  const nNew=todo.filter(r=>r.mode==='new').length, nExp=todo.filter(r=>srvRowState(r).warn).length;
+  const nNew=todo.filter(r=>r.mode==='new').length, nWarn=todo.filter(r=>srvRowState(r).warn).length;
   const nums=todo.map(r=>r.num).join('، ');
   const src = h.hosp===SRV_PATIENT ? 'المريض/المتبرع مباشرة' : 'مستشفى «'+h.label+'»';
-  if(!(await bbConfirm('تأكيد استرجاع '+todo.length+' قنينة ('+nums+') من '+src+' وإضافتها لرصيد التجهيز؟'
-      +(nNew?'\n• '+nNew+' منها غير مسجّلة سابقاً وستُضاف كقنينة جديدة.':'')
-      +(nExp?'\n• '+nExp+' منتهية الصلاحية وستنتقل تلقائياً للتالفة.':'')))) return;
+  // الفصيلة لكل سطر (القنينة المسجّلة: من سجلها، غير المسجّلة: من اختيارك)
+  const btOf=r=> r.mode==='match' ? (bbBt(r.pick.blood_type, r.pick.component_type||'دم كامل')||'') : srvVals(r.id).bt;
+  const byBt={}; todo.forEach(r=>{ const b=btOf(r); byBt[b]=(byBt[b]||0)+1; });
+  if(Object.keys(byBt).some(b=>!SRV_BT8.includes(b))){ toast('فصيلة قنينة غير صالحة — راجع الأسطر','error'); return; }
+  if(!(await bbConfirm('تأكيد استرجاع '+todo.length+' قنينة ('+nums+') من '+src+' وإضافتها إلى «الرصيد الخارجي» كدم كامل؟\n'+Object.entries(byBt).map(([b,n])=>b+': '+n).join(' — ')
+      +'\nسجل القناني المجهَّزة سابقاً يبقى «مجهَّزة» بأرشيف التجهيز، وتُوثَّق هذه العملية بأرشيف الاسترجاع.'
+      +(nNew?'\n• '+nNew+' منها غير مسجّلة سابقاً وتُضاف للرصيد الخارجي فقط.':'')
+      +(nWarn?'\n• '+nWarn+' عليها تنبيه (راجع الأسطر).':'')))) return;
   _srvBusy=true; srvProgress(); load(true);
   const _q0=(typeof bbqEnter==='function')?bbqEnter():null;
-  const today=bbToday(), done=[]; let failed=null;
-  const noteTxt=(extra)=>'مسترجعة من '+src+' بتاريخ '+srvDmy(today)+(h.notes?': '+h.notes:'')+(extra?' — '+extra:'');
+  const today=bbToday();
+  const noteTxt=(extra)=>SRV_RET_MARK+' — مسترجعة من '+src+' بتاريخ '+srvDmy(today)+(h.notes?': '+h.notes:'')+(extra?' — '+extra:'');
   try{
+    // 1) الرصيد الخارجي بعملية واحدة (الكل أو لا شيء): إن فشلت لا يتغيّر شيء
+    const rr=await db.rpc('opening_stock_return',{p_items:Object.entries(byBt).map(([b,n])=>({b,n}))});
+    if(rr.error){
+      const t=String(rr.error.message||rr.error);
+      toast('⛔ لم تُضف القناني: '+(/opening_stock_return|could not find|PGRST202|42883/i.test(t)?'شغّل ملف SQL «opening-return.sql» في Supabase أولاً':t),'error',9000);
+      return;
+    }
+    const queued=!!rr._queued, done=[];
+    // 2) توثيق: ملاحظة على سجل القنينة المجهَّزة (يبقى مجهَّزة) + صف الأرشيف
     for(const r of todo){
-      try{
-        if(r.mode==='match'){
-          const p=r.pick;
-          const cur=await db.from('blood_donations').select('id,status,bottle_note').eq('id',p.id).single();
-          if(cur.error) throw cur.error;
-          if(!cur.data || cur.data.status!=='dispatched') throw new Error('القنينة '+r.num+' لم تعد مجهَّزة (تغيّرت حالتها) — أغلق وأعد الفتح');
-          const rr=await db.rpc('dispatch_remove_bottle',{p_id:p.id});
-          if(rr.error) throw rr.error;
-          r.queued=!!rr._queued;
-          const nt=(cur.data.bottle_note?cur.data.bottle_note+' | ':'')+noteTxt('');
+      if(r.mode==='match'){
+        const p=r.pick, bt=btOf(r);
+        try{
+          const cur=await db.from('blood_donations').select('bottle_note').eq('id',p.id).single();
+          const nt=((cur.data&&cur.data.bottle_note)?cur.data.bottle_note+' | ':'')+noteTxt('');
           const un=await db.from('blood_donations').update({bottle_note:nt}).eq('id',p.id);
           if(un.error) console.log('return note:',un.error.message);
-          done.push({num:r.num,id:p.id,comp:p.component_type||'دم كامل',kind:'returned',from:p.dispatch_hospital||p.dispatch_patient||null});
-        } else {
-          const v=srvVals(r.id);
-          const row={ bottle_number:Number(r.num), bottle_type:v.type, blood_type:v.bt, component_type:v.comp, draw_date:v.draw, donation_date:v.draw, expiry_date:v.exp,
-                      serology_result:'Negative', status:'in_stock', bottle_note:noteTxt('لم تكن مسجّلة سابقاً'), created_by:SES?.user?.id };
-          const ins=await db.from('blood_donations').insert(row);
-          if(ins.error) throw ins.error;
-          r.queued=!!ins._queued;
-          done.push({num:r.num,comp:v.comp,kind:'new'});
-        }
-        r.done=true; srvPaint(r);
-      }catch(e){ failed={r,e}; break; }
+        }catch(e){ console.log('return note:',e); }
+        done.push({num:r.num,id:p.id,comp:'دم كامل',bt,kind:'returned',ext:true,from:p.dispatch_hospital||p.dispatch_patient||null});
+      } else {
+        done.push({num:r.num,comp:'دم كامل',bt:btOf(r),kind:'new',ext:true});
+      }
+      r.queued=queued; r.done=true; srvPaint(r);
     }
-    if(done.length){
-      try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'supply_return',record_id:null,
-        new_values:{rid:srvRid(),hospital:h.hosp===SRV_PATIENT?null:h.label,source:h.hosp===SRV_PATIENT?'patient':'hospital',notes:h.notes||null,count:done.length,bottles:done}}); }catch(e){ console.log('return audit:',e); }
-    }
-    if(failed){
-      toast('⛔ توقّف عند القنينة '+failed.r.num+': '+(failed.e.message||failed.e)+(done.length?' — أُضيفت قبلها '+done.length+' (تظهر بالأخضر)، أصلح السطر ثم احفظ لإكمال الباقي':''),'error',10000);
-      srvPaint(failed.r);
-    } else {
-      toast('✅ أُضيفت '+done.length+' قنينة مسترجعة لرصيد التجهيز'+(nExp?' — '+nExp+' منتهية الصلاحية ستنتقل للتالفة':''),'success',6000);
-      srvClose();
-    }
-    if(done.length && typeof _supplyRefreshCurrentLevel==='function'){ try{ await _supplyRefreshCurrentLevel(); }catch(e){} }
-    try{ if(done.length && G('supplyArchModal')?.classList.contains('on') && typeof saLoad==='function') await saLoad(); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'supply_return',record_id:null,
+      new_values:{rid:srvRid(),hospital:h.hosp===SRV_PATIENT?null:h.label,source:h.hosp===SRV_PATIENT?'patient':'hospital',notes:h.notes||null,count:done.length,target:'external',bottles:done}}); }catch(e){ console.log('return audit:',e); }
+    toast('✅ أُضيفت '+done.length+' قنينة (دم كامل) إلى الرصيد الخارجي','success',6000);
+    srvClose();
+    try{ if(typeof osLoadRows==='function' && G('openingStockModal')?.classList.contains('on')){ await osLoadRows(); if(typeof osRender==='function') osRender(); } }catch(e){}
+    try{ if(G('supplyArchModal')?.classList.contains('on') && typeof saLoad==='function') await saLoad(); }catch(e){}
+  }catch(e){
+    toast('⛔ تعذر الاسترجاع: '+(e.message||e)+' — لم يتغيّر شيء','error',9000);
   }finally{ _srvBusy=false; load(false); srvProgress(); if(_q0!==null && typeof bbqLeave==='function') await bbqLeave(_q0); }
 }
 
