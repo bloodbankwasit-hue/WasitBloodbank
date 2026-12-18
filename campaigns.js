@@ -169,10 +169,7 @@ async function loadCampaigns(){
     counts[s.campaign_id][s.status]=(counts[s.campaign_id][s.status]||0)+1;
   });
   const allList=camps||[];
-  const nB=allList.filter(c=>c.campaign_kind==='branch').length, nV=allList.length-nB;
-  const fb=G('campFilterBar');
-  if(fb) fb.innerHTML=[['all','الكل ('+allList.length+')'],['volunteer','🚐 الطوعية ('+nV+')'],['branch','🏥 حملات الفروع ('+nB+')']].map(([k,l])=>`<span onclick="campSetFilter('${k}')" style="padding:6px 14px;border-radius:20px;cursor:pointer;font-weight:700;font-size:14.5px;${_campFilter===k?'background:#BE123C;color:#fff':'background:#F3F4F6;color:#374151'}">${l}</span>`).join('');
-  const list=allList.filter(c=>_campFilter==='all'||(_campFilter==='branch'?c.campaign_kind==='branch':c.campaign_kind!=='branch'));
+  const list=allList.filter(c=>c.campaign_kind!=='branch');   // ميزة حملات الفروع أُلغيت
   if(!list.length){
     G('campArchiveList').innerHTML='<div class="empty"><i class="ti ti-bus"></i><p>لا توجد حملات مسجّلة بعد</p></div>';
     return;
@@ -181,9 +178,9 @@ async function loadCampaigns(){
     const cnt=counts[c.id]||{reserved:0,drawn:0,damaged:0,returned:0};
     const total=cnt.reserved+cnt.drawn+cnt.damaged+cnt.returned;
     return `<div class="flow-card" onclick="openCampaignTracking('${c.id}','${sq(c.name)}')" style="cursor:pointer">
-      <div class="fc-av">${c.campaign_kind==='branch'?'🏥':'🚐'}</div>
+      <div class="fc-av">🚐</div>
       <div style="flex:1">
-        <div class="fc-name">${esc(c.name)} ${c.campaign_kind==='branch'?'<span class="pill pb" style="font-size:12px">حملة فرع</span>':''}</div>
+        <div class="fc-name">${esc(c.name)}</div>
         <div class="fc-sub">${fd(c.campaign_date)} ${c.location?'| '+esc(c.location):''} | إجمالي: ${total} — بانتظار: ${cnt.reserved} — نجح: ${cnt.drawn} — تالف: ${cnt.damaged}${cnt.returned?' — مرجّع: '+cnt.returned:''}</div>
       </div>
     </div>`;
