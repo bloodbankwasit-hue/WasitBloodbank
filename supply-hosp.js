@@ -253,44 +253,76 @@ function shdEnsureModal(){
   const m = document.createElement('div');
   m.className='overlay'; m.id='supplyDestroyModal';
   m.innerHTML = `<style>
-    #supplyDestroyModal .modal{overflow-x:hidden}
-    #supplyDestroyModal input,#supplyDestroyModal select{font-size:22px;min-height:56px;padding:10px 14px;box-sizing:border-box}
-    #supplyDestroyModal .modal-body{overflow-x:hidden;min-width:0}
-    #supplyDestroyModal .shd-head{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:start;direction:rtl}
-    #supplyDestroyModal .shd-head>*{min-width:0}
-    #supplyDestroyModal .shd-head input,#supplyDestroyModal .shd-head select{width:100%;box-sizing:border-box;min-width:0}
-    #supplyDestroyModal .shd-row{display:grid;grid-template-columns:34px 130px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:7px 10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:7px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
+    #supplyDestroyModal .modal{overflow-x:hidden;padding:0;border-radius:20px;display:flex;flex-direction:column;background:#F8FAFC}
+    #supplyDestroyModal .modal-title{margin:0;padding:16px 20px;background:linear-gradient(135deg,#9F1239,#E11D48);color:#fff;font-size:19px;gap:10px}
+    #supplyDestroyModal .modal-title .shd-ic{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+    #supplyDestroyModal .modal-title .bb-back-btn{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)}
+    #supplyDestroyModal .modal-body{overflow-x:hidden;overflow-y:auto;min-width:0;padding:16px 18px;flex:1}
+    #supplyDestroyModal .modal-foot{background:#fff;padding:12px 18px 16px}
+    #supplyDestroyModal input,#supplyDestroyModal select{font-size:20px;min-height:54px;padding:8px 14px;box-sizing:border-box;border-radius:12px;border:1.5px solid #D1D5DB;background:#fff;width:100%;min-width:0}
+    #supplyDestroyModal input:focus,#supplyDestroyModal select:focus{outline:none;border-color:#E11D48;box-shadow:0 0 0 3px rgba(225,29,72,.15)}
+    #supplyDestroyModal .shd-note{display:flex;gap:8px;align-items:flex-start;background:#FFF1F2;border:1px solid #FECDD3;color:#9F1239;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.7;margin-bottom:12px}
+    #supplyDestroyModal .shd-card{background:#fff;border:1px solid #E5E7EB;border-radius:16px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+    #supplyDestroyModal .shd-head{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start;direction:rtl}
+    #supplyDestroyModal .shd-head label{display:block;font-size:14px;font-weight:700;color:#475569;margin-bottom:6px}
+    #supplyDestroyModal .shd-head small{color:#94A3B8;font-weight:600}
+    #supplyDestroyModal .shd-pw{position:sticky;top:-16px;z-index:3;background:#F8FAFC;padding:12px 0 8px;margin-top:6px}
+    #supplyDestroyModal .shd-bar{position:relative;height:8px;border-radius:99px;background:#E2E8F0;overflow:hidden}
+    #supplyDestroyModal .shd-bar div{position:static;display:block;height:100%;width:0;background:linear-gradient(90deg,#22C55E,#16A34A);border-radius:99px;transition:width .25s}
+    #supplyDestroyModal #shd-prog{margin-top:7px;font-size:14.5px;font-weight:700;color:#334155}
+    #supplyDestroyModal .shd-row{display:grid;grid-template-columns:38px 200px minmax(0,1fr) 46px;gap:10px;align-items:center;padding:10px 12px;border:1.5px solid #E5E7EB;border-radius:14px;margin-bottom:9px;background:#fff;direction:rtl;box-sizing:border-box;width:100%;transition:border-color .15s,background .15s}
     #supplyDestroyModal .shd-row>*{min-width:0}
-    #supplyDestroyModal .shd-row input{width:100%;box-sizing:border-box}
     #supplyDestroyModal .shd-row.ok{border-color:#86EFAC;background:#F0FDF4}
-    #supplyDestroyModal .shd-row.bad{border-color:#FECACA;background:#FEF2F2}
-    #supplyDestroyModal .shd-n{font-weight:800;color:#9CA3AF;text-align:center}
-    #supplyDestroyModal .shd-info{font-size:22px;font-weight:700;color:#374151;min-height:22px;overflow-wrap:anywhere}
-    #supplyDestroyModal .shd-msg{grid-column:2 / -1;font-size:13.5px;font-weight:600;margin-top:-2px}
-    #supplyDestroyModal .shd-hint{border:1.5px dashed #D1D5DB;border-radius:12px;padding:26px 12px;text-align:center;color:#6B7280;font-size:15px}
-    @media(max-width:760px){ #supplyDestroyModal .shd-head{grid-template-columns:1fr 1fr} #supplyDestroyModal .shd-row{grid-template-columns:28px 100px minmax(0,1fr) 30px} }
+    #supplyDestroyModal .shd-row.bad{border-color:#FCA5A5;background:#FEF2F2}
+    #supplyDestroyModal .shd-n{width:34px;height:34px;border-radius:50%;background:#F1F5F9;color:#64748B;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:15px}
+    #supplyDestroyModal .shd-row.ok .shd-n{background:#22C55E;color:#fff}
+    #supplyDestroyModal .shd-row.bad .shd-n{background:#EF4444;color:#fff}
+    #supplyDestroyModal .shd-info{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+    #supplyDestroyModal .shd-info:empty::before{content:'الفصيلة ونوع القنينة تظهر هنا تلقائياً';color:#9CA3AF;font-size:14px;font-weight:600}
+    #supplyDestroyModal .shd-chip{display:inline-flex;align-items:center;padding:4px 12px;border-radius:99px;background:#F1F5F9;color:#334155;font-weight:800;font-size:16px;border:1px solid #E2E8F0}
+    #supplyDestroyModal .shd-chip.bt{background:#FFE4E6;color:#BE123C;border-color:#FDA4AF;font-size:20px;padding:3px 14px}
+    #supplyDestroyModal .shd-chip.cp{background:#E0F2FE;color:#075985;border-color:#BAE6FD}
+    #supplyDestroyModal .shd-info select{font-size:15px;min-height:40px;padding:4px 8px;width:auto}
+    #supplyDestroyModal .shd-del{width:46px;height:46px;min-width:46px;padding:0;display:flex;align-items:center;justify-content:center;color:#B91C1C;border-radius:12px;font-size:18px}
+    #supplyDestroyModal .shd-msg{grid-column:2 / -1;font-size:14px;font-weight:700;margin-top:-2px}
+    #supplyDestroyModal .shd-msg:empty{display:none}
+    #supplyDestroyModal .shd-hint{border:2px dashed #CBD5E1;border-radius:16px;padding:30px 12px;text-align:center;color:#64748B;font-size:15px;background:#fff}
+    #supplyDestroyModal #shd-go{background:#BE123C;border-color:#BE123C;color:#fff;font-weight:800;font-size:17px;padding:12px 22px;border-radius:12px}
+    #supplyDestroyModal #shd-go:disabled{background:#E5E7EB;border-color:#E5E7EB;color:#9CA3AF}
+    @media(max-width:640px){
+      #supplyDestroyModal .shd-head{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+      #supplyDestroyModal .shd-head .shd-rs{grid-column:1 / -1}
+      #supplyDestroyModal .shd-row{grid-template-columns:36px minmax(0,1fr) 46px;row-gap:8px}
+      #supplyDestroyModal .shd-row .shd-del{grid-column:3;grid-row:1}
+      #supplyDestroyModal .shd-row .shd-info{grid-column:1 / -1;grid-row:2}
+      #supplyDestroyModal .shd-row .shd-msg{grid-column:1 / -1;grid-row:3}
+      #supplyDestroyModal .modal-title{font-size:17px;padding:14px 14px}
+    }
   </style>
-  <div class="modal" style="width:min(1100px,98vw);max-height:94vh">
-    <div class="modal-title"><i class="ti ti-trash"></i> إتلاف — من رصيد التجهيز</div>
+  <div class="modal" style="width:min(980px,98vw);max-height:94vh">
+    <div class="modal-title"><span class="shd-ic"><i class="ti ti-trash"></i></span> إتلاف — من رصيد التجهيز</div>
     <div class="modal-body">
-      <div class="shd-head">
-        <div class="fgrp"><label>عدد القناني *</label>
+      <div class="shd-note"><i class="ti ti-info-circle" style="font-size:19px;flex:none"></i><span>القناني المُتلَفة تُسحب من الرصيد وتنتقل إلى «مخزن القناني التالفة» تحت مجلد «المُتلَفة من التجهيز».</span></div>
+      <div class="shd-card"><div class="shd-head">
+        <div><label>عدد القناني *</label>
           <input type="text" inputmode="numeric" id="shd-cnt" placeholder="مثال: 5" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'');shdBuild()"></div>
-        <div class="fgrp"><label>نوع المكوّن * <small style="color:#6B7280;font-weight:600">(لكل القناني)</small></label>
+        <div><label>نوع المكوّن * <small>(لكل القناني)</small></label>
           <select id="shd-comp" onchange="shdBuild();shdApplyAll()">${SHP_COMPS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
-        <div class="fgrp"><label>السبب *</label>
-          <select id="shd-reason" onchange="G('shd-reason-o').style.display=this.value==='أخرى'?'block':'none';shdBuild()"><option value="">— اختر —</option>${SHD_REASONS.map(x=>`<option value="${x}">${x}</option>`).join('')}</select>
-          <input type="text" id="shd-reason-o" placeholder="اكتب السبب" oninput="shdBuild()" style="display:none;margin-top:5px"></div>
-      </div>
-      <div id="shd-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
+        <div class="shd-rs"><label>السبب *</label>
+          <select id="shd-reason" onchange="G('shd-reason-o').style.display=this.value==='أخرى'?'block':'none';shdBuild();shdFocusFirst()"><option value="">— اختر —</option>${SHD_REASONS.map(x=>`<option value="${x}">${x}</option>`).join('')}</select>
+          <input type="text" id="shd-reason-o" placeholder="اكتب السبب" oninput="shdBuild()" style="display:none;margin-top:8px"></div>
+      </div></div>
+      <div class="shd-pw"><div class="shd-bar"><div id="shd-fill"></div></div><div id="shd-prog"></div></div>
       <div id="shd-rows"></div>
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="G('supplyDestroyModal').classList.remove('on')"><i class="ti ti-x"></i> إلغاء</button>
-      <button class="btn btn-p" id="shd-go" onclick="shdSubmit()" disabled style="background:#B91C1C;border-color:#B91C1C"><i class="ti ti-trash"></i> إتلاف</button>
+      <button class="btn" id="shd-go" onclick="shdSubmit()" disabled><i class="ti ti-trash"></i> إتلاف</button>
     </div></div>`;
   document.body.appendChild(m);
 }
+// بعد اكتمال الحقول العلوية يذهب المؤشر لأول سطر فارغ
+function shdFocusFirst(){ const h=shdHeader(); if(!h.ok) return; const r=_shdRows.find(x=>!x.num); if(r) G('shdn-'+r.id)?.focus(); }
 
 function shdOpen(){
   shdEnsureModal();
@@ -329,8 +361,8 @@ function shdAddRow(){
   const d=document.createElement('div'); d.className='shd-row'; d.id='shdr-'+id;
   d.innerHTML=`<div class="shd-n" id="shdN-${id}"></div>
     <input type="text" inputmode="numeric" id="shdn-${id}" placeholder="رقم القنينة" oninput="this.value=normDigits(this.value).replace(/[^0-9]/g,'')" onchange="shdLookup(${id})" onkeydown="if(event.key==='Enter'){event.preventDefault();shdLookup(${id},true)}">
-    <div class="shd-info" id="shdi-${id}">—</div>
-    <button class="btn" title="حذف هذا السطر" onclick="shdDelRow(${id})" style="padding:3px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>
+    <div class="shd-info" id="shdi-${id}"></div>
+    <button class="btn shd-del" title="حذف هذا السطر" onclick="shdDelRow(${id})"><i class="ti ti-trash"></i></button>
     <div class="shd-msg" id="shdm-${id}"></div>`;
   G('shd-rows').appendChild(d);
 }
@@ -348,14 +380,14 @@ function shdSel(id,v){ const r=_shdRows.find(x=>x.id===id); if(r){ r.sel=v; shdA
 function shdApply(r){
   const row=G('shdr-'+r.id), msg=G('shdm-'+r.id), info=G('shdi-'+r.id); if(!row) return;
   r.pick=''; r.hit=null; r.state='';
-  if(!r.num){ row.className='shd-row'; msg.textContent=''; info.textContent='—'; return; }
+  if(!r.num){ row.className='shd-row'; msg.textContent=''; info.textContent=''; return; }
   if(!r.opts.length) return;                                    // الخطأ (غير موجودة / ليست بالرصيد) يبقى كما كتبه البحث
   msg.style.color=''; msg.textContent=''; row.className='shd-row';
   const g=G('shd-comp')?.value||'__blood', inG=c=> g==='__blood' ? shpIsBlood(c) : c===g;
   const optsG=r.opts.filter(x=>inG(x.component_type||'دم كامل'));
   if(!optsG.length){
     const have=[...new Set(r.opts.map(x=>shpIsBlood(x.component_type||'دم كامل')?'دم':shpLbl(x.component_type)))].join('، ');
-    r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' ليس لها «'+shpLbl(g)+'» بالرصيد — المتوفر منها: '+have; info.textContent='—'; return;
+    r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' ليس لها «'+shpLbl(g)+'» بالرصيد — المتوفر منها: '+have; info.textContent=''; return;
   }
   const comps=[...new Set(optsG.map(x=>x.component_type||'دم كامل'))];
   const comp = comps.length===1 ? comps[0] : r.sel;
@@ -363,8 +395,8 @@ function shdApply(r){
   const cands=comp ? optsG.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
   const hit = cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   const f = hit || optsG[0], fc=f.component_type||'دم كامل';
-  let h=shpEsc((bbBt(f.blood_type,shpIsBlood(fc)?'دم':fc)||'—')+'  /  '+(f.bottle_type||'—')+'  /  '+(shpIsBlood(fc)?fc:shpLbl(fc)));
-  if(comps.length>1) h+=' <select onchange="shdSel('+r.id+',this.value)" style="font-size:16px;min-height:40px;padding:4px 8px"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpIsBlood(c)?c:shpLbl(c))+'</option>').join('')+'</select>';
+  let h='<span class="shd-chip bt">'+shpEsc(bbBt(f.blood_type,shpIsBlood(fc)?'دم':fc)||'—')+'</span><span class="shd-chip">'+shpEsc(f.bottle_type||'—')+'</span><span class="shd-chip cp">'+shpEsc(shpIsBlood(fc)?fc:shpLbl(fc))+'</span>';
+  if(comps.length>1) h+=' <select onchange="shdSel('+r.id+',this.value)"><option value="">— اختر المكوّن —</option>'+comps.map(c=>'<option value="'+shpEsc(c)+'"'+(r.sel===c?' selected':'')+'>'+shpEsc(shpIsBlood(c)?c:shpLbl(c))+'</option>').join('')+'</select>';
   info.innerHTML=h;
   if(hit===null){ r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ كل وحدات «'+shpLbl(g)+'» للقنينة '+r.num+' مُستعملة بالأسطر'; return; }
   if(!hit){ msg.style.color='#B45309'; msg.textContent='اختر المكوّن المراد إتلافه للقنينة '+r.num; return; }
@@ -381,7 +413,7 @@ async function shdLookup(id,enter){
   if(num && num===r.looked){ if(enter) shdNext(id); return; }
   r.looked=num; r.num=num||''; r.opts=[]; r.pick=''; r.hit=null; r.state=''; r.sel='';
   const info=G('shdi-'+id), msg=G('shdm-'+id), row=G('shdr-'+id);
-  info.textContent='—'; msg.textContent=''; msg.style.color=''; row.className='shd-row';
+  info.textContent=''; msg.textContent=''; msg.style.color=''; row.className='shd-row';
   if(!num){ shdApplyAll(); return; }
   const bad=(t)=>{ r.state='bad'; row.className='shd-row bad'; msg.style.color='#B91C1C'; msg.textContent=t; shdProgress(); };
   try{
@@ -411,9 +443,10 @@ function shdProgress(){
   const p=G('shd-prog'), go=G('shd-go'); if(!p) return;
   const h=shdHeader(), done=_shdRows.filter(r=>r.pick).length, total=_shdRows.length;
   const over = h.ok ? total-h.cnt : 0;
-  p.innerHTML = total ? `مكتمل <span style="color:#166534">${done}</span> من ${total}`
+  p.innerHTML = total ? `جاهزة للإتلاف: <span style="color:#166534">${done}</span> من ${total}`
     + (over>0 ? ` <span style="color:#B45309">— العدد المطلوب ${h.cnt}: احذف ${over} سطراً بزر 🗑️ ثم احفظ</span>` : '')
     + (_shdRows.some(r=>r.state==='bad')?' <span style="color:#B91C1C">— فيه أسطر فيها خطأ</span>':'') : '';
+  { const fl=G('shd-fill'); if(fl) fl.style.width=(total?Math.round(done/total*100):0)+'%'; }
   if(go) go.disabled = !(h.ok && total && total===h.cnt && done===total && !_shdRows.some(r=>r.state==='bad')) || _shdBusy;
 }
 
