@@ -305,7 +305,8 @@ function saExRender(){
   G('sxe-items').innerHTML=E.items.map((r,k)=>`<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center"><select style="flex:1;min-width:110px" onchange="saExSet(${k},'c',this.value)">${SA_ALLC.map(c=>`<option ${c===r.c?'selected':''}>${c}</option>`).join('')}</select>
     <select style="width:90px" onchange="saExSet(${k},'b',this.value)">${saBtsFor(r.c).map(b=>`<option ${b===r.b?'selected':''}>${b}</option>`).join('')}</select>
     <input type="text" inputmode="numeric" value="${r.n}" style="width:80px;text-align:center" onchange="saExSet(${k},'n',this.value)"><button class="btn" style="color:#B91C1C" onclick="saExDelItem(${k})"><i class="ti ti-trash"></i></button></div>`).join('')||'<div style="color:#6B7280">لا توجد أسطر</div>';
-  G('sxe-nums').innerHTML=E.nums.length?E.nums.map((x,k)=>`<span class="sa2-chip" style="margin:0 0 6px 6px">${saEsc(saLbl(x.ct))} <bdi dir="ltr">${saEsc(x.bt)}</bdi> · ${saEsc(x.num)}<button onclick="saExDelNum(${k})" title="حذف">×</button></span>`).join(''):'<div style="color:#6B7280">لا توجد أرقام مسجّلة لهذه العملية</div>';
+  saeStyle();
+  G('sxe-nums').innerHTML=E.nums.length?'<div id="sae-chips">'+E.nums.map((x,k)=>({x,k})).sort((a,b)=>(+a.x.num)-(+b.x.num)).map(({x,k})=>'<div class="sae-c"><span class="sae-n">'+saEsc(x.num)+'</span><span class="sae-t">'+saEsc(saLbl(x.ct))+' / <bdi dir="ltr">'+saX(x.bt||'—')+'</bdi></span><button type="button" class="sae-x" title="حذف" onclick="saExDelNum('+k+')">×</button></div>').join('')+'</div>':'<div style="color:#6B7280">لا توجد أرقام مسجّلة لهذه العملية</div>';
   const tot=E.items.reduce((s,r)=>s+(+r.n||0),0); G('sxe-sum').textContent='المجموع: '+tot+' وحدة'+(tot===0?' — سيتم إلغاء العملية':'');
 }
 function saExSet(k,f,v){ const r=_saEx.items[k]; if(f==='n'){ r.n=Math.max(0,parseInt(normDigits(String(v)))||0); } else { r[f]=v; if(f==='c') saExEnsureBt(r); } saExRender(); }
@@ -394,9 +395,7 @@ async function saCancelBook(i){
 }
 // ===== قناني التجهيز داخل نافذة التعديل: حذف مؤجَّل (يُطبَّق عند «حفظ») وإضافة عبر نافذة التجهيز نفسها =====
 window._saRm=new Set();
-function saeChipsHtml(bottles){
-  const arr=(bottles||[]).slice().sort((a,b)=>(+a.num)-(+b.num));
-  if(!arr.length) return '<div style="color:#6B7280;font-size:14px">لا توجد قناني</div>';
+function saeStyle(){
   if(!G('sae-style')){ const st=document.createElement('style'); st.id='sae-style'; st.textContent=
     '#sae-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:6px}'
     +'#sae-chips .sae-c{position:relative;background:#fff;border:1px solid #D1D5DB;border-radius:10px;padding:8px 10px 8px 30px;display:flex;flex-direction:column;gap:2px;min-width:0;transition:background .15s,opacity .15s}'
@@ -404,6 +403,12 @@ function saeChipsHtml(bottles){
     +'#sae-chips .sae-t{font-size:12px;color:#4B5563;line-height:1.3;overflow-wrap:anywhere}'
     +'#sae-chips .sae-x{position:absolute;top:6px;left:6px;border:none;background:#FEE2E2;color:#B91C1C;border-radius:50%;width:20px;height:20px;line-height:20px;font-weight:900;font-size:14px;cursor:pointer;padding:0;text-align:center}';
     document.head.appendChild(st); }
+}
+function saeChipsHtml(bottles){
+  const arr=(bottles||[]).slice().sort((a,b)=>(+a.num)-(+b.num));
+  saeStyle();
+  if(!arr.length) return '<div style="color:#6B7280;font-size:14px">لا توجد قناني</div>';
+
   return '<div id="sae-chips">'+arr.map(x=>{
     const lbl=saEsc(saLbl(x.ct))+' / <bdi dir="ltr">'+saX(bbBt(x.bt,x.ct)||'—')+'</bdi>';
     return '<div class="sae-c" data-id="'+(x.id||'')+'"><span class="sae-n">'+saEsc(x.num)+'</span><span class="sae-t">'+lbl+'</span>'+(x.id?'<button type="button" class="sae-x" title="إخراج القنينة من التجهيز (تُرجَع للرصيد عند الحفظ)" onclick="saeToggleRm(\''+x.id+'\')">×</button>':'')+'</div>';
