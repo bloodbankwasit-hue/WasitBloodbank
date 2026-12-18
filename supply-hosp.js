@@ -1,6 +1,7 @@
 // ================================================================
-// تجهيز مستشفيات — نافذة: (المستشفى + عدد القناني + رقم الكتاب + تاريخ الكتاب + نوع التجهيز مرة واحدة) ثم تتولّد أسطر بعدد القناني.
-// كل سطر: رقم القنينة (يدوي) → تُملأ الفصيلة ونوع القنينة تلقائياً، ويُختار تلقائياً المكوّن المحدد بالأعلى إن كان متوفراً.
+// تجهيز مستشفيات — نافذة: (المستشفى + عدد القناني + رقم الكتاب + تاريخ الكتاب + نوع المكوّن مرة واحدة) ثم تتولّد أسطر بعدد القناني.
+// نوع المكوّن يُختار مرة واحدة بالأعلى ويسري على كل الأسطر (دم / بلازما / Cryo / صفيحات)؛ كل سطر: رقم القنينة فقط ← تُملأ الفصيلة ونوع القنينة تلقائياً،
+// و«دم» يشمل الكامل والمضغوط والمفلتر (يُحدَّد من رقم القنينة). قنينة ليس لها المكوّن المختار جاهزاً تُرفض برسالة واضحة.
 // الحفظ بعملية واحدة (RPC dispatch_hospital): إما تُجهَّز كل القناني أو لا شيء.
 // ================================================================
 const SHP_COMPS = [ ['__blood','دم'], ['بلازما','بلازما'], ['بروتين بارد','Cryo'], ['صفائح دموية','صفيحات دموية'] ];
@@ -22,7 +23,7 @@ function shpEnsureModal(){
     #supplyHospModal .shp-info{font-size:22px}
     #supplyHospModal .shp-row{grid-template-columns:44px 230px minmax(0,1fr) 44px}
     #supplyHospModal .modal-body{overflow-x:hidden;min-width:0}
-    #supplyHospModal .shp-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr);gap:10px;align-items:start;direction:rtl}
+    #supplyHospModal .shp-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:10px;align-items:start;direction:rtl}
     #supplyHospModal .shp-head>*{min-width:0}
     #supplyHospModal .shp-head input,#supplyHospModal .shp-head select{width:100%;box-sizing:border-box;min-width:0}
     #supplyHospModal .shp-row{display:grid;grid-template-columns:34px 130px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:7px 10px;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:7px;background:#fff;direction:rtl;box-sizing:border-box;width:100%}
@@ -49,6 +50,8 @@ function shpEnsureModal(){
           <input type="text" id="shp-book" placeholder="رقم الكتاب" oninput="shpBuild()"></div>
         <div class="fgrp"><label>تاريخ الكتاب *</label>
           <input type="date" id="shp-bdate" onchange="shpBuild()"></div>
+        <div class="fgrp"><label>نوع المكوّن * <small style="color:#6B7280;font-weight:600">(لكل القناني)</small></label>
+          <select id="shp-comp" onchange="shpBuild();shpApplyAll()">${SHP_COMPS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
       </div>
       <div id="shp-prog" style="margin:12px 0 8px;font-size:14.5px;font-weight:700;color:#374151"></div>
       <div id="shp-rows"></div>
@@ -64,6 +67,7 @@ function shpOpen(nums,pre){   // nums: أرقام قديماً، أو أزواج
   shpEnsureModal();
   ['shp-hosp-o','shp-cnt','shp-book','shp-bdate'].forEach(i=>G(i).value='');
   G('shp-hosp').value=''; G('shp-hosp-o').style.display='none';
+  { const sc=(typeof _supplySelectedComponent!=='undefined'&&_supplySelectedComponent)||''; G('shp-comp').value=(nums&&nums.length&&SHP_COMPS.some(c=>c[0]===sc&&c[0]!=='__blood'))?sc:'__blood'; }   // من قائمة قناني بلازما/Cryo/صفيحات يُختار مكوّنها، وإلا «دم»
   _shpRows=[]; G('shp-rows').innerHTML='';
   shpBuild();
   G('supplyHospModal').classList.add('on');
@@ -87,14 +91,15 @@ function shpOpen(nums,pre){   // nums: أرقام قديماً، أو أزواج
 function shpHeader(){
   let hosp=G('shp-hosp').value; if(hosp==='أخرى') hosp=G('shp-hosp-o').value.trim();
   const cnt=parseInt(G('shp-cnt').value)||0, book=G('shp-book').value.trim(), bdate=G('shp-bdate').value;
-  return { hosp, cnt, book, bdate, ok: !!(hosp && cnt>0 && cnt<=SHP_SANE && book && bdate) };
+  const comp=G('shp-comp')?.value||'';
+  return { hosp, cnt, book, bdate, comp, ok: !!(hosp && cnt>0 && cnt<=SHP_SANE && book && bdate && comp) };
 }
 
 // (re)generate the rows to match the count — rows already filled are never thrown away by accident
 function shpBuild(){
   const h=shpHeader(), box=G('shp-rows');
   if(!h.ok){
-    const why = h.cnt>SHP_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'أكمل الحقول الأربعة (المستشفى، العدد، رقم الكتاب، تاريخه) لتظهر أسطر القناني';
+    const why = h.cnt>SHP_SANE ? 'العدد '+h.cnt+' كبير جداً — تأكد من الرقم' : 'أكمل الحقول (المستشفى، العدد، رقم الكتاب، تاريخه، نوع المكوّن) لتظهر أسطر القناني';
     if(!_shpRows.length) box.innerHTML='<div class="shp-hint"><i class="ti ti-list-numbers" style="font-size:26px;display:block;margin-bottom:6px"></i>'+why+'</div>';
     else { const hint=G('shp-hint2'); if(!hint){ const d=document.createElement('div'); d.id='shp-hint2'; d.style.cssText='color:#B45309;font-size:13.5px;font-weight:700;margin-bottom:6px'; box.prepend(d); } G('shp-hint2').textContent='⚠️ '+why; }
     shpProgress(); return;
@@ -140,12 +145,18 @@ function shpApply(r){
   r.pick=''; r.state=''; r.real='';
   if(!r.num){ row.className='shp-row'; msg.textContent=''; return; }
   if(!r.opts.length) return;                                    // الخطأ (غير موجودة / غير جاهزة) يبقى كما كتبه البحث
-  msg.style.color=''; msg.textContent='';
+  msg.style.color=''; msg.textContent=''; row.className='shp-row';
   // القنينة قد يكون لها أكثر من وحدة من نفس المكوّن (التريما: A/B/C) — يُختار النوع فقط ويُضاف الحرف تلقائياً (أول وحدة غير مستعملة بسطر آخر)
-  const comps=[...new Set(r.opts.map(x=>x.component_type||'دم كامل'))];
+  const g=G('shp-comp')?.value||'__blood', inG=c=> g==='__blood' ? shpIsBlood(c) : c===g;
+  const optsG=r.opts.filter(x=>inG(x.component_type||'دم كامل'));     // فقط المكوّن المختار بالأعلى
+  if(!optsG.length){
+    const have=[...new Set(r.opts.map(x=>shpIsBlood(x.component_type||'دم كامل')?'دم':shpLbl(x.component_type)))].join('، ');
+    r.state='bad'; row.className='shp-row bad'; msg.style.color='#B91C1C'; msg.textContent='⛔ القنينة '+r.num+' ليس لها «'+shpLbl(g)+'» جاهز — المتوفر منها: '+have; if(info) info.textContent=r.infoTxt||'—'; return;
+  }
+  const comps=[...new Set(optsG.map(x=>x.component_type||'دم كامل'))];
   const comp = comps.length===1 ? comps[0] : r.sel;
   const takenIds=new Set(_shpRows.filter(x=>x.id!==r.id && x.pick).map(x=>x.pick));
-  const cands=comp ? r.opts.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
+  const cands=comp ? optsG.filter(x=>(x.component_type||'دم كامل')===comp).sort((a,b)=>String(a.unit_suffix||'').localeCompare(String(b.unit_suffix||''))) : [];
   const wantHit = r.want ? cands.find(x=>x.id===r.want && !takenIds.has(x.id)) : null;   // الوحدة المحددة بالضبط (مثلاً A/B/C) إن وُجدت
   const hit = wantHit || cands.find(x=>!takenIds.has(x.id)) || (cands.length?null:undefined);
   if(info){
@@ -189,7 +200,7 @@ async function shpLookup(id,enter){
     const w = r.want ? ready.find(x=>x.id===r.want) : null;
     if(r.want && !w) return bad('⛔ المكوّن المحدد للقنينة '+num+' لم يعد جاهزاً للتجهيز (تغيّرت حالته) — أعد التحديد');
     r.opts=ready;
-    { const f=w||ready[0], c0=f.component_type||'دم كامل'; r.sel=w?c0:''; r.infoTxt=(bbBt(f.blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  /  '+(f.bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
+    { const g0=G('shp-comp')?.value||'__blood', gr=ready.filter(x=> g0==='__blood' ? shpIsBlood(x.component_type||'دم كامل') : (x.component_type||'دم كامل')===g0), f=w||gr[0]||ready[0], c0=f.component_type||'دم كامل'; r.sel=w?c0:''; r.infoTxt=(bbBt(f.blood_type,shpIsBlood(c0)?'دم':c0)||'—')+'  /  '+(f.bottle_type||'—'); }   // الفصيلة + نوع القنينة تلقائياً
     shpApplyAll();
     if(enter && r.pick) shpNext(id);
   }catch(e){ bad('تعذر البحث: '+(e.message||e)); }
@@ -212,7 +223,7 @@ async function shpSubmit(){
   const ids=_shpRows.map(r=>r.pick).filter(Boolean);
   if(!ids.length || ids.length!==_shpRows.length || ids.length!==h.cnt){ toast('أكمل كل الأسطر ليتطابق العدد','error'); return; }
   if(new Set(ids).size!==ids.length){ toast('قنينة مكررة بأكثر من سطر','error'); return; }
-  if(!(await bbConfirm('تأكيد تجهيز '+ids.length+' قنينة إلى «'+h.hosp+'»\nكتاب رقم '+h.book+' بتاريخ '+bbDmy(h.bdate)+'؟ ستُسحب من الرصيد.'))) return;
+  if(!(await bbConfirm('تأكيد تجهيز '+ids.length+' قنينة ('+shpLbl(h.comp)+') إلى «'+h.hosp+'»\nكتاب رقم '+h.book+' بتاريخ '+bbDmy(h.bdate)+'؟ ستُسحب من الرصيد.'))) return;
   _shpBusy=true; shpProgress(); load(true);
   const _q0=bbqEnter();
   try{
