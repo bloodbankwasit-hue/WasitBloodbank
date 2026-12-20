@@ -105,6 +105,7 @@
   }
   // v345: المرفوضون (والمصابون: يُسجَّلون فيه أيضاً) — سحب كامل مرة واحدة، ثم كل ساعة نسحب «ما تغيّر فقط» (updated_at)،
   //   سحب كامل احتياطي كل 3 أيام أو عند اختلاف العدد أو وجود صفوف محلية مؤقتة. إن لم يوجد عمود updated_at بعد يعمل كالسابق (سحب كامل مرة بالساعة).
+  const ST_HOURLY=new Set(['opening_dispatch','dispatch_book_records','opening_stock','store_moves','store_lots','store_items','destruction_reports','lab_reagent_log','campaigns']);
   const RJ_FULL_EVERY=3*864e5; let _rjP=null;
   const rjMax=rows=>{ let m=null; for(const r of rows||[]){ if(r&&r.updated_at&&(!m||r.updated_at>m)) m=r.updated_at; } return m; };
   async function rjHasLocal(){ const t=await loadTB('rejected_donors'); return !!(t&&t.some(r=>r&&String(r.id).startsWith('local-'))); }
@@ -148,7 +149,9 @@
       }
       // v344: جدول المرفوضين (≈2900 صف) هو الجدول الكبير الوحيد هنا — كان يُنزَّل كاملاً كل ~10 دقائق على كل جهاز فاستهلك حصة Supabase.
       // الآن مرة كل ساعة (أو فوراً إن كان tbl_dirty أي بعد أي كتابة محلية)، والفحص أونلاين يقرأ من السيرفر مباشرة ولا يعتمد على هذه النسخة.
-      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<9*60e3) continue; out[t]=await syncTable(t); }
+      // v346: جداول الأرشيف/المخزن (opening_dispatch وdispatch_book_records…) كانت تُسحب كاملة كل ~10 دقائق على كل جهاز (≈70 MB في يوم واحد) وهي لقطة للعمل بدون نت فقط؛ الآن كل ساعة. الصغيرة والحرجة (الإعدادات، الحسابات، التسلسلات…) تبقى كل ~10 دقائق.
+      const LIM=ST_HOURLY.has(t)?60*60e3:9*60e3;
+      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; out[t]=await syncTable(t); }
       catch(e){ out[t]='err'; bad++; }
     }
     if(dirty && !bad) await metaSet('tbl_dirty',0);

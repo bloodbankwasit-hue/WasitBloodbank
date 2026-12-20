@@ -175,6 +175,27 @@ async function _findExistingDonorFallback(nm, by, nid, mob){
 // The one place that actually queries rejected_donors — used both by the live-typing check
 // (checkRejectedName) and by the immediate on-select check below, so they can never drift out
 // of sync with each other.
+// v346: قائمة المرفوضين مؤقتاً السارين: كانت تُسحب كاملة (حتى 2000 صف) مع كل فحص اسم. الآن تُسحب مرة ثم في كل فحص نسأل السيرفر عن «التغييرات منذ آخر مرة» فقط (حيّ ودقيق)، وكاملة كل ساعة أو إن لم يوجد عمود updated_at.
+let _tmpRej=null;
+async function _tempRejList(NEW){
+  const cols=NEW+',id,is_deleted,updated_at';
+  const liveRows=()=>[..._tmpRej.map.values()].filter(x=>x && !x.is_deleted && x.rejection_type==='مؤقت' && !x.lifted_at);
+  const mx=(a,b)=>(!a||(b&&b>a))?b:a;
+  if(_tmpRej && _tmpRej.wm && Date.now()-_tmpRej.full<3600e3){
+    const since=new Date(Date.parse(_tmpRej.wm)-2*60e3).toISOString();
+    const d=await db.from('rejected_donors').select(cols).eq('rejection_type','مؤقت').gt('updated_at',since).limit(2000);
+    if(!d.error && d.data){ d.data.forEach(x=>{ _tmpRej.map.set(String(x.id),x); _tmpRej.wm=mx(_tmpRej.wm,x.updated_at); }); return liveRows(); }
+    _tmpRej=null;
+  }
+  let t=await db.from('rejected_donors').select(cols).eq('is_deleted',false).eq('rejection_type','مؤقت').is('lifted_at',null).limit(2000);
+  if(t.error){   // لا يوجد عمود updated_at بعد: الاستعلام القديم كما كان
+    const o=await db.from('rejected_donors').select(NEW).eq('is_deleted',false).eq('rejection_type','مؤقت').is('lifted_at',null).limit(2000);
+    return (!o.error && o.data)?o.data:null;
+  }
+  const map=new Map(); let wm=null; (t.data||[]).forEach(x=>{ map.set(String(x.id),x); wm=mx(wm,x.updated_at); });
+  _tmpRej={map,wm,full:Date.now()};
+  return liveRows();
+}
 async function _queryRejectedMatch(nm, nid, mob, donorId){
   nm=(nm||'').trim(); nid=(nid||'').trim(); mob=(mob||'').trim();
   const fw=nm.split(/\s+/)[0]||'', safe=s=>String(s).replace(/[^0-9A-Za-z\u0600-\u06FF_-]/g,'');
@@ -199,8 +220,7 @@ async function _queryRejectedMatch(nm, nid, mob, donorId){
   let rows=r.data||[];
   // كل المرفوضين مؤقتاً السارين (عددهم قليل) تُفحص أسماؤهم محلياً بالمطابقة الدقيقة، فلا يفوت الفحص أي اختلاف بكتابة الاسم
   if(nm.length>=3 && !(NEW && r.error)){
-    let t=await db.from('rejected_donors').select(NEW).eq('is_deleted',false).eq('rejection_type','مؤقت').is('lifted_at',null).limit(2000);
-    if(!t.error && t.data) rows=rows.concat(t.data);
+    const tl=await _tempRejList(NEW); if(tl) rows=rows.concat(tl);
   }
   return bbRejFind(rows,{name:nm,nid,mob,donorId}) || null;
 }
