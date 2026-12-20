@@ -5,7 +5,7 @@
 // ════════════════════════════════════════════════════════════════
 (function(){
   if(window.bbm) return;
-  const DBN='bloodbank_mirror', PAGE=1000, OVERLAP_MS=10*60*1000, SYNC_EVERY=5*60*1000;
+  const DBN='bloodbank_mirror', PAGE=1000, OVERLAP_MS=10*60*1000, SYNC_EVERY=5*60*1000, RJ_EVERY=60*60*1000;
   // جداول صغيرة تُنسخ كاملةً (v131): تُقرأ وتُكتب محلياً بدون نت
   const ST=['rejected_donors','campaign_slots','bottle_sequences','user_profiles','bottle_number_pool','lab_reagents','destruction_reports','campaigns','opening_stock','store_items','opening_dispatch','lab_reagent_log','dispatch_book_records','app_settings','store_moves','store_lots'];
   const EMB={lab_reagent_log:{lab_reagents:'reagent_id'},store_moves:{store_items:'item_id'},campaign_slots:{campaigns:'campaign_id'}};
@@ -106,7 +106,10 @@
   async function syncTables(){
     const out={}; const dirty=await metaGet('tbl_dirty'); let bad=0;
     for(const t of ST){
-      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<9*60e3) continue; out[t]=await syncTable(t); }
+      // v344: جدول المرفوضين (≈2900 صف) هو الجدول الكبير الوحيد هنا — كان يُنزَّل كاملاً كل ~10 دقائق على كل جهاز فاستهلك حصة Supabase.
+      // الآن مرة كل ساعة (أو فوراً إن كان tbl_dirty أي بعد أي كتابة محلية)، والفحص أونلاين يقرأ من السيرفر مباشرة ولا يعتمد على هذه النسخة.
+      const LIM = (t==='rejected_donors') ? RJ_EVERY : 9*60e3;
+      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; out[t]=await syncTable(t); }
       catch(e){ out[t]='err'; bad++; }
     }
     if(dirty && !bad) await metaSet('tbl_dirty',0);
@@ -120,7 +123,8 @@
     try{
       for(const k of ['donors','donations']){ out[k]=await syncKind(k); }
       try{ out.tables=await syncTables(); }catch(e){ console.log('[mirror] tables',e); }
-      try{ if(typeof cacheRejectedDonors==='function') await cacheRejectedDonors(); }catch(e){}
+      // v344: نسخة فحص المرفوضين بدون نت (≈11 عموداً × كل المرفوضين) كانت تُسحب كل 5 دقائق؛ الآن كل 30 دقيقة، وفوراً بعد أي إجراء يغيّرها (الرفض/الرفع/الإلغاء تستدعيها مباشرة)
+      try{ if(typeof cacheRejectedDonors==='function' && !(window._rejCacheAt && Date.now()-window._rejCacheAt<30*60e3)) await cacheRejectedDonors(); }catch(e){}
       try{ await syncBN(); }catch(e){ console.log('[mirror] bn state',e); }
       try{ await metaSet('bn_local',{used:[],next:{}}); }catch(e){}   // كل ما استُعمل محلياً أُرسل (لا يوجد طابور معلّق هنا) فصار ضمن بيانات السيرفر
       await metaSet('lastSync',Date.now());

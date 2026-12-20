@@ -33,6 +33,15 @@ window.__perf={reqs:[],long:[],t0:performance.now(),cdn:null};
   const CT=/\/rest\/v1\/(app_settings|lab_reagents|user_profiles|lab_reagent_log)(\?|$)/;
   const CR=/\/rest\/v1\/rpc\/(forms_recent|donation_exit_counts|my_waiting_forms|form_members)(\?|$)/;
   window.__perf.hits=0; window.bbCacheClear=()=>{ cache.clear(); };
+  // v344: عدّاد التنزيل لكل جهاز (حجم الردود المفكوكة؛ ما يحسبه Supabase مضغوط فيكون أقل عادةً) — محفوظ يومياً 35 يوماً
+  window.bbEgressAdd=function(url,n){ try{
+    const m=url.match(/\/rest\/v1\/(?:rpc\/)?([a-zA-Z0-9_]+)/); const k=m?(url.indexOf('/rpc/')>=0?'rpc:':'')+m[1]:'other';
+    const d=new Date(); const day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const st=window.__egMem||(window.__egMem=JSON.parse(localStorage.getItem('bb_egress')||'{}'));
+    const e=st[day]||(st[day]={t:0,by:{}}); e.t+=n; e.by[k]=(e.by[k]||0)+n;
+    const now=Date.now(); if(!window.__egSave||now-window.__egSave>10000){ window.__egSave=now; const ks=Object.keys(st).sort(); while(ks.length>35) delete st[ks.shift()]; localStorage.setItem('bb_egress',JSON.stringify(st)); }
+  }catch(e){} };
+  window.addEventListener('pagehide',()=>{ try{ if(window.__egMem) localStorage.setItem('bb_egress',JSON.stringify(window.__egMem)); }catch(e){} });
   const mkRes=o=>new Response(o.body,{status:o.status,statusText:o.statusText,headers:o.headers});
   window.fetch=function(u,o){
     const url=String(u&&u.url||u);
@@ -47,7 +56,7 @@ window.__perf={reqs:[],long:[],t0:performance.now(),cdn:null};
     if(cacheable){ const c=cache.get(key); if(c&&Date.now()-c.t<TTL){ rec(true,true); return Promise.resolve(mkRes(c.v)); } }
     let p=inflight.get(key);
     if(p){ rec(true,true); return p.then(mkRes); }
-    p=of(u,o).then(async x=>{ const body=await x.arrayBuffer(); const h=[...x.headers.entries()]; rec(x.ok);
+    p=of(u,o).then(async x=>{ const body=await x.arrayBuffer(); const h=[...x.headers.entries()]; rec(x.ok); try{ window.bbEgressAdd(url,body.byteLength); }catch(e){}
       const v={body:body,status:x.status,statusText:x.statusText,headers:h}; if(cacheable&&x.ok) cache.set(key,{t:Date.now(),v:v}); return v; },e=>{ rec(false); throw e; });
     inflight.set(key,p); const fin=()=>{ inflight.delete(key); }; p.then(fin,fin);
     return p.then(mkRes);
@@ -2051,7 +2060,7 @@ if(typeof supabase === 'undefined'){
 const { createClient } = supabase;
 // حارس المعاينة فقط على مستوى الشبكة: أي طلب كتابة للخادم (غير GET/HEAD) يُرفض لحساب «معاينة فقط» مهما كان المسار الذي صدر منه
 const _bbOrigFetch = (...a)=>fetch(...a);
-const BB_VO_NET_RPC = new Set(['form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
+const BB_VO_NET_RPC = new Set(['bb_egress_report','form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
 function bbGuardFetch(input,init){
   try{
     const m=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
@@ -3303,6 +3312,7 @@ async function cacheRejectedDonors(){
     st.clear();
     data.forEach(r=>st.put(r));
     await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=rej;});
+    window._rejCacheAt=Date.now();   // v344: تستعمله المرآة لتجنّب إعادة السحب كل 5 دقائق
     console.log('[Offline] Cached',data.length,'rejected donors');
   }catch(e){console.log('[Offline] Cache error:',e);}
 }
@@ -3907,6 +3917,21 @@ async function bbNetTick(force){
 }
 window.bbNoteNetFail=()=>{ setTimeout(()=>bbNetTick(true),0); };
 setInterval(()=>{ bbNetTick(false); }, 15000);
+// v344: يرسل عدّاد تنزيل هذا الجهاز للسيرفر (صف واحد لكل جهاز في اليوم، ~300 بايت) ليجمعها المدير من أي جهاز. يعمل بصمت ولا يؤثر على العمل إن لم يُشغَّل egress.sql
+function bbEgressDay(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+async function bbEgressFlush(){
+  try{
+    if(!SES?.user || navigator.onLine===false || IS_ONLINE===false || !window.__egMem) return;
+    if(window.__egOffUntil && Date.now()<window.__egOffUntil) return;
+    const day=bbEgressDay(), e=window.__egMem[day]; if(!e || e.t===window.__egSent) return;
+    let dev=''; try{ dev=localStorage.getItem('bb_dev_id'); if(!dev){ dev=(self.crypto&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()).slice(0,36); localStorage.setItem('bb_dev_id',dev); } }catch(x){ return; }
+    const ua=navigator.userAgent||'', kind=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'Mac':'أخرى';
+    const r=await _rawDb.rpc('bb_egress_report',{p_day:day,p_device:dev,p_uname:UPROF?.full_name||'',p_ua:kind,p_total:Math.round(e.t),p_by:e.by});
+    if(r.error){ window.__egOffUntil=Date.now()+3600e3; return; }   // الدالة غير موجودة بعد أو خطأ: نعيد المحاولة بعد ساعة
+    window.__egSent=e.t;
+  }catch(x){ window.__egOffUntil=Date.now()+3600e3; }
+}
+setInterval(bbEgressFlush, 10*60e3); setTimeout(bbEgressFlush, 60e3);
 // رفع تلقائي: عند فتح التطبيق وهو متصل (لا يحدث «انتقال» اتصال فلا يُطلق onOnline) ثم كل نصف دقيقة إن بقي شيء معلّق (v145)
 async function bbAutoSync(){
   try{
@@ -5450,12 +5475,47 @@ async function bbUsageOpen(){
   }catch(e){
     h+='<div style="color:#B91C1C;font-weight:700;margin-bottom:10px">تعذّر قراءة حجم القاعدة: '+esc(e.message||'')+'<br><small>شغّل SQL دالة bb_db_usage في Supabase مرة واحدة</small></div>';
   }
+  h+=bbEgressHtml();
+  h+='<div style="margin-top:12px"><button class="btn btn-p" onclick="bbEgressAll()">📊 حساب كل الأجهزة والمستخدمين</button><div id="egAll" style="margin-top:8px"></div></div>';
   let repo='bloodbankwasit-hue/WasitBloodbank'; try{ repo=localStorage.getItem('bb_gh_repo')||repo; }catch(e){}   // المستودع مثبّت افتراضياً
   h+=`<div style="height:1px;background:#EEF2F6;margin:16px 0"></div><div style="font-weight:800;font-size:17px;margin-bottom:6px">🐙 GitHub — المستودع</div>
     <div style="display:flex;gap:8px"><input id="usageRepo" placeholder="اسم_الحساب/اسم_المستودع" value="${esc(repo)}" style="flex:1;direction:ltr" onkeydown="if(event.key==='Enter')bbUsageGh()"><button class="btn btn-p" onclick="bbUsageGh()">فحص</button></div>
     <div id="usageGh" style="margin-top:8px;font-weight:700"></div>`;
   G('usageBody').innerHTML=h;
   if(repo) bbUsageGh();
+}
+function bbEgressHtml(){
+  let st={}; try{ if(window.__egMem) localStorage.setItem('bb_egress',JSON.stringify(window.__egMem)); st=JSON.parse(localStorage.getItem('bb_egress')||'{}'); }catch(e){}
+  const days=Object.keys(st).sort(), td=new Date(), key=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+  const today=st[key(td)]||{t:0,by:{}};
+  let w=0,mo=0; const by={}; const now=Date.now();
+  days.forEach(k=>{ const ag=(now-new Date(k+'T12:00:00').getTime())/864e5, e=st[k]; if(ag<=30){ mo+=e.t; Object.keys(e.by).forEach(t=>by[t]=(by[t]||0)+e.by[t]); } if(ag<=7) w+=e.t; });
+  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  let h='<div style="height:1px;background:#EEF2F6;margin:16px 0"></div><div style="font-weight:800;font-size:17px;margin-bottom:4px">📡 التنزيل من Supabase — هذا الجهاز فقط</div>'
+   +'<div style="font-size:12px;color:#6B7280;margin-bottom:8px">يُحسب منذ تحديث v344 على هذا المتصفح. الحجم المعروض غير مضغوط، وما يحسبه Supabase أقل عادةً. لمجموع كل الأجهزة افتح الأجهزة الرئيسية وجمع الأرقام، أو راجع Settings ← Usage في Supabase.</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:110px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><div style="font-size:12px;color:#6B7280">اليوم</div><div style="font-weight:800">'+_bbMB(today.t)+'</div></div>'
+   +'<div style="flex:1;min-width:110px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><div style="font-size:12px;color:#6B7280">آخر 7 أيام</div><div style="font-weight:800">'+_bbMB(w)+'</div></div>'
+   +'<div style="flex:1;min-width:110px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><div style="font-size:12px;color:#6B7280">آخر 30 يوماً</div><div style="font-weight:800">'+_bbMB(mo)+'</div></div></div>';
+  if(top.length) h+='<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">أكثر الجداول تنزيلاً (آخر 30 يوماً)</div>'+top.map(x=>'<div style="display:flex;justify-content:space-between;padding:5px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700;direction:ltr">'+esc(x[0])+'</span><span style="color:#6B7280;white-space:nowrap"><bdi>'+_bbMB(x[1])+'</bdi></span></div>').join('');
+  else h+='<div style="color:#6B7280;margin-top:8px">لا توجد قياسات بعد — ستظهر بعد استعمال التطبيق قليلاً.</div>';
+  return h;
+}
+async function bbEgressAll(){
+  const o=G('egAll'); if(!o) return; o.innerHTML='<span style="color:#6B7280">جاري الحساب...</span>';
+  try{
+    await bbEgressFlush();
+    const r=await _rawDb.rpc('bb_egress_summary',{p_days:30}); if(r.error) throw r.error;
+    const rows=r.data||[]; if(!rows.length){ o.innerHTML='<span style="color:#6B7280">لا توجد بيانات بعد — يجب أن تعمل الأجهزة بإصدار v344 لعدة دقائق.</span>'; return; }
+    const td=bbEgressDay(), now=Date.now(); let t0=0,t7=0,t30=0; const dev={}, by={};
+    rows.forEach(x=>{ const ag=(now-new Date(x.day+'T12:00:00').getTime())/864e5, n=Number(x.total)||0; t30+=n; if(x.day===td) t0+=n; if(ag<=7){ t7+=n; const k=(x.uname||'؟')+' — '+(x.ua||''); const d=dev[k]||(dev[k]={n:0,ids:new Set()}); d.n+=n; d.ids.add(x.device); }
+      Object.entries(x.by||{}).forEach(([t,v])=>{ by[t]=(by[t]||0)+Number(v||0); }); });
+    const box=(l,v)=>'<div style="flex:1;min-width:110px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><div style="font-size:12px;color:#6B7280">'+l+'</div><div style="font-weight:800">'+_bbMB(v)+'</div></div>';
+    const row=(a,b)=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700;overflow-wrap:anywhere">'+a+'</span><span style="color:#6B7280;white-space:nowrap"><bdi>'+b+'</bdi></span></div>';
+    const devs=Object.entries(dev).sort((a,b)=>b[1].n-a[1].n), top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    o.innerHTML='<div style="font-weight:800;margin-bottom:6px">كل الأجهزة (حجم غير مضغوط، لأجهزة v344 فأحدث فقط)</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+box('اليوم',t0)+box('آخر 7 أيام',t7)+box('آخر 30 يوماً',t30)+'</div>'
+      +'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">لكل مستخدم/جهاز (آخر 7 أيام)</div>'+devs.map(x=>row(esc(x[0])+(x[1].ids.size>1?' ×'+x[1].ids.size:''),_bbMB(x[1].n))).join('')
+      +'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">أكثر الجداول (آخر 30 يوماً)</div>'+top.map(x=>row('<span style="direction:ltr;display:inline-block">'+esc(x[0])+'</span>',_bbMB(x[1]))).join('');
+  }catch(e){ o.innerHTML='<span style="color:#B91C1C">تعذّر: '+esc(e.message||'')+'<br><small>شغّل egress.sql في Supabase مرة واحدة</small></span>'; }
 }
 async function bbUsageGh(){
   let v=(G('usageRepo').value||'').trim().replace(/\.git$/,'').replace(/\/+$/,'');
