@@ -103,13 +103,52 @@
     }
     await metaSet('tb_'+name,rows); await metaSet('tbat_'+name,Date.now()); TB[name]=rows; return rows.length;
   }
+  // v345: المرفوضون (والمصابون: يُسجَّلون فيه أيضاً) — سحب كامل مرة واحدة، ثم كل ساعة نسحب «ما تغيّر فقط» (updated_at)،
+  //   سحب كامل احتياطي كل 3 أيام أو عند اختلاف العدد أو وجود صفوف محلية مؤقتة. إن لم يوجد عمود updated_at بعد يعمل كالسابق (سحب كامل مرة بالساعة).
+  const RJ_FULL_EVERY=3*864e5; let _rjP=null;
+  const rjMax=rows=>{ let m=null; for(const r of rows||[]){ if(r&&r.updated_at&&(!m||r.updated_at>m)) m=r.updated_at; } return m; };
+  async function rjHasLocal(){ const t=await loadTB('rejected_donors'); return !!(t&&t.some(r=>r&&String(r.id).startsWith('local-'))); }
+  function syncRejected(){ if(_rjP) return _rjP; _rjP=_syncRejected().finally(()=>{ _rjP=null; }); return _rjP; }
+  async function _syncRejected(){
+    const name='rejected_donors';
+    const cur=await loadTB(name), wm=await metaGet('rj_wm'), fullAt=(await metaGet('rj_full_at'))||0;
+    const hasLocal=!!(cur&&cur.some(r=>r&&String(r.id).startsWith('local-')));
+    let mode='full';
+    if(cur && wm && !hasLocal && Date.now()-fullAt<RJ_FULL_EVERY){
+      let got=[], bad=false; const since=new Date(Date.parse(wm)-2*60e3).toISOString();   // هامش دقيقتين لتغطية فرق لحظة الإتمام
+      for(let p=0;;p+=PAGE){
+        const r=await _rawDb.from(name).select('*').gt('updated_at',since).order('updated_at',{ascending:true}).order('id',{ascending:true}).range(p,p+PAGE-1);
+        if(r.error){ bad=true; break; }
+        got=got.concat(r.data||[]); if(!r.data||r.data.length<PAGE) break;
+      }
+      if(!bad){
+        const byId=new Map(); cur.forEach(r=>byId.set(String(r.id),r)); got.forEach(r=>byId.set(String(r.id),r));
+        const rows=[...byId.values()];
+        // فحص العدد (طلب رأسي بلا بيانات): أي اختلاف = فاتنا تغيير (مثلاً حذف فعلي) فنسحب كاملاً، ولا أكثر من مرة كل 30 دقيقة
+        let ok=true; try{ const c=await _rawDb.from(name).select('id',{count:'exact',head:true}); if(!c.error && typeof c.count==='number' && c.count!==rows.length && Date.now()-((await metaGet('rj_cnt_at'))||0)>30*60e3){ ok=false; await metaSet('rj_cnt_at',Date.now()); } }catch(e){}
+        if(ok){
+          await metaSet('tb_'+name,rows); await metaSet('tbat_'+name,Date.now()); TB[name]=rows;
+          const m=rjMax(got); if(m && (!wm || m>wm)) await metaSet('rj_wm',m);
+          return {mode:'inc',changed:got.length,total:rows.length};
+        }
+      }
+    }
+    const n=await syncTable(name); await metaSet('rj_full_at',Date.now());
+    const m=rjMax(TB[name]); if(m) await metaSet('rj_wm',m); else await metaSet('rj_wm',null);   // بلا عمود updated_at: لا علامة، فيبقى السحب الكامل (مرة بالساعة)
+    return {mode:'full',total:n};
+  }
+  async function rejectedRows(){ const t=await loadTB('rejected_donors'); return t?t.slice():null; }
   async function syncTables(){
     const out={}; const dirty=await metaGet('tbl_dirty'); let bad=0;
     for(const t of ST){
+      if(t==='rejected_donors'){
+        try{ const at=await metaGet('tbat_'+t); if(!at || Date.now()-at>=RJ_EVERY || (dirty && await rjHasLocal())) out[t]=await syncRejected(); }
+        catch(e){ out[t]='err'; bad++; }
+        continue;
+      }
       // v344: جدول المرفوضين (≈2900 صف) هو الجدول الكبير الوحيد هنا — كان يُنزَّل كاملاً كل ~10 دقائق على كل جهاز فاستهلك حصة Supabase.
       // الآن مرة كل ساعة (أو فوراً إن كان tbl_dirty أي بعد أي كتابة محلية)، والفحص أونلاين يقرأ من السيرفر مباشرة ولا يعتمد على هذه النسخة.
-      const LIM = (t==='rejected_donors') ? RJ_EVERY : 9*60e3;
-      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; out[t]=await syncTable(t); }
+      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<9*60e3) continue; out[t]=await syncTable(t); }
       catch(e){ out[t]='err'; bad++; }
     }
     if(dirty && !bad) await metaSet('tbl_dirty',0);
@@ -124,7 +163,7 @@
       for(const k of ['donors','donations']){ out[k]=await syncKind(k); }
       try{ out.tables=await syncTables(); }catch(e){ console.log('[mirror] tables',e); }
       // v344: نسخة فحص المرفوضين بدون نت (≈11 عموداً × كل المرفوضين) كانت تُسحب كل 5 دقائق؛ الآن كل 30 دقيقة، وفوراً بعد أي إجراء يغيّرها (الرفض/الرفع/الإلغاء تستدعيها مباشرة)
-      try{ if(typeof cacheRejectedDonors==='function' && !(window._rejCacheAt && Date.now()-window._rejCacheAt<30*60e3)) await cacheRejectedDonors(); }catch(e){}
+      try{ if(typeof cacheRejectedDonors==='function' && !(window._rejCacheAt && Date.now()-window._rejCacheAt<30*60e3)) await cacheRejectedDonors(true); }catch(e){}   // v345: تُبنى من النسخة المحلية بلا تحميل
       try{ await syncBN(); }catch(e){ console.log('[mirror] bn state',e); }
       try{ await metaSet('bn_local',{used:[],next:{}}); }catch(e){}   // كل ما استُعمل محلياً أُرسل (لا يوجد طابور معلّق هنا) فصار ضمن بيانات السيرفر
       await metaSet('lastSync',Date.now());
@@ -480,7 +519,7 @@
       return [...cnt.values()];
     }catch(e){ return null; }
   }
-  window.bbm={start,sync,applyWrite,donorAddresses,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
+  window.bbm={syncRejected,rejectedRows,start,sync,applyWrite,donorAddresses,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
     ready:async()=>!!(await metaGet('lastSync'))};
   window.bbmStart=start; window.bbmSync=sync;
 })();

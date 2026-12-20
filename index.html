@@ -3295,8 +3295,23 @@ function initOfflineDB(){
 }
 
 // ── Cache rejected donors locally ──
-async function cacheRejectedDonors(){
-  if(!IS_ONLINE || !offlineDB) return;
+async function cacheRejectedDonors(noNet){
+  if(!offlineDB) return;
+  // v345: نسخة الفحص بدون نت تُبنى من النسخة المحلية للمرآة (لا تحميل). بعد أي إجراء يغيّر المرفوضين (noNet غير مفعّل) نجلب «التغييرات فقط» ثم نبنيها.
+  try{
+    if(window.bbm && bbm.syncRejected && bbm.rejectedRows){
+      if(!noNet && IS_ONLINE) await bbm.syncRejected();
+      const all=await bbm.rejectedRows();
+      if(all){
+        const live=all.filter(r=>r && !r.is_deleted && !String(r.id).startsWith('local-')).concat(all.filter(r=>r && !r.is_deleted && String(r.id).startsWith('local-')));
+        const tx=offlineDB.transaction('rejected_cache','readwrite'), st=tx.objectStore('rejected_cache');
+        st.clear(); live.forEach(r=>st.put(r));
+        await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=rej;});
+        window._rejCacheAt=Date.now(); return;
+      }
+    }
+  }catch(e){ console.log('[Offline] local rebuild failed, falling back',e); }
+  if(!IS_ONLINE) return;
   try{
     // rejected_donors has no national_id/mobile columns — selecting them here was the same
     // "column does not exist" error that broke the online check, silently emptying this
@@ -6408,7 +6423,7 @@ const WORK_CARDS = [
   {key:'damaged_store', icon:'🗑️', name:'مخزن القناني التالفة', desc:'استلام التالف وإتلافه بمحضر وأرشيفه'},
   {key:'store',     icon:'🏬', name:'المخزن',        desc:'مواد المصرف: إضافة وسحب وأرشيف'},
   {key:'stats',     icon:'📈', name:'الإحصائيات',  desc:'تقارير وطباعة'},
-  {key:'backup',    icon:'💾', name:'النسخ الاحتياطي', desc:'تلقائي كل 3 أيام على هذه الحاسبة'},
+  {key:'backup',    icon:'💾', name:'النسخ الاحتياطي', desc:'تلقائي كل 5 أيام على هذه الحاسبة'},
 ];
 
 const ADMIN_ONLY_CARDS = [
