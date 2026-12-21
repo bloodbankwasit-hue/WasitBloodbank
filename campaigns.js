@@ -434,6 +434,10 @@ async function refreshCampaignSlots(){
   const{data}=await db.from('campaign_slots').select('*').eq('campaign_id',_currentCampaignId).order('bottle_number',{ascending:true});
   load(false);
   const list=data||[]; window._campSlotMap={}; list.forEach(x=>{ window._campSlotMap[x.id]=x; });
+  window._campList=list;
+  campRenderSlots(list);
+}
+function campRenderSlots(list){
   const cnt={reserved:0,drawn:0,damaged:0,returned:0};
   list.forEach(s=>cnt[s.status]=(cnt[s.status]||0)+1);
   G('campTrackSummary').innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:15.5px">
@@ -579,13 +583,155 @@ async function campEditSave(){
   }catch(e){ toast('⛔ '+(e.message||e),'error',8000); if(G('campEdGo')) G('campEdGo').disabled=false; }
   finally{ load(false); }
 }
+// ---- تغيير نوع عدة قناني حملة مسحوبة دفعة واحدة ----
+let _campBusy=false;
+window._campSelMode=false; window._campSel=new Set();
+function campEnsureCss(){ if(document.getElementById('campSelCss')) return; const st=document.createElement('style'); st.id='campSelCss'; st.textContent='.camp-chip.camp-sel{border-color:#1D4ED8!important;background:#DBEAFE!important;color:#1E3A8A!important;box-shadow:0 0 0 2px #93C5FD}'; document.head.appendChild(st); }
+function campSelMode(on){ window._campSelMode=!!on; window._campSel=new Set(); campRenderSlots(window._campList||[]); if(on) campSelUpdate(); }
+function campChipClick(id){
+  if(!window._campSelMode){ campShowBottle(id); return; }
+  const S=window._campSel; if(S.has(id)) S.delete(id); else S.add(id);
+  const el=document.querySelector('.camp-chip[data-cid="'+id+'"]'); if(el) el.classList.toggle('camp-sel',S.has(id));
+  campSelUpdate();
+}
+function campSelGroup(tp){
+  const ids=(window._campList||[]).filter(x=>x.status==='drawn'&&x.bottle_type===tp).map(x=>x.id);
+  const S=window._campSel, all=ids.every(i=>S.has(i));
+  ids.forEach(i=>{ if(all) S.delete(i); else S.add(i); });
+  document.querySelectorAll('.camp-chip[data-cid]').forEach(e=>e.classList.toggle('camp-sel',S.has(e.dataset.cid)));
+  campSelUpdate();
+}
+function campSelAll(){
+  const ids=(window._campList||[]).filter(x=>x.status==='drawn').map(x=>x.id), S=window._campSel;
+  const all=ids.every(i=>S.has(i)); ids.forEach(i=>{ if(all) S.delete(i); else S.add(i); });
+  document.querySelectorAll('.camp-chip[data-cid]').forEach(e=>e.classList.toggle('camp-sel',S.has(e.dataset.cid)));
+  campSelUpdate();
+}
+function campSelUpdate(){
+  const info=G('campSelInfo'), sel=G('campSelType'), go=G('campSelGo'); if(!info||!sel) return;
+  const M=window._campSlotMap||{}, rows=[...window._campSel].map(i=>M[i]).filter(x=>x&&x.status==='drawn');
+  const by={}; rows.forEach(r=>{ by[r.bottle_type]=(by[r.bottle_type]||0)+1; });
+  const sepSet=new Set(rows.map(r=>!!COMPONENT_RULES[r.bottle_type]));
+  const prev=sel.value;
+  let opts=[], why='';
+  if(!rows.length) why='لم تحدد أي قنينة';
+  else if(sepSet.size>1) why='تحديدك يخلط أنواعاً مختلفة في قاعدة الفصل — حدّد مجموعة متشابهة';
+  else { const sep=[...sepSet][0]; opts=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!!COMPONENT_RULES[t]===sep); }
+  sel.innerHTML='<option value="">— النوع الجديد —</option>'+opts.map(t=>'<option value="'+esc(t)+'"'+(t===prev?' selected':'')+'>'+esc(t)+'</option>').join('');
+  info.textContent=rows.length?('محدد '+rows.length+': '+Object.entries(by).map(([t,n])=>t+' ('+n+')').join('، ')+(why?' — '+why:'')):why;
+  if(go) go.disabled=!rows.length||!!why||!sel.value||_campBusy;
+}
+async function campSelApply(){
+  if(_campBusy) return;
+  if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE){ toast('لا يوجد اتصال — لا يمكن التعديل الآن','error',5000); return; }
+  const nt=G('campSelType')?.value; const M=window._campSlotMap||{};
+  const slots=[...window._campSel].map(i=>M[i]).filter(x=>x&&x.status==='drawn');
+  if(!nt||!slots.length){ toast('حدّد القناني واختر النوع الجديد','error'); return; }
+  if(!(nt in WHOLE_BLOOD_DAYS)){ toast('نوع غير معروف','error'); return; }
+  _campBusy=true; campSelUpdate(); load(true);
+  const OK_ST=['pending_lab','pending_release','in_stock'];
+  const applied=[], slotApplied=[]; let slotsDone=false, slotGroups=[];
+  const chunks=(a,n)=>{ const o=[]; for(let i=0;i<a.length;i+=n) o.push(a.slice(i,n+i)); return o; };
+  const rollback=async()=>{
+    const bad=[];
+    for(const g of slotApplied){ try{ const r=await db.from('campaign_slots').update({bottle_type:g.oldType}).in('id',g.ids).eq('bottle_type',nt); if(r.error) bad.push(...g.nums); }catch(e){ bad.push(...g.nums); } }
+    for(const g of applied){ try{ const u={bottle_type:g.oldType}; if(g.ne) u.expiry_date=g.oldExp||null; const r=await db.from('blood_donations').update(u).in('id',g.ids).eq('bottle_type',nt); if(r.error) bad.push(...g.nums); }catch(e){ bad.push(...g.nums); } }
+    return bad;
+  };
+  try{
+    const skipped=[], work=[];
+    slots.forEach(s=>{
+      if(s.bottle_type===nt) skipped.push([s,'نفس النوع الجديد']);
+      else if(!s.donation_id) skipped.push([s,'لا يوجد سجل قنينة مرتبط']);
+      else if(!!COMPONENT_RULES[nt]!==!!COMPONENT_RULES[s.bottle_type]) skipped.push([s,'نوعها الحالي بقاعدة فصل مختلفة']);
+      else work.push(s);
+    });
+    // قراءة السجلات من الخادم (الحالة الحالية) + التحقق من عدم وجود مكوّنات مفصولة
+    const dons={};
+    for(const c of chunks(work.map(s=>s.donation_id),100)){
+      const r=await db.from('blood_donations').select('id,status,bottle_type,component_type,draw_date,expiry_date,is_deleted').in('id',c);
+      if(r.error) throw new Error('تعذر قراءة القناني: '+r.error.message);
+      if(r._cached) throw new Error('لا يوجد اتصال — النتيجة ليست من الخادم');
+      (r.data||[]).forEach(d=>{ dons[d.id]=d; });
+    }
+    const kids=new Set();
+    for(const c of chunks(work.map(s=>s.donation_id),100)){
+      const r=await db.from('blood_donations').select('parent_donation_id').in('parent_donation_id',c);
+      if(r.error) throw new Error('تعذر التحقق من الفصل: '+r.error.message);
+      (r.data||[]).forEach(k=>kids.add(k.parent_donation_id));
+    }
+    const good=[];
+    work.forEach(s=>{
+      const d=dons[s.donation_id];
+      if(!d||d.is_deleted) skipped.push([s,'سجل القنينة غير موجود']);
+      else if(!OK_ST.includes(d.status)) skipped.push([s,'حالتها «'+((typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[d.status])||d.status)+'» (بعد الفصل أو الصرف)']);
+      else if((d.component_type||'دم كامل')!=='دم كامل') skipped.push([s,'ليست دم كامل']);
+      else if(d.bottle_type!==s.bottle_type) skipped.push([s,'نوع السجل يختلف عن نوع الحملة']);
+      else if(kids.has(s.donation_id)) skipped.push([s,'فُصلت إلى مكوّنات']);
+      else good.push({s,d,ne:campExpFor(d.draw_date,nt)});
+    });
+    const sk=()=>skipped.length?'\n\nلن تُعدَّل '+skipped.length+' قنينة:\n'+skipped.slice(0,8).map(x=>'• '+x[0].bottle_number+' — '+x[1]).join('\n')+(skipped.length>8?'\n• …':''):'';
+    if(!good.length){ toast('⛔ لا توجد قنينة قابلة للتعديل.'+sk().replace(/\n/g,' '),'error',9000); return; }
+    const dm=typeof bbDmy==='function'?bbDmy:(x=>x);
+    const byFrom={}; good.forEach(g=>{ byFrom[g.s.bottle_type]=(byFrom[g.s.bottle_type]||0)+1; });
+    const expCh={}; good.forEach(g=>{ if(g.ne&&g.ne!==g.d.expiry_date){ const k='من '+(g.d.expiry_date?dm(g.d.expiry_date):'—')+' إلى '+dm(g.ne); expCh[k]=(expCh[k]||0)+1; } });
+    if(!(await bbConfirm('تغيير نوع '+good.length+' قنينة إلى «'+nt+'»؟\n'+Object.entries(byFrom).map(([t,n])=>'• '+n+' من «'+t+'»').join('\n')
+        +(Object.keys(expCh).length?'\n\nيتغيّر تاريخ النفاد:\n'+Object.entries(expCh).map(([k,n])=>'• '+k+' ('+n+' قنينة)').join('\n'):'')
+        +'\n\nأرقام القناني لا تتغيّر.'+sk()))) return;
+    // تطبيق: مجموعات (النوع القديم + النفاد القديم + النفاد الجديد) ثم أرقام الحملة، وأي فشل يتراجع عن كل شيء
+    const groups={};
+    good.forEach(g=>{ const k=g.s.bottle_type+'|'+(g.d.expiry_date||'')+'|'+(g.ne||''); (groups[k]=groups[k]||{oldType:g.s.bottle_type,oldExp:g.d.expiry_date||null,ne:g.ne,ids:[],nums:[]}); groups[k].ids.push(g.s.donation_id); groups[k].nums.push(g.s.bottle_number); });
+    for(const g of Object.values(groups)){
+      const u={bottle_type:nt}; if(g.ne) u.expiry_date=g.ne;
+      let ok=0;
+      for(const c of chunks(g.ids,100)){
+        const r=await db.from('blood_donations').update(u).in('id',c).in('status',OK_ST).eq('bottle_type',g.oldType).select('id');
+        if(r.error){ applied.push({...g,ids:c,nums:g.nums}); throw new Error(r.error.message); }
+        const n=(r.data||[]).length; ok+=n; applied.push({...g,ids:c,nums:g.nums});
+        if(n!==c.length) throw new Error('تغيّرت بعض القناني أثناء التنفيذ — أعد المحاولة');
+      }
+    }
+    const byOld={}; good.forEach(g=>{ (byOld[g.s.bottle_type]=byOld[g.s.bottle_type]||{oldType:g.s.bottle_type,ids:[],nums:[]}); byOld[g.s.bottle_type].ids.push(g.s.id); byOld[g.s.bottle_type].nums.push(g.s.bottle_number); });
+    for(const g of Object.values(byOld)){
+      for(const c of chunks(g.ids,100)){
+        const r=await db.from('campaign_slots').update({bottle_type:nt}).in('id',c).eq('status','drawn').select('id');
+        slotApplied.push({oldType:g.oldType,ids:c,nums:g.nums});
+        if(r.error) throw new Error('تعذر تحديث أرقام الحملة: '+r.error.message);
+        if((r.data||[]).length!==c.length) throw new Error('تغيّرت أرقام الحملة أثناء التنفيذ — أعد المحاولة');
+      }
+    }
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:good[0].s.donation_id,
+      new_values:{campaign_bulk_type_change:true,to:nt,count:good.length,from:byFrom,bottles:good.map(g=>g.s.bottle_number),skipped:skipped.map(x=>x[0].bottle_number)}}); }catch(e){ console.log('camp bulk audit:',e); }
+    toast('✅ تم تغيير نوع '+good.length+' قنينة إلى «'+nt+'»'+(skipped.length?' — لم تُعدَّل '+skipped.length:''),'success',6000);
+    window._campSelMode=false; window._campSel=new Set();
+    await refreshCampaignSlots();
+  }catch(e){
+    const bad=await rollback();
+    toast('⛔ لم يتغيّر شيء: '+(e.message||e)+(bad.length?' — ⚠️ تعذّر التراجع عن القناني: '+bad.slice(0,10).join('، ')+' راجعها':''),'error',12000);
+    try{ await refreshCampaignSlots(); }catch(e2){}
+  }finally{ _campBusy=false; load(false); campSelUpdate(); }
+}
 // Already-resolved numbers of a campaign (drawn / damaged). A damaged one can be put back as a normal drawn bottle.
 function campDoneHtml(list){
   const dm=list.filter(s=>s.status==='damaged'), dr=list.filter(s=>s.status==='drawn');
   let h='';
   if(dr.length){
     const types=[...new Set(dr.map(s=>s.bottle_type))];
-    h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#166534">✅ مسحوبة ('+dr.length+')</div>'+types.map(tp=>'<div style="margin:6px 0 2px;font-weight:700">'+esc(tp)+'</div>'+dr.filter(s=>s.bottle_type===tp).map(s=>'<span class="camp-chip" style="cursor:pointer" title="تفاصيل القنينة" onclick="campShowBottle(\''+s.id+'\')">'+s.bottle_number+'</span>').join('')).join('');
+    const mode=!!window._campSelMode, sel=window._campSel||new Set();
+    h+='<div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:16px;font-weight:800;color:#166534">✅ مسحوبة ('+dr.length+')</span>'
+      +(mode?'':'<button class="btn" style="font-size:14px;padding:6px 10px" onclick="campSelMode(true)"><i class="ti ti-pencil"></i> تغيير نوع عدة قناني</button>')+'</div>';
+    if(mode){
+      campEnsureCss();
+      h+='<div id="campSelBar" style="position:sticky;top:0;z-index:5;background:#fff;border:1.5px solid #93C5FD;border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px">'
+        +'<div style="font-weight:800;color:#1E3A8A">اضغط الأرقام لتحديدها (أو «تحديد المجموعة»)، ثم اختر النوع الجديد</div>'
+        +'<div id="campSelInfo" style="font-size:14px;color:#334155"></div>'
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="campSelType" style="min-width:140px" onchange="campSelUpdate()"></select>'
+        +'<button class="btn btn-p" id="campSelGo" onclick="campSelApply()"><i class="ti ti-check"></i> تطبيق</button>'
+        +'<button class="btn" onclick="campSelAll()">تحديد الكل</button>'
+        +'<button class="btn" onclick="campSelMode(false)">إلغاء</button></div></div>';
+    }
+    h+=types.map(tp=>'<div style="margin:6px 0 2px;font-weight:700;display:flex;align-items:center;gap:8px">'+esc(tp)+(mode?' <button class="btn" style="font-size:13px;padding:3px 9px" data-t="'+esc(tp)+'" onclick="campSelGroup(this.dataset.t)">تحديد المجموعة</button>':'')+'</div>'
+      +dr.filter(s=>s.bottle_type===tp).map(s=>'<span class="camp-chip'+(mode&&sel.has(s.id)?' camp-sel':'')+'" data-cid="'+s.id+'" style="cursor:pointer" title="'+(mode?'تحديد':'تفاصيل القنينة')+'" onclick="campChipClick(\''+s.id+'\')">'+s.bottle_number+'</span>').join('')).join('');
   }
   if(dm.length){
     h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#991B1B">🗑️ تالفة ('+dm.length+')</div>'+dm.map(s=>'<div class="flow-card"><div class="fc-av">'+BAG+'</div><div style="flex:1"><div class="fc-name">قنينة رقم '+s.bottle_number+'</div><div class="fc-sub">'+esc(s.bottle_type)+'</div></div><div class="fc-act"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="resolveCampSlots([\''+s.id+'\'],\'drawn\')">سليمة — سجّلها مسحوبة</button></div></div>').join('');
