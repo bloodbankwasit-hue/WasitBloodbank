@@ -75,6 +75,96 @@ const FV = (function(){
   }
   async function rpc(fn,args){ const r=await db.rpc(fn,args||{}); if(r.error) throw r.error; return r.data; }
 
+  // ===== v347: أسماء الاستمارات «بالتغيير فقط» =====
+  // كان كل فتح/إجراء يعيد تحميل أسماء كل الاستمارات (نحو 60 استمارة ≈ 330 KB) فاستهلك معظم حصة Supabase.
+  // الآن: تحميل كامل مرة واحدة لكل استمارة (وكل ساعة كإجراء احتياطي)، ثم في كل عرض نسأل السيرفر فقط عن القنينات التي تغيّرت
+  // منذ آخر مرة (updated_at) وندمجها. الاستمارات التي سبق فتحها (الأرشيف) تبقى في الذاكرة ما دام الجهاز مفتوحاً.
+  // بلا اتصال أو مع عمليات معلّقة: الطريقة القديمة (النسخة المحلية) كما كانت.
+  const MC_FULL_EVERY=60*60e3, MC_DELTA_LIMIT=3000;   // تحميل كامل احتياطي كل ساعة (كان مقترحاً 15 دقيقة)
+  const MC_COLS='id,collection_form_id,donor_id,bottle_number,bottle_type,donation_type,status,is_deleted,exit_reason,draw_date,donation_date,blood_type,bottle_note,hospital_name,patient_name,created_at,component_type,parent_donation_id,serology_result,serology_type,expiry_date,campaign_name,not_separated,updated_at';
+  function mkMemberCache(){
+    const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve()};
+    const cmp=(a,b)=>{ const x=Date.parse(a.created_at)||0, y=Date.parse(b.created_at)||0; return x!==y ? x-y : String(a.created_at||'').localeCompare(String(b.created_at||'')); };
+    async function fetchForms(list,deps){
+      for(let i=0;i<list.length;i+=40){ const part=list.slice(i,i+40); const rows=await deps.members(part); (rows||[]).forEach(m=>S.mem.set(m.id,m)); part.forEach(f=>S.known.add(f)); }
+    }
+    async function run(ids,deps,wantKids){
+      if(!(await deps.usable())) return null;
+      const now=deps.now();
+      if(!S.wm || now-S.full>MC_FULL_EVERY){
+        const wm0=await deps.maxWm(); if(!wm0) return null;
+        let d0=null; try{ d0=await deps.donorsMaxWm(); }catch(e){}
+        S.mem=new Map(); S.known=new Set(); await fetchForms(ids,deps); S.wm=wm0; S.dwm=d0; S.full=now;
+      } else {
+        const fresh=ids.filter(f=>!S.known.has(f)); if(fresh.length) await fetchForms(fresh,deps);   // الاستمارات الجديدة أولاً ثم التغييرات (الأحدث تُطبَّق آخراً)
+        const since=new Date(Date.parse(S.wm)-(deps.overlapMs!=null?deps.overlapMs:2*60e3)).toISOString();
+        const rows=await deps.delta(since);   // كل سجل تغيّر (بلا تصفية) كي نرى أيضاً من خرج من الاستمارة أو صار مكوّناً فرعياً
+        if(rows.length>=MC_DELTA_LIMIT){ S.wm=null; return run(ids,deps,wantKids); }   // تغييرات كثيرة: تحميل كامل
+        let mx=S.wm; const kidParents=new Set();
+        for(const r of rows){
+          if(r.updated_at && r.updated_at>mx) mx=r.updated_at;
+          if(r.parent_donation_id){ S.mem.delete(r.id); kidParents.add(r.parent_donation_id); continue; }   // مكوّن فرعي: ليس عضواً بالاستمارة، لكن يغيّر حالة أصله
+          if(r.collection_form_id==null || !(!r.is_deleted || r.exit_reason==='medical_reject')){ S.mem.delete(r.id); continue; }
+          const d=r.donors||{}, m={...r}; delete m.donors; delete m.updated_at;
+          m.form_id=m.collection_form_id; delete m.collection_form_id;
+          m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year;
+          S.mem.set(m.id,m);
+        }
+        S.wm=mx;
+        // تعديل اسم/بيانات متبرع (جدول المتبرعين) لا يغيّر سجل القنينة: نجلب المتبرعين المتغيّرين فقط ونحدّث أسماءهم
+        if(S.dwm){ try{
+          const ds=await deps.donorsDelta(new Date(Date.parse(S.dwm)-2*60e3).toISOString()); let dm=S.dwm;
+          if(ds.length){ const byD=new Map(); ds.forEach(d=>{ byD.set(d.id,d); if(d.updated_at && d.updated_at>dm) dm=d.updated_at; });
+            S.mem.forEach(m=>{ const d=byD.get(m.donor_id); if(d){ m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year; } }); }
+          S.dwm=dm;
+        }catch(e){ S.dwm=null; } }
+        if(wantKids) kidParents.forEach(p=>{ const m=S.mem.get(p); if(m) m._dmgChk=false; });
+      }
+      const by={}; ids.forEach(f=>{ by[f]=[]; });
+      S.mem.forEach(m=>{ if(by[m.form_id]) by[m.form_id].push(m); });
+      ids.forEach(f=>by[f].sort(cmp));
+      return by;
+    }
+    return { reset(){ S.wm=null; S.mem=new Map(); S.known=new Set(); },
+      get(ids,deps,wantKids){
+        const p=S.chain.then(()=>run(ids,deps,wantKids).catch(e=>{ S.wm=null; throw e; }));
+        S.chain=p.catch(()=>{}); return p;
+      } };
+  }
+  const MC=mkMemberCache();
+  const MCDEPS={
+    now:()=>Date.now(), _dates:true,
+    async usable(){
+      try{
+        if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE) return false;
+        if(typeof bbofHasPending==='function' && bbofHasPending()) return false;
+        if(typeof getPendingQueue==='function'){ const q=await getPendingQueue(); if(q && q.length) return false; }
+        return true;
+      }catch(e){ return false; }
+    },
+    members:ids=>rpc('form_members',{p_forms:ids}),
+    async maxWm(){ const r=await db.from('blood_donations').select('updated_at').order('updated_at',{ascending:false}).limit(1); if(r.error) throw r.error; return (r.data&&r.data[0]&&r.data[0].updated_at)||null; },
+    async delta(since){
+      const build=cols=>db.from('blood_donations').select(cols+',donors(full_name,gender,birth_year)').gt('updated_at',since).order('updated_at',{ascending:true}).limit(MC_DELTA_LIMIT);
+      let r=await build(MC_COLS+(this._dates?',blood_type_date,serology_date':''));
+      if(r.error && this._dates){ this._dates=false; r=await build(MC_COLS); }   // عمودا التاريخ غير موجودين بقاعدتك: تبقى فارغة كما تفعل الدالة
+      if(r.error) throw r.error; return r.data||[];
+    },
+    async donorsMaxWm(){ const r=await db.from('donors').select('updated_at').order('updated_at',{ascending:false}).limit(1); if(r.error) throw r.error; return (r.data&&r.data[0]&&r.data[0].updated_at)||null; },
+    async donorsDelta(since){ const r=await db.from('donors').select('id,full_name,gender,birth_year,updated_at').gt('updated_at',since).limit(MC_DELTA_LIMIT); if(r.error) throw r.error; return r.data||[]; },
+  };
+  // أسماء مجموعة استمارات: من الذاكرة + التغييرات، وإلا الطريقة القديمة (دفعات من 40 عبر الدالة)
+  async function membersByForm(u,ids){
+    ids=(ids||[]).filter(Boolean); const by={};
+    if(!ids.length) return by;
+    let got=null; try{ got=await MC.get(ids,MCDEPS,!!(u&&u.cfg&&u.cfg.childDmg)); }catch(e){ got=null; }
+    if(got) return got;
+    const chunks=[]; for(let i=0;i<ids.length;i+=40) chunks.push(ids.slice(i,i+40));
+    const parts=await Promise.all(chunks.map(c=>rpc('form_members',{p_forms:c})));
+    parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
+    return by;
+  }
+
   // وحدات المختبر تخفي أصل التريما وتدمج ناتجيه بقنينة واحدة (cfg.filter / cfg.dedup)
   function shape(u,list){
     const cfg=u.cfg; let out=list||[];
@@ -85,7 +175,7 @@ const FV = (function(){
   // قنينة مفصولة كل مكوّناتها تالفة (تلف أثناء الفصل): لا شيء يُفحص ولا يُصنَّف — تُعلَّم m._allDmg لتظهر «تالفة» بوحدات المختبر
   async function markAllDmg(u,lists){
     if(!u.cfg.childDmg) return;
-    const ms=[].concat(...lists).filter(m=>m && m.status==='separated' && !m.parent_donation_id && m.bottle_type!=='تريما');
+    const ms=[].concat(...lists).filter(m=>m && m.status==='separated' && !m.parent_donation_id && m.bottle_type!=='تريما' && !m._dmgChk);   // v347: من فُحص سابقاً (ولم يتغير) لا يُعاد فحصه
     if(!ms.length) return;
     const ids=ms.map(m=>m.id), kids={};
     for(let i=0;i<ids.length;i+=100){
@@ -93,19 +183,18 @@ const FV = (function(){
       if(error) return;   // تعذّر الجلب: نترك الحالة الافتراضية (لا نخمّن)
       (data||[]).forEach(k=>{ (kids[k.parent_donation_id]=kids[k.parent_donation_id]||[]).push(k.status); });
     }
-    ms.forEach(m=>{ const k=kids[m.id]; m._allDmg = !!(k&&k.length&&k.every(x=>x==='damaged')); });
+    ms.forEach(m=>{ const k=kids[m.id]; m._allDmg = !!(k&&k.length&&k.every(x=>x==='damaged')); m._dmgChk=true; });
   }
   // الطبقة الثانية: أسماء استمارة واحدة فقط عند فتحها
   async function loadMembers(u,id){
-    const ms=await rpc('form_members',{p_forms:[id]})||[];
+    const ms=(await membersByForm(u,[id]))[id]||[];
     u.by[id]=shape(u,ms); await markAllDmg(u,[u.by[id]]);
   }
   let _ovMissing=false;   // دالة forms_overview غير موجودة بقاعدة البيانات → الطريقة القديمة
   async function loadDataOld(u){
     const forms = await rpc('forms_recent',{p_groups:u.cfg.groups,p_limit:u.limit||60}) || [];
     const ids = forms.map(f=>f.id), by = {};
-    if(ids.length){ (await rpc('form_members',{p_forms:ids}) || []).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }); }
-    ids.forEach(id=>{ by[id]=shape(u,by[id]||[]); });
+    const mb=await membersByForm(u,ids); ids.forEach(id=>{ by[id]=shape(u,mb[id]||[]); });
     await markAllDmg(u,Object.values(by));
     u.forms = forms; u.by = by;
   }
@@ -124,12 +213,8 @@ const FV = (function(){
     const forms=Object.values(map).sort((x,y)=> String(y.last_name_at||'').localeCompare(String(x.last_name_at||'')) || (y.form_no-x.form_no));
     u.forms=forms; u.by={};
     const ids=forms.map(f=>f.id), by={};
-    if(ids.length){
-      const chunks=[]; for(let i=0;i<ids.length;i+=40) chunks.push(ids.slice(i,i+40));
-      const parts=await Promise.all(chunks.map(c=>rpc('form_members',{p_forms:c})));
-      parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
-    }
-    ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
+    const mb=await membersByForm(u,ids);
+    ids.forEach(id=>{ u.by[id]=shape(u,mb[id]||[]); });
     await markAllDmg(u,Object.values(u.by));
   }
   function counts(u,f){
@@ -219,11 +304,16 @@ const FV = (function(){
   }
   async function archLoad(u){
     const F=archFilter(u); let rows=null;
-    try{
+    // v347: قائمة استمارات مدى منتهٍ (قبل اليوم) تُحفظ في الذاكرة 10 دقائق — إعادة فتح التاريخ نفسه لا تحمّل من جديد
+    const _mk = (!F.n && F.at<today()) ? (u.cfg.unit+'|'+F.af+'|'+F.at+'|'+(u.cfg.groups||[]).join(',')) : null;
+    const _W = (window.__perf&&window.__perf.w)||0;
+    if(_mk){ const c=(u._archMemo||(u._archMemo={}))[_mk]; if(c && c.w===_W && Date.now()-c.t<10*60e3) rows=c.rows.map(x=>({...x})); }
+    if(rows===null) try{
       let q=db.from('collection_forms').select('id,form_no,form_group,last_name_at,printed_at,status,range_lo,range_hi,names_count').in('form_group',u.cfg.groups);
       if(F.n) q=q.eq('form_no',parseInt(F.n,10));
       else { const b=archBounds(F.af,F.at); q=q.gte('last_name_at',b[0]).lt('last_name_at',b[1]).order('last_name_at',{ascending:false}).limit(400); }
       const r=await q; if(r.error) throw r.error; rows=r.data||[];
+      if(_mk) u._archMemo[_mk]={t:Date.now(),w:_W,rows:rows.map(x=>({...x}))};
     }catch(e){ rows=null; }
     if(rows===null){   // تعذّر الجلب (بلا اتصال): نكتفي بما حُمّل سابقاً
       rows=(u.forms||[]).filter(f=> F.n ? String(f.form_no)===F.n : (dayKey(f)>=F.af && dayKey(f)<=F.at));
@@ -233,10 +323,8 @@ const FV = (function(){
     rows.forEach(f=>{ u.extra[f.id]=Object.assign({},u.extra[f.id]||{},f); });
     const ids=rows.map(f=>f.id).filter(id=>true);
     if(ids.length){
-      const by={}, chunks=[]; for(let i=0;i<ids.length;i+=40) chunks.push(ids.slice(i,i+40));
       try{
-        const parts=await Promise.all(chunks.map(c=>rpc('form_members',{p_forms:c})));
-        parts.forEach(r=>(r||[]).forEach(m=>{ (by[m.form_id]=by[m.form_id]||[]).push(m); }));
+        const by=await membersByForm(u,ids);
         ids.forEach(id=>{ u.by[id]=shape(u,by[id]||[]); });
         await markAllDmg(u,ids.map(id=>u.by[id]));
       }catch(e){ u._archOff=true; }
@@ -372,7 +460,7 @@ const FV = (function(){
   }
 
   let _qt=null;
-  return { folders, campArchive, campOpen, info, isInf,
+  return { _mc:{mk:mkMemberCache,deps:MCDEPS}, folders, campArchive, campOpen, info, isInf,
     view(unit){ const u=units[unit]; return u?u.view:null; },
     formId(unit){ const u=units[unit]; return u?u.formId:null; },
     async show(cfg){
