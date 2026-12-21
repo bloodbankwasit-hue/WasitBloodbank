@@ -501,7 +501,7 @@ async function campShowBottle(slotId){
     +row('رقم القنينة',sl.bottle_number)+row('نوع القنينة',(don&&don.bottle_type)||sl.bottle_type)+row('الفصيلة',don&&don.blood_type)
     +row('تاريخ السحب',don&&don.draw_date?dm(don.draw_date):'')+row('تاريخ النفاد',don&&don.expiry_date?dm(don.expiry_date):'')
     +row('مكانها الآن',st)+row('نتيجة الفيروسات',vir)+(don&&don.bottle_note?row('ملاحظة',don.bottle_note):'')
-    +(don&&don.id?'<div style="margin-top:12px"><button class="btn btn-p" onclick="campEditBottle()"><i class="ti ti-pencil"></i> تعديل (النوع / الملاحظة)</button></div>':''));
+    +(don&&don.id?'<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" onclick="campEditBottle()"><i class="ti ti-pencil"></i> تعديل (النوع / الملاحظة)</button>'+(sl.status==='drawn'?'<button class="btn" style="color:#991B1B" onclick="campMarkDamaged([\''+sl.id+'\'])">🗑️ جعلها تالفة</button>':'')+'</div>':''));
   window._campEd={sl,don,camp,dm,vir,st};
 }
 // ---- تعديل قنينة حملة مسحوبة: النوع (مع إعادة حساب النفاد) والملاحظة ----
@@ -588,28 +588,37 @@ let _campBusy=false;
 window._campSelMode=false; window._campSel=new Set();
 function campEnsureCss(){ if(document.getElementById('campSelCss')) return; const st=document.createElement('style'); st.id='campSelCss'; st.textContent='.camp-chip.camp-sel{border-color:#1D4ED8!important;background:#DBEAFE!important;color:#1E3A8A!important;box-shadow:0 0 0 2px #93C5FD}'; document.head.appendChild(st); }
 function campSelMode(on){ window._campSelMode=!!on; window._campSel=new Set(); campRenderSlots(window._campList||[]); if(on) campSelUpdate(); }
+function campSelSync(){
+  const S=window._campSel;
+  document.querySelectorAll('.camp-chip[data-cid]').forEach(e=>e.classList.toggle('camp-sel',S.has(e.dataset.cid)));
+  document.querySelectorAll('.camp-dsel[data-cid]').forEach(e=>{ e.checked=S.has(e.dataset.cid); });
+  campSelUpdate();
+}
 function campChipClick(id){
   if(!window._campSelMode){ campShowBottle(id); return; }
   const S=window._campSel; if(S.has(id)) S.delete(id); else S.add(id);
-  const el=document.querySelector('.camp-chip[data-cid="'+id+'"]'); if(el) el.classList.toggle('camp-sel',S.has(id));
-  campSelUpdate();
+  campSelSync();
+}
+function campSelAllDamaged(){
+  const ids=(window._campList||[]).filter(x=>x.status==='damaged').map(x=>x.id), S=window._campSel;
+  const all=ids.every(i=>S.has(i)); ids.forEach(i=>{ if(all) S.delete(i); else S.add(i); }); campSelSync();
 }
 function campSelGroup(tp){
   const ids=(window._campList||[]).filter(x=>x.status==='drawn'&&x.bottle_type===tp).map(x=>x.id);
   const S=window._campSel, all=ids.every(i=>S.has(i));
   ids.forEach(i=>{ if(all) S.delete(i); else S.add(i); });
-  document.querySelectorAll('.camp-chip[data-cid]').forEach(e=>e.classList.toggle('camp-sel',S.has(e.dataset.cid)));
-  campSelUpdate();
+  campSelSync();
 }
 function campSelAll(){
   const ids=(window._campList||[]).filter(x=>x.status==='drawn').map(x=>x.id), S=window._campSel;
   const all=ids.every(i=>S.has(i)); ids.forEach(i=>{ if(all) S.delete(i); else S.add(i); });
-  document.querySelectorAll('.camp-chip[data-cid]').forEach(e=>e.classList.toggle('camp-sel',S.has(e.dataset.cid)));
-  campSelUpdate();
+  campSelSync();
 }
 function campSelUpdate(){
   const info=G('campSelInfo'), sel=G('campSelType'), go=G('campSelGo'); if(!info||!sel) return;
-  const M=window._campSlotMap||{}, rows=[...window._campSel].map(i=>M[i]).filter(x=>x&&x.status==='drawn');
+  const M=window._campSlotMap||{}, allSel=[...window._campSel].map(i=>M[i]).filter(Boolean), rows=allSel.filter(x=>x.status==='drawn'), dmgRows=allSel.filter(x=>x.status==='damaged');
+  const bDmg=G('campSelDmg'), bOk=G('campSelOk');
+  if(bDmg) bDmg.disabled=!rows.length||_campBusy; if(bOk) bOk.disabled=!dmgRows.length||_campBusy;
   const by={}; rows.forEach(r=>{ by[r.bottle_type]=(by[r.bottle_type]||0)+1; });
   const sepSet=new Set(rows.map(r=>!!COMPONENT_RULES[r.bottle_type]));
   const prev=sel.value;
@@ -618,7 +627,7 @@ function campSelUpdate(){
   else if(sepSet.size>1) why='تحديدك يخلط أنواعاً مختلفة في قاعدة الفصل — حدّد مجموعة متشابهة';
   else { const sep=[...sepSet][0]; opts=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>!!COMPONENT_RULES[t]===sep); }
   sel.innerHTML='<option value="">— النوع الجديد —</option>'+opts.map(t=>'<option value="'+esc(t)+'"'+(t===prev?' selected':'')+'>'+esc(t)+'</option>').join('');
-  info.textContent=rows.length?('محدد '+rows.length+': '+Object.entries(by).map(([t,n])=>t+' ('+n+')').join('، ')+(why?' — '+why:'')):why;
+  info.textContent=(rows.length?('مسحوبة محددة '+rows.length+': '+Object.entries(by).map(([t,n])=>t+' ('+n+')').join('، ')+(why?' — '+why:'')):'لا توجد قناني مسحوبة محددة')+(dmgRows.length?' | تالفة محددة: '+dmgRows.length:'');
   if(go) go.disabled=!rows.length||!!why||!sel.value||_campBusy;
 }
 async function campSelApply(){
@@ -711,30 +720,119 @@ async function campSelApply(){
     try{ await refreshCampaignSlots(); }catch(e2){}
   }finally{ _campBusy=false; load(false); campSelUpdate(); }
 }
+// ---- تحويل قناني الحملة بين «مسحوبة» و«تالفة» (واحدة أو عدة) ----
+// مسحوبة ← تالفة: فقط ما دامت القنينة «بانتظار المختبر» ولم تُفحص (لتعود سليمة كما كانت تماماً)؛ تالفة ← سليمة: الزر الموجود (يعيدها «بانتظار المختبر»).
+const CAMP_DMG_NOTE=name=>'تالفة من الحملة «'+name+'»';
+function campStripDmgNote(note,name){
+  const parts=String(note||'').split(' | ').map(x=>x.trim()).filter(x=>x && !/^تالفة من الحملة «.*»$/.test(x));
+  return parts.length?parts.join(' | '):null;
+}
+function campSelDamage(){ campMarkDamaged([...window._campSel]); }
+async function campSelRestore(){
+  const M=window._campSlotMap||{}, ids=[...window._campSel].filter(i=>M[i]&&M[i].status==='damaged');
+  if(!ids.length){ toast('حدّد قناني تالفة أولاً','error'); return; }
+  if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE){ toast('لا يوجد اتصال — لا يمكن التعديل الآن','error',5000); return; }
+  if(!(await bbConfirm('جعل '+ids.length+' قنينة سليمة (مسحوبة)؟\nتعود «بانتظار المختبر» ويُزال سبب التلف، بشرط أنها ما زالت بمخزن التالفة ولم تُدرج بتقرير إتلاف.'))) return;
+  window._campSelMode=false; window._campSel=new Set();
+  await resolveCampSlots(ids,'drawn');
+}
+async function campMarkDamaged(ids){
+  if(_campBusy) return;
+  if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE){ toast('لا يوجد اتصال — لا يمكن التعديل الآن','error',5000); return; }
+  const M=window._campSlotMap||{}, slots=(ids||[]).map(i=>M[i]).filter(x=>x&&x.status==='drawn');
+  if(!slots.length){ toast('حدّد قناني مسحوبة أولاً','error'); return; }
+  _campBusy=true; campSelUpdate(); load(true);
+  const applied=[];
+  const chunks=(a,n)=>{ const o=[]; for(let i=0;i<a.length;i+=n) o.push(a.slice(i,n+i)); return o; };
+  const rollback=async()=>{
+    const bad=[];
+    for(const a of applied.slice().reverse()){
+      try{
+        if(a.slot){ const r=await db.from('campaign_slots').update({status:'drawn'}).eq('id',a.slot).eq('status','damaged'); if(r.error) bad.push(a.num); }
+        if(a.don){ const r=await db.from('blood_donations').update({status:'pending_lab',damage_reason:a.old.damage_reason??null,damaged_date:a.old.damaged_date??null,bottle_note:a.old.bottle_note??null}).eq('id',a.don).eq('status','damaged'); if(r.error) bad.push(a.num); }
+      }catch(e){ bad.push(a.num); }
+    }
+    return bad;
+  };
+  try{
+    const cr=await db.from('campaigns').select('name,campaign_date').eq('id',_currentCampaignId).single();
+    if(cr.error||!cr.data) throw new Error('تعذر قراءة بيانات الحملة');
+    const camp=cr.data, dons={};
+    const withDon=slots.filter(s=>s.donation_id);
+    for(const c of chunks(withDon.map(s=>s.donation_id),100)){
+      const r=await db.from('blood_donations').select('id,status,serology_result,bottle_note,damage_reason,damaged_date,component_type,is_deleted').in('id',c);
+      if(r.error) throw new Error('تعذر قراءة القناني: '+r.error.message);
+      if(r._cached) throw new Error('لا يوجد اتصال — النتيجة ليست من الخادم');
+      (r.data||[]).forEach(d=>{ dons[d.id]=d; });
+    }
+    const good=[], skipped=[];
+    slots.forEach(s=>{
+      const d=s.donation_id?dons[s.donation_id]:null;
+      if(!s.donation_id) skipped.push([s,'لا يوجد سجل قنينة مرتبط']);
+      else if(!d||d.is_deleted) skipped.push([s,'سجل القنينة غير موجود']);
+      else if(d.status!=='pending_lab') skipped.push([s,'حالتها «'+((typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[d.status])||d.status)+'» — تجاوزت «بانتظار المختبر»']);
+      else if(d.serology_result) skipped.push([s,'سبق فحصها']);
+      else good.push({s,d});
+    });
+    const sk=()=>skipped.length?'\n\nلن تُعدَّل '+skipped.length+' قنينة:\n'+skipped.slice(0,8).map(x=>'• '+x[0].bottle_number+' — '+x[1]).join('\n')+(skipped.length>8?'\n• …':''):'';
+    if(!good.length){ toast('⛔ لا توجد قنينة قابلة للتحويل إلى تالفة. '+skipped.slice(0,5).map(x=>x[0].bottle_number+': '+x[1]).join(' — '),'error',9000); return; }
+    if(!(await bbConfirm('جعل '+good.length+' قنينة تالفة؟\nالسبب: «'+CAMP_DMG_REASON+'» وتنتقل إلى مخزن التالفة. يمكن إرجاعها سليمة لاحقاً ما دامت بالمخزن ولم تُدرج بتقرير إتلاف.'+sk()))) return;
+    for(const g of good){
+      const nt=((g.d.bottle_note)?g.d.bottle_note+' | ':'')+CAMP_DMG_NOTE(camp.name);
+      const u1=await db.from('blood_donations').update({status:'damaged',damage_reason:CAMP_DMG_REASON,damaged_date:camp.campaign_date,bottle_note:nt}).eq('id',g.d.id).eq('status','pending_lab').select('id');
+      if(u1.error) throw new Error(u1.error.message);
+      if(!(u1.data||[]).length) throw new Error('تغيّرت القنينة '+g.s.bottle_number+' أثناء التنفيذ — أعد المحاولة');
+      const rec={don:g.d.id,num:g.s.bottle_number,old:{damage_reason:g.d.damage_reason,damaged_date:g.d.damaged_date,bottle_note:g.d.bottle_note}};
+      applied.push(rec);
+      const u2=await db.from('campaign_slots').update({status:'damaged'}).eq('id',g.s.id).eq('status','drawn').select('id');
+      if(u2.error) throw new Error('تعذر تحديث رقم الحملة: '+u2.error.message);
+      if(!(u2.data||[]).length) throw new Error('تغيّر رقم الحملة '+g.s.bottle_number+' أثناء التنفيذ — أعد المحاولة');
+      rec.slot=g.s.id;
+    }
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'campaign_slots',record_id:good[0].s.id,
+      new_values:{campaign_mark_damaged:true,count:good.length,bottles:good.map(g=>g.s.bottle_number),skipped:skipped.map(x=>x[0].bottle_number)}}); }catch(e){ console.log('camp dmg audit:',e); }
+    toast('✅ أصبحت '+good.length+' قنينة تالفة'+(skipped.length?' — لم تُعدَّل '+skipped.length:''),'success',6000);
+    window._campSelMode=false; window._campSel=new Set();
+    G('campBottleModal')?.classList.remove('on');
+    await refreshCampaignSlots();
+  }catch(e){
+    const bad=await rollback();
+    toast('⛔ لم يتغيّر شيء: '+(e.message||e)+(bad.length?' — ⚠️ تعذّر التراجع عن القناني: '+bad.slice(0,10).join('، ')+' راجعها':''),'error',12000);
+    try{ await refreshCampaignSlots(); }catch(e2){}
+  }finally{ _campBusy=false; load(false); campSelUpdate(); }
+}
 // Already-resolved numbers of a campaign (drawn / damaged). A damaged one can be put back as a normal drawn bottle.
 function campDoneHtml(list){
   const dm=list.filter(s=>s.status==='damaged'), dr=list.filter(s=>s.status==='drawn');
+  const mode=!!window._campSelMode, sel=window._campSel||new Set();
   let h='';
+  if(mode && (dr.length||dm.length)){
+    campEnsureCss();
+    h+='<div id="campSelBar" style="position:sticky;top:0;z-index:5;background:#fff;border:1.5px solid #93C5FD;border-radius:12px;padding:10px;margin:14px 0 8px;display:flex;flex-direction:column;gap:8px">'
+      +'<div style="font-weight:800;color:#1E3A8A">اضغط الأرقام لتحديدها (أو «تحديد المجموعة»)، ثم اختر الإجراء</div>'
+      +'<div id="campSelInfo" style="font-size:14px;color:#334155"></div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="campSelType" style="min-width:140px" onchange="campSelUpdate()"></select>'
+      +'<button class="btn btn-p" id="campSelGo" onclick="campSelApply()"><i class="ti ti-check"></i> تغيير النوع</button></div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+      +'<button class="btn" id="campSelDmg" style="color:#991B1B" onclick="campSelDamage()">🗑️ جعل المحدد تالفاً</button>'
+      +'<button class="btn" id="campSelOk" style="color:#166534" onclick="campSelRestore()">✅ جعل المحدد سليماً</button>'
+      +'<button class="btn" onclick="campSelAll()">تحديد الكل</button>'
+      +'<button class="btn" onclick="campSelMode(false)">إلغاء</button></div></div>';
+  }
   if(dr.length){
     const types=[...new Set(dr.map(s=>s.bottle_type))];
-    const mode=!!window._campSelMode, sel=window._campSel||new Set();
     h+='<div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:16px;font-weight:800;color:#166534">✅ مسحوبة ('+dr.length+')</span>'
-      +(mode?'':'<button class="btn" style="font-size:14px;padding:6px 10px" onclick="campSelMode(true)"><i class="ti ti-pencil"></i> تغيير نوع عدة قناني</button>')+'</div>';
-    if(mode){
-      campEnsureCss();
-      h+='<div id="campSelBar" style="position:sticky;top:0;z-index:5;background:#fff;border:1.5px solid #93C5FD;border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:8px">'
-        +'<div style="font-weight:800;color:#1E3A8A">اضغط الأرقام لتحديدها (أو «تحديد المجموعة»)، ثم اختر النوع الجديد</div>'
-        +'<div id="campSelInfo" style="font-size:14px;color:#334155"></div>'
-        +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="campSelType" style="min-width:140px" onchange="campSelUpdate()"></select>'
-        +'<button class="btn btn-p" id="campSelGo" onclick="campSelApply()"><i class="ti ti-check"></i> تطبيق</button>'
-        +'<button class="btn" onclick="campSelAll()">تحديد الكل</button>'
-        +'<button class="btn" onclick="campSelMode(false)">إلغاء</button></div></div>';
-    }
+      +(mode?'':'<button class="btn" style="font-size:14px;padding:6px 10px" onclick="campSelMode(true)"><i class="ti ti-pencil"></i> تعديل عدة قناني (النوع / تالف / سليم)</button>')+'</div>';
     h+=types.map(tp=>'<div style="margin:6px 0 2px;font-weight:700;display:flex;align-items:center;gap:8px">'+esc(tp)+(mode?' <button class="btn" style="font-size:13px;padding:3px 9px" data-t="'+esc(tp)+'" onclick="campSelGroup(this.dataset.t)">تحديد المجموعة</button>':'')+'</div>'
       +dr.filter(s=>s.bottle_type===tp).map(s=>'<span class="camp-chip'+(mode&&sel.has(s.id)?' camp-sel':'')+'" data-cid="'+s.id+'" style="cursor:pointer" title="'+(mode?'تحديد':'تفاصيل القنينة')+'" onclick="campChipClick(\''+s.id+'\')">'+s.bottle_number+'</span>').join('')).join('');
+  } else if(dm.length && !mode){
+    h+='<div style="margin-top:14px"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="campSelMode(true)"><i class="ti ti-pencil"></i> تعديل عدة قناني (النوع / تالف / سليم)</button></div>';
   }
   if(dm.length){
-    h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#991B1B">🗑️ تالفة ('+dm.length+')</div>'+dm.map(s=>'<div class="flow-card"><div class="fc-av">'+BAG+'</div><div style="flex:1"><div class="fc-name">قنينة رقم '+s.bottle_number+'</div><div class="fc-sub">'+esc(s.bottle_type)+'</div></div><div class="fc-act"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="resolveCampSlots([\''+s.id+'\'],\'drawn\')">سليمة — سجّلها مسحوبة</button></div></div>').join('');
+    h+='<div style="margin-top:14px;font-size:16px;font-weight:800;color:#991B1B;display:flex;align-items:center;gap:8px;flex-wrap:wrap">🗑️ تالفة ('+dm.length+')'
+      +(mode?' <button class="btn" style="font-size:13px;padding:3px 9px" onclick="campSelAllDamaged()">تحديد كل التالفة</button>':'')+'</div>'
+      +dm.map(s=>'<div class="flow-card">'+(mode?'<input type="checkbox" class="camp-dsel" data-cid="'+s.id+'"'+(sel.has(s.id)?' checked':'')+' onclick="campChipClick(\''+s.id+'\')" style="width:18px;height:18px;flex-shrink:0">':'')
+        +'<div class="fc-av">'+BAG+'</div><div style="flex:1"><div class="fc-name">قنينة رقم '+s.bottle_number+'</div><div class="fc-sub">'+esc(s.bottle_type)+'</div></div><div class="fc-act"><button class="btn" style="font-size:14px;padding:6px 10px" onclick="resolveCampSlots([\''+s.id+'\'],\'drawn\')">سليمة — سجّلها مسحوبة</button></div></div>').join('');
   }
   return h;
 }
@@ -773,9 +871,9 @@ async function resolveCampSlots(slotIds, outcome){
       if(!slot) continue;
       if(outcome==='drawn' && slot.status==='damaged' && slot.donation_id){
         // put a damaged bottle back: only if it is still sitting in the damaged store (not already in a destruction report)
-        const{data:d0}=await db.from('blood_donations').select('id,status,destruction_report_id').eq('id',slot.donation_id).single();
+        const{data:d0}=await db.from('blood_donations').select('id,status,destruction_report_id,bottle_note').eq('id',slot.donation_id).single();
         if(!d0 || d0.status!=='damaged' || d0.destruction_report_id){ blocked.push(slot.bottle_number); continue; }
-        const{error:ue}=await db.from('blood_donations').update({status:'pending_lab',damage_reason:null,damaged_date:null,bottle_note:null}).eq('id',slot.donation_id);
+        const{error:ue}=await db.from('blood_donations').update({status:'pending_lab',damage_reason:null,damaged_date:null,bottle_note:campStripDmgNote(d0.bottle_note,campaign.name)}).eq('id',slot.donation_id);
         if(ue) throw ue;
         { const{error:se}=await db.from('campaign_slots').update({status:'drawn'}).eq('id',id); if(se) throw se; }
         continue;
