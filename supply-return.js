@@ -185,7 +185,7 @@ async function srvLookup(id,enter){
   const r=_srvRows.find(x=>x.id===id); if(!r || r.done) return;
   const num=parseInt(G('srvn-'+id).value)||0;
   if(num && num===r.looked){ if(enter) srvNext(id); return; }
-  r.looked=num; r.num=num||''; r.mode=''; r.cands=[]; r.pick=null; r.err=''; r.comp=''; r.candId='';
+  r.looked=num; r.num=num||''; r.mode=''; r.cands=[]; r.pick=null; r.err=''; r.comp=''; r.candId=''; r.fix=false; r.btFix=''; r.fixWhy='';
   srvFillSelects(id,{bt:'',type:'',comp:'',draw:'',exp:''}); srvLock(id,false);
   G('srvi-'+id).textContent=''; G('srvm-'+id).textContent='';
   if(!num){ srvResolveAll(); return; }
@@ -247,7 +247,15 @@ function srvCompChange(id){
   srvFillSelects(id,{comp:G('srvc-'+id).value}); srvEdit(id);   // قائمة الفصيلة تتبدّل (ABO فقط للبلازما/الصفيحات/Cryo)
 }
 function srvPickCand(id,v){ const r=_srvRows.find(x=>x.id===id); if(r){ r.candId=v; srvResolveAll(); } }
-function srvEdit(id){ const r=_srvRows.find(x=>x.id===id); if(r && !r.done){ srvPaint(r); srvProgress(); } }
+function srvEdit(id){ const r=_srvRows.find(x=>x.id===id); if(r && !r.done){ if(r.mode==='match' && r.fix) r.btFix=G('srvb-'+id)?.value||''; srvPaint(r); srvProgress(); } }
+// تصحيح فصيلة قنينة مسجَّلة خطأً: يؤثر فقط على فصيلة إضافتها للرصيد الخارجي (سجل القنينة نفسه لا يتغيّر)، مع سبب إلزامي يُوثَّق
+function srvFixBt(id,on){
+  const r=_srvRows.find(x=>x.id===id); if(!r || r.done || r.mode!=='match') return;
+  r.fix=!!on; r.btFix=''; r.fixWhy=on?(r.fixWhy||''):'';
+  srvPaint(r); srvProgress();
+  if(on){ const b=G('srvb-'+id); if(b){ b.value=''; b.focus(); } }
+}
+function srvFixWhy(id,v){ const r=_srvRows.find(x=>x.id===id); if(!r || r.done) return; r.fixWhy=v; srvPaintState(r); srvProgress(); }
 
 // حالة السطر: ok / bad / '' (ناقص) + رسالة
 function srvRowState(r){
@@ -261,6 +269,12 @@ function srvRowState(r){
     if(r.err) return {st:'bad', msg:r.err};
     if(!r.pick){ return {st:'', msg:'اختر المكوّن المسترجع للقنينة '+r.num}; }
     const p=r.pick, w=[];
+    if(r.fix){
+      const was=bbBt(p.blood_type,p.component_type||'دم كامل')||'';
+      if(!r.btFix || r.btFix===was) return {st:'', msg:'اختر الفصيلة الصحيحة (تختلف عن المسجّلة «'+was+'») أو ألغِ التصحيح'};
+      if(!String(r.fixWhy||'').trim()) return {st:'', msg:'اكتب سبب تصحيح الفصيلة'};
+      w.push('⚠️ تُضاف للرصيد الخارجي بفصيلة «'+r.btFix+'» بدل «'+was+'»');
+    }
     if(String(p.bottle_note||'').includes(SRV_RET_MARK)) w.push('⚠️ سبق استرجاعها للرصيد الخارجي — تأكد أنها جُهِّزت منه ثم رجعت');
     const h=srvHeader();
     if(h.ok && h.hosp!==SRV_PATIENT && p.dispatch_hospital && String(p.dispatch_hospital).trim()!==h.hosp) w.push('⚠️ كانت مجهَّزة إلى «'+p.dispatch_hospital+'» وليس «'+h.hosp+'»');
@@ -285,18 +299,27 @@ function srvPaint(r){
     cEl.innerHTML='<option value="">— اختر —</option>'+comps.map(c=>'<option value="'+srvEsc(c)+'"'+(c===(r.comp||'')?' selected':'')+'>'+srvEsc(srvCompLbl(c))+'</option>').join('');
     cEl.disabled = comps.length<=1; r.comp = r.comp || (comps.length===1?comps[0]:'');
     if(p){
-      srvFillSelects(r.id,{bt:bbBt?bbBt(p.blood_type,p.component_type||'دم كامل'):p.blood_type,type:p.bottle_type||'',comp:p.component_type||'دم كامل',draw:p.draw_date||'',exp:p.expiry_date||''});
-      cEl.disabled = comps.length<=1; srvLock(r.id,true);
+      srvFillSelects(r.id,{bt:r.fix?(r.btFix||''):(bbBt?bbBt(p.blood_type,p.component_type||'دم كامل'):p.blood_type),type:p.bottle_type||'',comp:p.component_type||'دم كامل',draw:p.draw_date||'',exp:p.expiry_date||''});
+      cEl.disabled = comps.length<=1; srvLock(r.id,true); if(r.fix && !r.done){ const be=G('srvb-'+r.id); if(be) be.disabled=false; }
       const where = p.dispatch_hospital ? 'إلى «'+p.dispatch_hospital+'»' : (p.dispatch_patient ? 'للمريض «'+p.dispatch_patient+'»' : '');
       let t='جُهِّزت '+where+(p.dispatch_date?' بتاريخ '+bbDmy(p.dispatch_date):'')+(p.dispatch_book_no?' — كتاب '+p.dispatch_book_no:'');
       let h=srvEsc(t);
       if(p.unit_suffix) h+=' — الوحدة '+srvEsc(p.unit_suffix);
       if((r.sameComp||[]).length>1) h+=' <select onchange="srvPickCand('+r.id+',this.value)" style="font-size:15px;min-height:38px;width:auto;padding:3px 8px">'+r.sameComp.map(x=>'<option value="'+x.id+'"'+(x.id===p.id?' selected':'')+'>'+srvEsc((x.unit_suffix||'—')+(x.dispatch_date?' · '+bbDmy(x.dispatch_date):'')+(x.dispatch_hospital?' · '+x.dispatch_hospital:''))+'</option>').join('')+'</select>';
+      if(!r.done){
+        h+='<div style="margin-top:6px">'+(r.fix
+          ? '<input type="text" id="srvfw-'+r.id+'" placeholder="سبب تصحيح الفصيلة (إلزامي)" value="'+srvEsc(r.fixWhy||'')+'" oninput="srvFixWhy('+r.id+',this.value)" style="width:100%;min-height:38px;font-size:15px;margin-bottom:6px"> <button type="button" class="btn" style="min-height:36px;font-size:13.5px" onclick="srvFixBt('+r.id+',false)">إلغاء التصحيح</button>'
+          : '<button type="button" class="btn" style="min-height:36px;font-size:13.5px" onclick="srvFixBt('+r.id+',true)">✏️ تصحيح الفصيلة</button>')+'</div>';
+      }
       info.innerHTML=h;
     } else { srvLock(r.id,true); info.textContent=''; }
   } else if(r.mode==='new' && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=true; info.textContent=''; }
   else if(!r.mode && !r.done){ srvLock(r.id,false); G('srvc-'+r.id).disabled=true; info.textContent=''; }
   { const sh=(r.mode==='match')?'':'none'; ['t','d','e'].forEach(k=>{ const w=G('srvw-'+k+'-'+r.id); if(w) w.style.display=sh; }); }
+  srvPaintState(r);
+}
+function srvPaintState(r){
+  const row=G('srvr-'+r.id), msg=G('srvm-'+r.id); if(!row||!msg) return;
   const s=srvRowState(r);
   row.className='srv-row'+(s.st==='ok'?' ok':s.st==='bad'?' bad':s.st==='done'?' done':'');
   msg.style.color = s.st==='bad' ? '#B91C1C' : (s.warn ? '#B45309' : (s.st==='ok'||s.st==='done' ? '#166534' : '#B45309'));
@@ -335,13 +358,16 @@ async function srvSubmit(){
   const nums=todo.map(r=>r.num).join('، ');
   const src = h.hosp===SRV_PATIENT ? 'المريض/المتبرع مباشرة' : 'مستشفى «'+h.label+'»';
   // الفصيلة لكل سطر (القنينة المسجّلة: من سجلها، غير المسجّلة: من اختيارك)
-  const btOf=r=> r.mode==='match' ? (bbBt(r.pick.blood_type, r.pick.component_type||'دم كامل')||'') : srvVals(r.id).bt;
+  const btWas=r=> r.mode==='match' ? (bbBt(r.pick.blood_type, r.pick.component_type||'دم كامل')||'') : '';
+  const btOf=r=> r.mode==='match' ? ((r.fix&&r.btFix)?r.btFix:btWas(r)) : srvVals(r.id).bt;
+  const fixTxt=r=> (r.mode==='match'&&r.fix&&r.btFix&&r.btFix!==btWas(r)) ? 'صُحِّحت الفصيلة عند الاسترجاع من «'+btWas(r)+'» إلى «'+r.btFix+'» — '+String(r.fixWhy||'').trim() : '';
   const byBt={}; todo.forEach(r=>{ const b=btOf(r); byBt[b]=(byBt[b]||0)+1; });
   if(Object.keys(byBt).some(b=>!SRV_BT8.includes(b))){ toast('فصيلة قنينة غير صالحة — راجع الأسطر','error'); return; }
   if(!(await bbConfirm('تأكيد استرجاع '+todo.length+' قنينة ('+nums+') من '+src+' وإضافتها إلى «الرصيد الخارجي» كدم كامل؟\n'+Object.entries(byBt).map(([b,n])=>b+': '+n).join(' — ')
       +'\nسجل القناني المجهَّزة سابقاً يبقى «مجهَّزة» بأرشيف التجهيز، وتُوثَّق هذه العملية بأرشيف الاسترجاع.'
       +(nNew?'\n• '+nNew+' منها غير مسجّلة سابقاً وتُضاف للرصيد الخارجي فقط.':'')
-      +(nWarn?'\n• '+nWarn+' عليها تنبيه (راجع الأسطر).':'')))) return;
+      +(nWarn?'\n• '+nWarn+' عليها تنبيه (راجع الأسطر).':'')
+      +todo.filter(r=>fixTxt(r)).map(r=>'\n• القنينة '+r.num+': الفصيلة تُصحَّح من «'+btWas(r)+'» إلى «'+r.btFix+'» ('+String(r.fixWhy).trim()+') — سجل القنينة نفسه لا يتغيّر.').join('')))) return;
   _srvBusy=true; srvProgress(); load(true);
   const _q0=(typeof bbqEnter==='function')?bbqEnter():null;
   const today=bbToday();
@@ -361,11 +387,11 @@ async function srvSubmit(){
         const p=r.pick, bt=btOf(r);
         try{
           const cur=await db.from('blood_donations').select('bottle_note').eq('id',p.id).single();
-          const nt=((cur.data&&cur.data.bottle_note)?cur.data.bottle_note+' | ':'')+noteTxt('');
+          const nt=((cur.data&&cur.data.bottle_note)?cur.data.bottle_note+' | ':'')+noteTxt(fixTxt(r));
           const un=await db.from('blood_donations').update({bottle_note:nt}).eq('id',p.id);
           if(un.error) console.log('return note:',un.error.message);
         }catch(e){ console.log('return note:',e); }
-        done.push({num:r.num,id:p.id,comp:'دم كامل',bt,kind:'returned',ext:true,from:p.dispatch_hospital||p.dispatch_patient||null});
+        done.push({num:r.num,id:p.id,comp:'دم كامل',bt,kind:'returned',ext:true,from:p.dispatch_hospital||p.dispatch_patient||null,...(fixTxt(r)?{bt_was:btWas(r),bt_fix_reason:String(r.fixWhy).trim()}:{})});
       } else {
         done.push({num:r.num,comp:'دم كامل',bt:btOf(r),kind:'new',ext:true});
       }
