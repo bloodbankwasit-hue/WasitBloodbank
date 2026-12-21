@@ -3176,6 +3176,7 @@ function labelExpiry(d){
   e.setDate(e.getDate()+days); return e.toISOString().split('T')[0];
 }
 let _labelRec=null;
+const TRIMA_LABEL_DAYS=[21,5,5];   // أيام النفاد من تاريخ السحب لأول ثلاثة ملصقات تريما (الأول ثم اثنان)
 async function exportBottleStickerPDF(rec){
   const r=(rec&&rec.bottle_number!==undefined)?rec:_lastDonation;
   if(!r){ toast('لا توجد بيانات','error'); return; }
@@ -3204,6 +3205,12 @@ async function printLabelsNow(rec,copies,full){
   const S=v=> (v==null||v===0) ? '' : String(v);
   const data={ donorName:bbTa(S(d.donor_name||(d.donors&&d.donors.full_name))), bagNumber:S(d.bottle_number),
     bagType:S(d.bottle_type), collectionDate:S(d.draw_date||d.donation_date), expiryDate:labelExpiry(d) };
+  // ملصق التريما: الأول ينفد بعد 21 يوماً من السحب، واثنان آخران بعد 5 أيام (يُملأ تلقائياً)، والباقي بلا تاريخ نفاد
+  if(String(d.bottle_type||'').trim()==='تريما' && full>0){
+    const base=d.draw_date||d.donation_date, add=n=>{ const e=new Date(base); if(!base||isNaN(e)) return ''; e.setUTCDate(e.getUTCDate()+n); return e.toISOString().split('T')[0]; };
+    data.expiryList=[add(TRIMA_LABEL_DAYS[0]),add(TRIMA_LABEL_DAYS[1]),add(TRIMA_LABEL_DAYS[2])];
+    full=Math.min(3,copies);
+  }
   if(isIOSDevice() && window.jspdf){
     try{
       toast('⏳ جاري تجهيز الملصق...','warning',2000);

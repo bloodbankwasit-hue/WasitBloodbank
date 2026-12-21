@@ -36,7 +36,7 @@ const LABEL_SCRIPT = [
 "  var el=document.createElement('section');el.className='label';",
 "  var exp=(i<full)?'<div class=\"date-row\"><span>تاريخ النفاذ:</span><span class=\"date-value\" data-field=\"expiryDate\"></span></div>':'';",
 "  el.innerHTML='<div class=\"name\" data-field=\"donorName\"></div><div class=\"bag-row\"><div class=\"type\" data-field=\"bagType\"></div><div class=\"number\"><span class=\"tag\">KUT</span><span data-field=\"bagNumber\"></span></div></div><div class=\"dates\"><div class=\"date-row\"><span>تاريخ السحب:</span><span class=\"date-value\" data-field=\"collectionDate\"></span></div>'+exp+'</div>';",
-"  el.querySelectorAll('[data-field]').forEach(function(n){var v=data[n.dataset.field];n.textContent=(v===undefined||v===null)?'':v;});host.appendChild(el);",
+"  el.querySelectorAll('[data-field]').forEach(function(n){var v=data[n.dataset.field];if(n.dataset.field==='expiryDate'&&data.expiryList&&data.expiryList[i])v=data.expiryList[i];n.textContent=(v===undefined||v===null)?'':v;});host.appendChild(el);",
 " }",
 " fitText();",
 "}",
@@ -138,13 +138,25 @@ async function renderLabelCanvas(data,size,ppm){
 async function labelToPdfBlob(data,copies,size,full){
   if(full===undefined) full=1;
   labelValidate(copies,size);
-  var r=await renderLabelCanvas(full>0?data:Object.assign({},data,{_simple:true}),size,12);
-  if(r.overflow) throw new Error('البيانات تتجاوز مساحة الملصق — كبّر القياس أو قصّر الاسم');
-  var r2=copies>full&&full>0?await renderLabelCanvas(Object.assign({},data,{_simple:true}),size,12):null;
   var jsPDF=window.jspdf.jsPDF, W=Number(size.width), H=Number(size.height), o=W>H?'landscape':'portrait';
   var doc=new jsPDF({orientation:o,unit:'mm',format:[W,H],compress:true});
-  var img=r.canvas.toDataURL('image/png'), img2=r2?r2.canvas.toDataURL('image/png'):null;
-  // الأول بالتصميم الكامل (مع تاريخ النفاذ)، والبقية بدون تاريخ النفاذ
-  for(var i=0;i<copies;i++){ if(i) doc.addPage([W,H],o); doc.addImage(i<full?img:(img2||img),'PNG',0,0,W,H,i<full?'lbl':'lbl2','FAST'); }
+  var simpleData=Object.assign({},data,{_simple:true}), cache={};
+  async function imgFor(key,d){
+    if(!cache[key]){
+      var r=await renderLabelCanvas(d,size,12);
+      if(r.overflow) throw new Error('البيانات تتجاوز مساحة الملصق — كبّر القياس أو قصّر الاسم');
+      cache[key]=r.canvas.toDataURL('image/png');
+    }
+    return cache[key];
+  }
+  // الملصقات الأولى (full) بتاريخ النفاذ — وكل ملصق يمكن أن يكون له تاريخه (data.expiryList[i])، والبقية بدون تاريخ النفاذ
+  for(var i=0;i<copies;i++){
+    if(i) doc.addPage([W,H],o);
+    var key,dd;
+    if(i<full){ var ex=(data.expiryList&&data.expiryList[i])||data.expiryDate||''; key='f'+ex; dd=Object.assign({},data,{expiryDate:ex}); }
+    else { key='s'; dd=simpleData; }
+    var im=await imgFor(key,dd);
+    doc.addImage(im,'PNG',0,0,W,H,'lbl_'+key.replace(/[^A-Za-z0-9]/g,'_'),'FAST');
+  }
   return doc.output('blob');
 }
