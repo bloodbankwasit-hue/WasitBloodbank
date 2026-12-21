@@ -486,7 +486,7 @@ async function campShowBottle(slotId){
   let camp=null, don=null;
   try{ const r=await db.from('campaigns').select('name,campaign_date,location').eq('id',_currentCampaignId).single(); camp=r.data; }catch(e){}
   try{
-    let q=db.from('blood_donations').select('bottle_type,blood_type,component_type,status,draw_date,expiry_date,serology_result,serology_type,bottle_note');
+    let q=db.from('blood_donations').select('id,bottle_type,blood_type,component_type,status,draw_date,expiry_date,serology_result,serology_type,bottle_note');
     q = sl.donation_id ? q.eq('id',sl.donation_id) : q.eq('bottle_number',sl.bottle_number).eq('campaign_name',camp&&camp.name||'');
     const r=await q.limit(1); don=(r.data||[])[0]||null;
   }catch(e){}
@@ -496,7 +496,88 @@ async function campShowBottle(slotId){
   draw(row('الحملة',camp&&camp.name)+row('تاريخ الحملة',camp&&camp.campaign_date?dm(camp.campaign_date):'')+row('موقع الحملة',camp&&camp.location)
     +row('رقم القنينة',sl.bottle_number)+row('نوع القنينة',(don&&don.bottle_type)||sl.bottle_type)+row('الفصيلة',don&&don.blood_type)
     +row('تاريخ السحب',don&&don.draw_date?dm(don.draw_date):'')+row('تاريخ النفاد',don&&don.expiry_date?dm(don.expiry_date):'')
-    +row('مكانها الآن',st)+row('نتيجة الفيروسات',vir)+(don&&don.bottle_note?row('ملاحظة',don.bottle_note):''));
+    +row('مكانها الآن',st)+row('نتيجة الفيروسات',vir)+(don&&don.bottle_note?row('ملاحظة',don.bottle_note):'')
+    +(don&&don.id?'<div style="margin-top:12px"><button class="btn btn-p" onclick="campEditBottle()"><i class="ti ti-pencil"></i> تعديل (النوع / الملاحظة)</button></div>':''));
+  window._campEd={sl,don,camp,dm,vir,st};
+}
+// ---- تعديل قنينة حملة مسحوبة: النوع (مع إعادة حساب النفاد) والملاحظة ----
+// النوع يُغيَّر فقط قبل الفصل (بانتظار المختبر / الفصل / بالخزين) وبين أنواع لها نفس قاعدة الفصل؛ الرقم لا يتغيّر (أرقام الحملات من نطاق واحد).
+function campTypeOptions(don){
+  const okSt=['pending_lab','pending_release','in_stock'];
+  if(!okSt.includes(don.status)) return {opts:[],why:'لا يمكن تغيير النوع والقنينة «'+((typeof AUDIT_STATUS_LABELS!=='undefined'&&AUDIT_STATUS_LABELS[don.status])||don.status)+'» — تغيير النوع قبل الفصل فقط'};
+  if((don.component_type||'دم كامل')!=='دم كامل') return {opts:[],why:'القنينة ليست دم كامل'};
+  const sep=!!COMPONENT_RULES[don.bottle_type];
+  const opts=Object.keys(WHOLE_BLOOD_DAYS).filter(t=>t!==don.bottle_type && !!COMPONENT_RULES[t]===sep);
+  return {opts,why:opts.length?'':'لا يوجد نوع بديل بنفس قاعدة الفصل'};
+}
+function campExpFor(draw,t){
+  if(!draw) return null; const e=new Date(draw); if(isNaN(e)) return null;
+  e.setDate(e.getDate()+(WHOLE_BLOOD_DAYS[t] ?? 45)); return e.toISOString().split('T')[0];
+}
+function campEditBottle(){
+  const E=window._campEd; if(!E||!E.don) return; const {sl,don}=E;
+  const m=G('campBottleModal'); if(!m) return;
+  const to=campTypeOptions(don);
+  m.innerHTML='<div class="modal" style="max-width:420px"><div class="modal-hd" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px"><b>تعديل القنينة '+esc(String(sl.bottle_number))+'</b><button class="btn" onclick="campShowBottle(\''+sl.id+'\')">✕</button></div><div style="padding:8px 16px 16px">'
+    +'<span class="srv-lbl" style="display:block;font-weight:700;margin:6px 0 4px">نوع القنينة</span>'
+    +'<select id="campEdType" onchange="campEditPrev()" style="width:100%"><option value="'+esc(don.bottle_type)+'">'+esc(don.bottle_type)+' (الحالي)</option>'+to.opts.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('')+'</select>'
+    +(to.why?'<div style="color:#B45309;font-size:13.5px;margin-top:4px">'+esc(to.why)+'</div>':'')
+    +'<div id="campEdPrev" style="font-size:13.5px;color:#334155;margin-top:4px"></div>'
+    +'<span style="display:block;font-weight:700;margin:12px 0 4px">ملاحظة</span>'
+    +'<textarea id="campEdNote" rows="3" style="width:100%">'+esc(don.bottle_note||'')+'</textarea>'
+    +'<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-p" id="campEdGo" onclick="campEditSave()"><i class="ti ti-check"></i> حفظ</button><button class="btn" onclick="campShowBottle(\''+sl.id+'\')">إلغاء</button></div></div></div>';
+  if(!to.opts.length) G('campEdType').disabled=true;
+}
+function campEditPrev(){
+  const E=window._campEd; if(!E) return; const d=E.don, t=G('campEdType').value, el=G('campEdPrev');
+  if(t===d.bottle_type){ el.textContent=''; return; }
+  const ne=campExpFor(d.draw_date,t), dm=E.dm||(x=>x);
+  el.textContent='⚠️ يتغيّر تاريخ النفاد من '+(d.expiry_date?dm(d.expiry_date):'—')+' إلى '+(ne?dm(ne):'— (يبقى كما هو)');
+}
+async function campEditSave(){
+  const E=window._campEd; if(!E||!E.don) return; const {sl,don}=E;
+  if(typeof IS_ONLINE!=='undefined' && !IS_ONLINE){ toast('لا يوجد اتصال — لا يمكن التعديل الآن','error',5000); return; }
+  const nt=G('campEdType').value, newNote=(G('campEdNote').value||'').trim(), oldNote=(don.bottle_note||'').trim();
+  const typeChg = nt!==don.bottle_type, noteChg = newNote!==oldNote;
+  if(!typeChg && !noteChg){ campShowBottle(sl.id); return; }
+  const go=G('campEdGo'); if(go) go.disabled=true;
+  try{
+    const upd={}; let ne=null;
+    if(typeChg){
+      // تحقق من الخادم: لم تُفصل ولم تتغيّر حالتها
+      const to=campTypeOptions(don); if(!to.opts.includes(nt)) throw new Error(to.why||'نوع غير مسموح');
+      const cur=await db.from('blood_donations').select('id,status,bottle_type,expiry_date').eq('id',don.id).single();
+      if(cur.error||!cur.data) throw new Error('تعذر قراءة القنينة من الخادم');
+      if(cur.data.status!==don.status || cur.data.bottle_type!==don.bottle_type) throw new Error('تغيّرت القنينة (الحالة أو النوع) — أعد فتحها');
+      const kids=await db.from('blood_donations').select('id').eq('parent_donation_id',don.id).limit(1);
+      if(kids.error) throw new Error('تعذر التحقق من الفصل: '+kids.error.message);
+      if((kids.data||[]).length) throw new Error('القنينة فُصلت إلى مكوّنات — لا يمكن تغيير نوعها');
+      ne=campExpFor(don.draw_date,nt);
+      const dm=E.dm||(x=>x);
+      if(!(await bbConfirm('تغيير نوع القنينة '+sl.bottle_number+' من «'+don.bottle_type+'» إلى «'+nt+'»؟'+(ne&&ne!==don.expiry_date?'\nيتغيّر تاريخ النفاد من '+(don.expiry_date?dm(don.expiry_date):'—')+' إلى '+dm(ne)+'.':'')+'\nرقم القنينة لا يتغيّر.'))){ if(go) go.disabled=false; return; }
+      upd.bottle_type=nt; if(ne) upd.expiry_date=ne;
+    }
+    if(noteChg) upd.bottle_note=newNote||null;
+    load(true);
+    const u1=await db.from('blood_donations').update(upd).eq('id',don.id).eq('status',don.status).eq('bottle_type',don.bottle_type).select('id');
+    if(u1.error) throw u1.error;
+    if(!(u1.data||[]).length) throw new Error('لم يتم التعديل: تغيّرت القنينة أثناء ذلك — أعد المحاولة');
+    if(typeChg){
+      const u2=await db.from('campaign_slots').update({bottle_type:nt}).eq('id',sl.id);
+      if(u2.error){
+        // تراجع عن تعديل القنينة حتى لا تختلف عن رقم الحملة
+        const rb={bottle_type:don.bottle_type}; if(don.expiry_date) rb.expiry_date=don.expiry_date;
+        try{ await db.from('blood_donations').update(rb).eq('id',don.id); }catch(e){}
+        throw new Error('تعذر تحديث رقم الحملة — لم يتغيّر شيء: '+u2.error.message);
+      }
+    }
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:don.id,
+      new_values:{campaign_bottle_edit:true,bottle_number:sl.bottle_number,...(typeChg?{bottle_type:{from:don.bottle_type,to:nt},expiry_date:{from:don.expiry_date||null,to:ne||don.expiry_date||null}}:{}),...(noteChg?{bottle_note:{from:oldNote||null,to:newNote||null}}:{})}}); }catch(e){ console.log('camp edit audit:',e); }
+    toast('✅ تم تعديل القنينة '+sl.bottle_number,'success',3500);
+    await refreshCampaignSlots();
+    campShowBottle(sl.id);
+  }catch(e){ toast('⛔ '+(e.message||e),'error',8000); if(G('campEdGo')) G('campEdGo').disabled=false; }
+  finally{ load(false); }
 }
 // Already-resolved numbers of a campaign (drawn / damaged). A damaged one can be put back as a normal drawn bottle.
 function campDoneHtml(list){
