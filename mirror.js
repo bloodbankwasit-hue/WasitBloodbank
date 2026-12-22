@@ -31,6 +31,9 @@
     if(clear) st.clear(); for(const r of rows) st.put(r);
     return new Promise((res,rej)=>{ tx.oncomplete=res; tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); });
   }
+  async function getMany(store,ids){ const d=await open(); const st=d.transaction(store).objectStore(store); const out=new Map(); await Promise.all(ids.map(i=>P(st.get(i)).then(r=>{ if(r) out.set(String(i),r); }))); return out; }
+  async function delMany(store,ids){ if(!ids.length) return; const d=await open(); const tx=d.transaction(store,'readwrite'); const st=tx.objectStore(store); for(const i of ids) st.delete(i); return new Promise((res,rej)=>{ tx.oncomplete=res; tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); }); }
+  const chunks=(a,n)=>{ const o=[]; for(let i=0;i<a.length;i+=n) o.push(a.slice(i,i+n)); return o; };
   async function all(store){ const d=await open(); return await P(d.transaction(store).objectStore(store).getAll()); }
 
   const COLS={ donors:'*', donations:'*' };   // كل الأعمدة: كي تُجاب أي قراءة محلياً
@@ -50,24 +53,57 @@
     await metaSet('cur_'+kind, mx||new Date(0).toISOString());
     return rows.length;
   }
-  // جلب التغيير فقط
+  // جلب التغيير فقط (v354): خطوتان — (1) قائمة خفيفة id+updated_at (≈60 بايت للصف) لكل ما تغيّر منذ العلامة (مع هامش الأمان 10 دقائق)،
+  //   (2) نسحب الصفوف الكاملة (≈1.1 KB للصف) فقط لما هو جديد أو مختلف عن نسختنا المحلية. هكذا لا يُعاد تنزيل صفوف الهامش المكرّرة في كل مزامنة.
   async function incPull(kind){
     let cur=await metaGet('cur_'+kind); if(!cur) return await fullPull(kind);
     const start=new Date(new Date(cur).getTime()-OVERLAP_MS).toISOString();
-    let lastU=start, lastId=null, n=0;
+    let lastU=start, lastId=null, n=0, top=cur;
     for(;;){
-      let q=_rawDb.from(TABLE[kind]).select(COLS[kind]);
+      let q=_rawDb.from(TABLE[kind]).select('id,updated_at');
       q = lastId==null ? q.gt('updated_at',lastU) : q.or('updated_at.gt.'+lastU+',and(updated_at.eq.'+lastU+',id.gt.'+lastId+')');
       const{data,error}=await q.order('updated_at',{ascending:true}).order('id',{ascending:true}).limit(PAGE);
       if(error) throw error;
       if(!data||!data.length) break;
-      await putMany(kind,data,false); n+=data.length;
+      const loc=await getMany(kind,data.map(r=>r.id));
+      const need=data.filter(r=>{ const o=loc.get(String(r.id)); return !o || o.updated_at!==r.updated_at; }).map(r=>r.id);
+      for(const ids of chunks(need,100)){
+        const f=await _rawDb.from(TABLE[kind]).select(COLS[kind]).in('id',ids);
+        if(f.error) throw f.error;
+        if(f.data&&f.data.length){ await putMany(kind,f.data,false); n+=f.data.length; }
+      }
       const l=data[data.length-1]; lastU=l.updated_at; lastId=l.id;
-      if(l.updated_at>cur) cur=l.updated_at;
+      if(l.updated_at>top) top=l.updated_at;
       if(data.length<PAGE) break;
     }
-    await metaSet('cur_'+kind,cur);
+    await metaSet('cur_'+kind,top);   // لا تتقدم العلامة إلا بعد نجاح كل الصفحات
     return n;
+  }
+  // v354: عند اختلاف العدد لا نسحب الجدول كاملاً (≈7 MB للتبرعات). نقارن قوائم المعرّفات فقط (≈12 بايت للصف) ثم نصلح الفرق وحده:
+  //   ناقص محلياً → نسحبه؛ زائد محلياً → نعيد قراءته (قد يكون محذوفاً ناعماً) أو نحذفه محلياً إن اختفى من السيرفر.
+  //   السحب الكامل لا يبقى إلا لفرق كبير (أكثر من 300 صف)، وبحد أقصى مرة كل 6 ساعات.
+  async function reconcile(kind){
+    { const bo=await metaGet('recbo_'+kind); if(bo && Date.now()-bo<2*3600e3) return {skipped:'backoff'}; await metaSet('recbo_'+kind,Date.now()); }   // مهما كانت النتيجة: لا تُعاد المطابقة أكثر من مرة كل ساعتين (يمنع تكرار التنزيل إن بقي اختلاف دائم)
+    const live=(await all(kind)).filter(r=>!r.is_deleted), localIds=new Set(live.map(r=>String(r.id)));
+    const sv=[];
+    for(let p=0;;p+=PAGE){
+      const r=await _rawDb.from(TABLE[kind]).select('id').eq('is_deleted',false).order('id',{ascending:true}).range(p,p+PAGE-1);
+      if(r.error) throw r.error; sv.push(...(r.data||[])); if(!r.data||r.data.length<PAGE) break;
+    }
+    const svSet=new Set(sv.map(r=>String(r.id)));
+    const missing=sv.filter(r=>!localIds.has(String(r.id))).map(r=>r.id), extra=live.filter(r=>!svSet.has(String(r.id))).map(r=>r.id);
+    if(missing.length>300 || extra.length>300){
+      const t=await metaGet('recfull_'+kind); if(t && Date.now()-t<6*3600e3) return {skipped:true};
+      await metaSet('recfull_'+kind,Date.now()); await fullPull(kind); return {full:true};
+    }
+    for(const ids of chunks(missing.concat(extra),100)){
+      const f=await _rawDb.from(TABLE[kind]).select(COLS[kind]).in('id',ids);
+      if(f.error) throw f.error;
+      const got=new Set((f.data||[]).map(r=>String(r.id)));
+      if(f.data&&f.data.length) await putMany(kind,f.data,false);
+      await delMany(kind,ids.filter(i=>!got.has(String(i))&&extra.some(e=>String(e)===String(i))));   // اختفى من السيرفر (حذف فعلي) → يُحذف محلياً
+    }
+    return {missing:missing.length,extra:extra.length};
   }
   async function serverCount(kind){
     const{count,error}=await _rawDb.from(TABLE[kind]).select('id',{count:'exact',head:true}).eq('is_deleted',false);
@@ -88,7 +124,7 @@
       throw e;
     }
     // فحص السلامة: لو اختلف العدد عن السيرفر (حذف نهائي مثلاً) نعيد المزامنة كاملة
-    try{ const [s,l]=await Promise.all([serverCount(kind),localCount(kind)]); if(s!==l){ console.log('[mirror] count mismatch',kind,s,l); await fullPull(kind); } }catch(e){}
+    try{ const [s,l]=await Promise.all([serverCount(kind),localCount(kind)]); if(s!==l){ console.log('[mirror] count mismatch',kind,s,l); await reconcile(kind); } }catch(e){}
     return n;
   }
 
@@ -150,7 +186,7 @@
       // v344: جدول المرفوضين (≈2900 صف) هو الجدول الكبير الوحيد هنا — كان يُنزَّل كاملاً كل ~10 دقائق على كل جهاز فاستهلك حصة Supabase.
       // الآن مرة كل ساعة (أو فوراً إن كان tbl_dirty أي بعد أي كتابة محلية)، والفحص أونلاين يقرأ من السيرفر مباشرة ولا يعتمد على هذه النسخة.
       // v346: جداول الأرشيف/المخزن (opening_dispatch وdispatch_book_records…) كانت تُسحب كاملة كل ~10 دقائق على كل جهاز (≈70 MB في يوم واحد) وهي لقطة للعمل بدون نت فقط؛ الآن كل ساعة. الصغيرة والحرجة (الإعدادات، الحسابات، التسلسلات…) تبقى كل ~10 دقائق.
-      const LIM=ST_HOURLY.has(t)?60*60e3:9*60e3;
+      const LIM=ST_HOURLY.has(t)?6*60*60e3:9*60e3;   // v354: جداول الأرشيف/المخزن لقطة للعمل بدون نت فقط (القراءة أونلاين من السيرفر): كل 6 ساعات بدل ساعة
       try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; out[t]=await syncTable(t); }
       catch(e){ out[t]='err'; bad++; }
     }
