@@ -34,13 +34,26 @@ window.__perf={reqs:[],long:[],t0:performance.now(),cdn:null};
   const CR=/\/rest\/v1\/rpc\/(forms_recent|donation_exit_counts|my_waiting_forms|form_members)(\?|$)/;
   window.__perf.hits=0; window.bbCacheClear=()=>{ cache.clear(); };
   // v344: عدّاد التنزيل لكل جهاز (حجم الردود المفكوكة؛ ما يحسبه Supabase مضغوط فيكون أقل عادةً) — محفوظ يومياً 35 يوماً
-  window.bbEgressAdd=function(url,n){ try{
+  // شكل الطلب بلا قيم (الجدول + الطريقة + أسماء/مشغّلات الشروط + الأعمدة + الترتيب + هل فيه limit/offset) لمعرفة أي نوع استعلام يستهلك أكثر
+  window.bbEgressShape=function(url,meth){ try{
+    const qi=url.indexOf('?'), path=qi<0?url:url.slice(0,qi), m=path.match(/\/rest\/v1\/(rpc\/)?([a-zA-Z0-9_]+)/); if(!m) return 'other';
+    if(m[1]) return 'rpc:'+m[2];
+    const parts=[]; if(qi>=0) url.slice(qi+1).split('&').forEach(p=>{ const i=p.indexOf('='); if(i<0) return; let k=p.slice(0,i), v=p.slice(i+1); try{ k=decodeURIComponent(k); v=decodeURIComponent(v); }catch(e){}
+      if(k==='select') parts.push('select='+(v.length>70?v.slice(0,70)+'…':v));
+      else if(k==='order') parts.push('order='+v);
+      else if(k==='limit'||k==='offset') parts.push(k);
+      else { const o=v.match(/^(not\.)?([a-z]+)\./); parts.push(k+'.'+(o?(o[1]||'')+o[2]:'?')); } });
+    parts.sort(); return m[2]+' '+(meth||'GET')+' '+parts.join(' & ');
+  }catch(e){ return 'other'; } };
+  window.bbEgressAdd=function(url,n,meth){ try{
     const m=url.match(/\/rest\/v1\/(?:rpc\/)?([a-zA-Z0-9_]+)/); const k=m?(url.indexOf('/rpc/')>=0?'rpc:':'')+m[1]:'other';
     const d=new Date(); const day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     const st=window.__egMem||(window.__egMem=JSON.parse(localStorage.getItem('bb_egress')||'{}'));
     const e=st[day]||(st[day]={t:0,by:{}}); e.t+=n; e.by[k]=(e.by[k]||0)+n;
     e.by['#'+k]=(e.by['#'+k]||0)+1;                                   // عدد الطلبات
     const sc='@'+(window.__curSec||'home'); e.by[sc]=(e.by[sc]||0)+n;  // حسب القسم المفتوح
+    let qk='q:'+window.bbEgressShape(url,meth); if(!(qk in e.by)){ e.nq=e.nq||0; if(e.nq>=70) qk='q:~أخرى'; else e.nq++; }
+    e.by[qk]=(e.by[qk]||0)+n; e.by['#'+qk]=(e.by['#'+qk]||0)+1;          // حسب شكل الاستعلام
     const now=Date.now(); if(!window.__egSave||now-window.__egSave>10000){ window.__egSave=now; const ks=Object.keys(st).sort(); while(ks.length>35) delete st[ks.shift()]; localStorage.setItem('bb_egress',JSON.stringify(st)); }
   }catch(e){} };
   window.addEventListener('pagehide',()=>{ try{ if(window.__egMem) localStorage.setItem('bb_egress',JSON.stringify(window.__egMem)); }catch(e){} });
@@ -58,7 +71,7 @@ window.__perf={reqs:[],long:[],t0:performance.now(),cdn:null};
     if(cacheable){ const c=cache.get(key); if(c&&Date.now()-c.t<TTL){ rec(true,true); return Promise.resolve(mkRes(c.v)); } }
     let p=inflight.get(key);
     if(p){ rec(true,true); return p.then(mkRes); }
-    p=of(u,o).then(async x=>{ const body=await x.arrayBuffer(); const h=[...x.headers.entries()]; rec(x.ok); try{ window.bbEgressAdd(url,body.byteLength); }catch(e){}
+    p=of(u,o).then(async x=>{ const body=await x.arrayBuffer(); const h=[...x.headers.entries()]; rec(x.ok); try{ window.bbEgressAdd(url,body.byteLength,m); }catch(e){}
       const v={body:body,status:x.status,statusText:x.statusText,headers:h}; if(cacheable&&x.ok) cache.set(key,{t:Date.now(),v:v}); return v; },e=>{ rec(false); throw e; });
     inflight.set(key,p); const fin=()=>{ inflight.delete(key); }; p.then(fin,fin);
     return p.then(mkRes);
@@ -5515,7 +5528,8 @@ function bbEgressHtml(){
   const today=st[key(td)]||{t:0,by:{}};
   let w=0,mo=0; const by={}; const now=Date.now();
   days.forEach(k=>{ const ag=(now-new Date(k+'T12:00:00').getTime())/864e5, e=st[k]; if(ag<=30){ mo+=e.t; Object.keys(e.by).forEach(t=>by[t]=(by[t]||0)+e.by[t]); } if(ag<=7) w+=e.t; });
-  const top=Object.entries(by).filter(x=>x[0][0]!=='#'&&x[0][0]!=='@').sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const top=Object.entries(by).filter(x=>x[0][0]!=='#'&&x[0][0]!=='@'&&x[0].slice(0,2)!=='q:').sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const shp=Object.entries(today.by||{}).filter(x=>x[0].slice(0,2)==='q:').sort((a,b)=>b[1]-a[1]).slice(0,8);
   const secs=Object.entries(by).filter(x=>x[0][0]==='@').sort((a,b)=>b[1]-a[1]).slice(0,6);
   let h='<div style="height:1px;background:#EEF2F6;margin:16px 0"></div><div style="font-weight:800;font-size:17px;margin-bottom:4px">📡 التنزيل من Supabase — هذا الجهاز فقط</div>'
    +'<div style="font-size:12px;color:#6B7280;margin-bottom:8px">يُحسب منذ تحديث v344 على هذا المتصفح. الحجم المعروض غير مضغوط، وما يحسبه Supabase أقل عادةً. لمجموع كل الأجهزة افتح الأجهزة الرئيسية وجمع الأرقام، أو راجع Settings ← Usage في Supabase.</div>'
@@ -5525,6 +5539,7 @@ function bbEgressHtml(){
   if(top.length) h+='<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">أكثر الجداول تنزيلاً (آخر 30 يوماً)</div>'+top.map(x=>'<div style="display:flex;justify-content:space-between;padding:5px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700;direction:ltr">'+esc(x[0])+'</span><span style="color:#6B7280;white-space:nowrap"><bdi>'+_bbMB(x[1])+(by['#'+x[0]]?' · '+by['#'+x[0]]+'×':'')+'</bdi></span></div>').join('')
     +(secs.length?'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">حسب القسم المفتوح</div>'+secs.map(x=>'<div style="display:flex;justify-content:space-between;padding:5px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700">'+esc(x[0].slice(1))+'</span><span style="color:#6B7280"><bdi>'+_bbMB(x[1])+'</bdi></span></div>').join(''):'');
   else h+='<div style="color:#6B7280;margin-top:8px">لا توجد قياسات بعد — ستظهر بعد استعمال التطبيق قليلاً.</div>';
+  if(shp.length){ const tb=today.by||{}; h+='<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">أثقل الاستعلامات اليوم (هذا الجهاز)</div>'+shp.map(x=>'<div style="padding:5px 10px;border-bottom:1px solid #F1F5F9"><div style="font-weight:700;direction:ltr;text-align:left;overflow-wrap:anywhere;font-size:13px">'+esc(x[0].slice(2))+'</div><div style="color:#6B7280;font-size:13px"><bdi>'+_bbMB(x[1])+' · '+(tb['#'+x[0]]||'?')+'×</bdi></div></div>').join(''); }
   return h;
 }
 async function bbEgressAll(){
@@ -5537,10 +5552,19 @@ async function bbEgressAll(){
     rows.forEach(x=>{ const ag=(now-new Date(x.day+'T12:00:00').getTime())/864e5, n=Number(x.total)||0; t30+=n; if(x.day===td) t0+=n; if(ag<=7){ t7+=n; const k=(x.uname||'؟')+' — '+(x.ua||''); const d=dev[k]||(dev[k]={n:0,ids:new Set()}); d.n+=n; d.ids.add(x.device); }
       Object.entries(x.by||{}).forEach(([t,v])=>{ by[t]=(by[t]||0)+Number(v||0); }); });
     const secA=Object.entries(by).filter(x=>x[0][0]==='@').sort((a,b)=>b[1]-a[1]).slice(0,6);
+    // اليوم فقط: لكل جهاز + أثقل أشكال الاستعلام (مجموع كل الأجهزة)
+    const todayRows=rows.filter(x=>x.day===td).sort((a,b)=>(Number(b.total)||0)-(Number(a.total)||0)), tShp={}, tTab={};
+    todayRows.forEach(x=>Object.entries(x.by||{}).forEach(([t,v])=>{ if(t.slice(0,2)==='q:'||t.slice(0,3)==='#q:') tShp[t]=(tShp[t]||0)+Number(v||0); else if(t[0]!=='#'&&t[0]!=='@') tTab[t]=(tTab[t]||0)+Number(v||0); else if(t[0]==='#') tTab[t]=(tTab[t]||0)+Number(v||0); }));
+    const shpRow=(k,b,c)=>'<div style="padding:5px 10px;border-bottom:1px solid #F1F5F9"><div style="font-weight:700;direction:ltr;text-align:left;overflow-wrap:anywhere;font-size:13px">'+esc(k.slice(2))+'</div><div style="color:#6B7280;font-size:13px"><bdi>'+_bbMB(b)+(c?' · '+c+'×':'')+'</bdi></div></div>';
     const box=(l,v)=>'<div style="flex:1;min-width:110px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><div style="font-size:12px;color:#6B7280">'+l+'</div><div style="font-weight:800">'+_bbMB(v)+'</div></div>';
     const row=(a,b)=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 10px;border-bottom:1px solid #F1F5F9"><span style="font-weight:700;overflow-wrap:anywhere">'+a+'</span><span style="color:#6B7280;white-space:nowrap"><bdi>'+b+'</bdi></span></div>';
-    const devs=Object.entries(dev).sort((a,b)=>b[1].n-a[1].n), top=Object.entries(by).filter(x=>x[0][0]!=='#'&&x[0][0]!=='@').sort((a,b)=>b[1]-a[1]).slice(0,8);
+    const devs=Object.entries(dev).sort((a,b)=>b[1].n-a[1].n), top=Object.entries(by).filter(x=>x[0][0]!=='#'&&x[0][0]!=='@'&&x[0].slice(0,2)!=='q:').sort((a,b)=>b[1]-a[1]).slice(0,8);
     o.innerHTML='<div style="font-weight:800;margin-bottom:6px">كل الأجهزة (حجم غير مضغوط، لأجهزة v344 فأحدث فقط)</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+box('اليوم',t0)+box('آخر 7 أيام',t7)+box('آخر 30 يوماً',t30)+'</div>'
+      +'<div style="font-weight:800;margin:12px 0 4px">📅 اليوم فقط — لكل جهاز</div>'+(todayRows.length?todayRows.map(x=>{ const bx=x.by||{}, sh=Object.entries(bx).filter(e=>e[0].slice(0,2)==='q:').sort((a,b)=>b[1]-a[1]).slice(0,3);
+          return '<div style="padding:5px 10px;border-bottom:1px solid #F1F5F9"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc((x.uname||'؟')+' — '+(x.ua||''))+'</b><span style="color:#6B7280"><bdi>'+_bbMB(Number(x.total)||0)+'</bdi></span></div>'
+            +sh.map(e=>'<div style="font-size:12px;color:#6B7280;direction:ltr;text-align:left;overflow-wrap:anywhere">'+esc(e[0].slice(2))+' — '+_bbMB(e[1])+(bx['#'+e[0]]?' · '+bx['#'+e[0]]+'×':'')+'</div>').join('')+'</div>'; }).join(''):'<div style="color:#6B7280;padding:4px 10px">لا بيانات لليوم بعد</div>')
+      +'<div style="font-weight:800;margin:12px 0 4px">📅 اليوم فقط — أكثر الجداول</div>'+Object.entries(tTab).filter(x=>x[0][0]!=='#').sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>row('<span style="direction:ltr;display:inline-block">'+esc(x[0])+'</span>',_bbMB(x[1])+(tTab['#'+x[0]]?' · '+tTab['#'+x[0]]+'×':''))).join('')
+      +'<div style="font-weight:800;margin:12px 0 4px">📅 اليوم فقط — أثقل الاستعلامات (كل الأجهزة)</div>'+(Object.entries(tShp).filter(x=>x[0][0]!=='#').sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>shpRow(x[0],x[1],tShp['#'+x[0]])).join('')||'<div style="color:#6B7280;padding:4px 10px">يظهر بعد أن تعمل الأجهزة بهذا الإصدار قليلاً</div>')
       +'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">لكل مستخدم/جهاز (آخر 7 أيام)</div>'+devs.map(x=>row(esc(x[0])+(x[1].ids.size>1?' ×'+x[1].ids.size:''),_bbMB(x[1].n))).join('')
       +'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">أكثر الجداول (آخر 30 يوماً)</div>'+top.map(x=>row('<span style="direction:ltr;display:inline-block">'+esc(x[0])+'</span>',_bbMB(x[1])+(by['#'+x[0]]?' · '+by['#'+x[0]]+'×':''))).join('')
       +(secA.length?'<div style="font-weight:700;color:#6B7280;margin:10px 0 4px">حسب القسم المفتوح (آخر 30 يوماً)</div>'+secA.map(x=>row(esc(x[0].slice(1)),_bbMB(x[1]))).join(''):'');
