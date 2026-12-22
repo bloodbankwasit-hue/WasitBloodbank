@@ -59,16 +59,23 @@ const VIR_FV = {
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
   campArch:{ kind:'virology', filter:q=>q.not('serology_result','is',null), sub:r=>r.serology_result==='Positive'?'🦠 موجب'+(r.serology_type?' ('+esc(r.serology_type)+')':''):'✅ سالب' },
   async legacy(){
-    const{data}=await db.from('blood_donations')
-      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,donors(full_name)')
+    const{data:dA}=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .eq('status','pending_lab').is('serology_result',null).eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null)
       .order('created_at',{ascending:true});
-    const seen=new Set(), rows=(data||[]).filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
+    // قناني الحملات التي تجاوزت «بانتظار المختبر» دون فحص (مثلاً فُصلت قبل الفحص): الوحدات مستقلة، فتبقى تظهر هنا لتُفحص
+    let dB=[]; try{ const rB=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
+      .is('donor_id',null).not('campaign_name','is',null).in('status',['pending_release','in_stock','separated']).is('serology_result',null)
+      .eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
+      if(!rB.error) dB=rB.data||[]; }catch(e){}
+    const data=[...(dA||[]),...dB];
+    const seen=new Set(), rows=data.filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
       <input type="checkbox" class="vm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateVmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
-      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}</div></div>
+      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}${r.status&&r.status!=='pending_lab'?' | '+esc(AUDIT_STATUS_LABELS[r.status]||r.status):''}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openVirologyModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-microscope"></i> فحص</button></div></div>`;
     const camp=rows.filter(r=>!r.donor_id), old=rows.filter(r=>r.donor_id);
     return '<div id="vmBulkBar-l" style="display:none"></div>'
@@ -184,9 +191,11 @@ async function saveVirologyEdit(id,ser,serType,note){
     const oldSer=main.serology_result, oldType=main.serology_type||null, donorName=main.donors?.full_name||null;
     if(oldSer===ser && (oldType||null)===(serType||null)){ toast('لا يوجد تغيير في النتيجة','info'); return; }
     let rows=[main];
-    if(main.donor_id && main.bottle_number){
-      const{data:rr,error:re}=await db.from('blood_donations').select('id,status,blood_type,bottle_note,serology_result,destruction_report_id,component_type,bottle_type,not_separated,pool_numbers,pooled_into')
-        .eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number).eq('is_deleted',false);
+    if((main.donor_id && main.bottle_number) || !main.donor_id){
+      // قنينة بلا متبرع (حملة): مكوّناتها تُربط بالأم (parent_donation_id)
+      let qq=db.from('blood_donations').select('id,status,blood_type,bottle_note,serology_result,destruction_report_id,component_type,bottle_type,not_separated,pool_numbers,pooled_into');
+      qq = main.donor_id ? qq.eq('donor_id',main.donor_id).eq('bottle_number',main.bottle_number) : qq.or('id.eq.'+id+',parent_donation_id.eq.'+id);
+      const{data:rr,error:re}=await qq.eq('is_deleted',false);
       if(re) throw re;
       rows=(rr||[]).filter(r=>r.serology_result || r.id===id);
       if((rr||[]).some(r=>r.status==='dispatched')) throw new Error('هذه القنينة أو أحد مكوّناتها مجهّزة — لا يمكن تعديل نتيجتها');

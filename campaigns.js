@@ -106,14 +106,20 @@ const SEP_FV = {
   campArch:{ kind:'sep', cols:'not_separated', filter:q=>q.or('status.eq.separated,not_separated.eq.true'), sub:r=>r.status==='separated'?'✓ فُصلت':'🩸 لم تُفصل — دم طبيعي' },
   async legacy(){
     const{data}=await db.from('blood_donations')
-      .select('id,bottle_number,bottle_type,blood_type,status,campaign_name,donors(full_name)')
+      .select('id,bottle_number,bottle_type,blood_type,status,serology_result,campaign_name,donors(full_name)')
       .in('bottle_type',Object.keys(COMPONENT_RULES)).eq('component_type','دم كامل').eq('is_deleted',false).is('collection_form_id',null)
       .in('status',['pending_lab','pending_release','in_stock']).order('created_at',{ascending:true});
-    const rows=data||[]; if(!rows.length) return '';
-    const row=r=>`<div class="flow-card">
+    // قناني الحملات المصابة (فحص موجب): تظهر باسم الحملة مع «إصابة» وبلا أزرار — لا تُفصل
+    let inf=[]; try{ const ri=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,status,serology_result,serology_type,campaign_name')
+      .is('donor_id',null).not('campaign_name','is',null).eq('status','rejected_positive').eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
+      if(!ri.error) inf=ri.data||[]; }catch(e){}
+    const rows=[...(data||[]),...inf]; if(!rows.length) return '';
+    const row=r=> r.status==='rejected_positive' ? `<div class="flow-card" style="opacity:.9;border-color:#FCA5A5">
+      <div class="fc-av">${BAG}</div>
+      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${r.bottle_type} | ${r.blood_type||'—'} | 🦠 إصابة: ${esc(r.serology_type||'')} — لا تُفصل</div></div></div>` : `<div class="flow-card">
       <input type="checkbox" class="sep-chk" value="${r.id}" data-bn="${r.bottle_number||''}" data-bt="${r.bottle_type}" onclick="updateSepBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
-      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type} | ${r.blood_type||'—'}</div></div>
+      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type} | ${r.blood_type||'—'} | ${r.serology_result==='Negative'?'✅ فُحصت: سليمة':'⏳ لم تُفحص لحد الآن'}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openSeparateModalBulk(['${r.id}'],'${r.bottle_type}','${r.bottle_number}')"><i class="ti ti-git-fork"></i> فصل</button>
       <button class="btn" style="border-color:#7F1D1D;color:#7F1D1D" onclick="openDamageModal(['${r.id}'])"><i class="ti ti-trash"></i> تلف</button></div></div>`;
     const camp=rows.filter(r=>r.campaign_name&&!r.donors), old=rows.filter(r=>!(r.campaign_name&&!r.donors));

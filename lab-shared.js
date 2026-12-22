@@ -10,6 +10,11 @@
 // Local (Baghdad) calendar day the work was actually done — used by the home-screen statistics.
 function labToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
+// ربط القنينة بمكوّناتها/رفاقها: بالمتبرع + رقم القنينة؛ وقناني الحملات (بلا متبرع) تُربط مكوّناتها بالأم عبر parent_donation_id
+// (بدونه كانت نتيجة الفحص/الفصيلة لقنينة حملة مفصولة لا تصل مكوّناتها فتبقى عالقة «بانتظار المختبر»)
+function labCanKin(cur){ return !!cur && (cur.donor_id ? !!cur.bottle_number : true); }
+function labKin(q,cur,id){ return cur.donor_id ? q.eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number) : q.eq('parent_donation_id',id); }
+
 async function applyLabUpdate(id, fieldUpdates){
   // Stamp the day this unit did its part (kept if the caller already stamped it, e.g. an offline
   // operation queued earlier and replayed now).
@@ -28,8 +33,8 @@ async function applyLabUpdate(id, fieldUpdates){
     if(e1 && /blood_type_date/i.test(e1.message||'')){ delete only.blood_type_date; ({error:e1}=await db.from('blood_donations').update(only).eq('id',id)); }
     if(e1) throw e1;
     // مكوّنات/نواتج نفس السحبة (نفس المتبرع والرقم) ما زالت بنفس الفصيلة القديمة وبحالة مماثلة
-    if(cur.donor_id && cur.bottle_number){
-      let q=db.from('blood_donations').update({blood_type:fieldUpdates.blood_type}).eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number)
+    if(labCanKin(cur)){
+      let q=labKin(db.from('blood_donations').update({blood_type:fieldUpdates.blood_type}),cur,id)
         .in('status',['rejected_positive','pending_release','in_stock','damaged','pending_lab']).eq('is_deleted',false).neq('id',id);
       q = cur.blood_type ? q.eq('blood_type',cur.blood_type) : q.is('blood_type',null);
       const{error:e2}=await q;
@@ -73,12 +78,12 @@ async function applyLabUpdate(id, fieldUpdates){
   // One draw event can produce more than one pending-lab row sharing the same bottle number
   // (e.g. trima's two outputs, or a component separated before testing) — this unit's part of
   // the result applies to every sibling still awaiting it, linked by donor + bottle number.
-  if(cur?.donor_id && cur?.bottle_number){
+  if(labCanKin(cur)){
     let sibErr=null;
     if(complete && effSer!=='Positive'){
       // كل رفيق (مكوّن/ناتج) يذهب لمكانه حسب نوعه: صفيحات الريفيوس تنتظر الدمج، والباقي للتجهيز مباشرة
-      const{data:sibs,error:se0}=await db.from('blood_donations').select('id,component_type,bottle_type,not_separated,pool_numbers,pooled_into')
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id);
+      const{data:sibs,error:se0}=await labKin(db.from('blood_donations').select('id,component_type,bottle_type,not_separated,pool_numbers,pooled_into'),cur,id)
+        .eq('status','pending_lab').neq('id',id);
       if(se0) sibErr=se0;
       else{
         const g={}; (sibs||[]).forEach(x=>{ (g[bbReadyStatus(x)]=g[bbReadyStatus(x)]||[]).push(x.id); });
@@ -88,21 +93,21 @@ async function applyLabUpdate(id, fieldUpdates){
         }
       }
     } else {
-      ({error:sibErr}=await db.from('blood_donations').update(payload)
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).eq('status','pending_lab').neq('id',id));
+      ({error:sibErr}=await labKin(db.from('blood_donations').update(payload),cur,id)
+        .eq('status','pending_lab').neq('id',id));
     }
     if(sibErr) throw new Error('حُفظت نتيجة القنينة لكن تعذّر تطبيقها على المكوّنات المرتبطة بنفس الرقم: '+sibErr.message);
     // قنينة مفصولة صُنّفت بعد أن خرجت مكوّناتها من «بانتظار المختبر» (مثلاً أُصيبت قبل التصنيف): تُكمَّل فصيلة مكوّناتها الفارغة فقط (لا تُستبدل فصيلة موجودة)
     if(isSepParent && fieldUpdates.blood_type){
-      const{error:btErr}=await db.from('blood_donations').update({blood_type:fieldUpdates.blood_type})
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['rejected_positive','pending_release','in_stock','damaged']).eq('is_deleted',false).is('blood_type',null).neq('id',id);
+      const{error:btErr}=await labKin(db.from('blood_donations').update({blood_type:fieldUpdates.blood_type}),cur,id)
+        .in('status',['rejected_positive','pending_release','in_stock','damaged']).eq('is_deleted',false).is('blood_type',null).neq('id',id);
       if(btErr) throw new Error('حُفظت الفصيلة لكن تعذّر تطبيقها على مكوّنات القنينة: '+btErr.message);
     }
     // فحص موجب لقنينة مفصولة: مكوّناتها التي دخلت المخزن المؤقت/الرصيد تُعلَّم مصابة أيضاً (سلامة الدم)
     if(isSepParent && 'serology_result' in fieldUpdates && effSer==='Positive'){
       const pp={...payload, status:'rejected_positive'};
-      const{error:posErr}=await db.from('blood_donations').update(pp)
-        .eq('donor_id',cur.donor_id).eq('bottle_number',cur.bottle_number).in('status',['pending_lab','pending_release','in_stock']).eq('is_deleted',false).neq('id',id);
+      const{error:posErr}=await labKin(db.from('blood_donations').update(pp),cur,id)
+        .in('status',['pending_lab','pending_release','in_stock']).eq('is_deleted',false).neq('id',id);
       if(posErr) throw new Error('حُفظت النتيجة الموجبة لكن تعذّر تعليم المكوّنات المرتبطة بالإصابة: '+posErr.message);
     }
   }

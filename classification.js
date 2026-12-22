@@ -61,16 +61,23 @@ const CLS_FV = {
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
   campArch:{ kind:'classification', filter:q=>q.not('blood_type','is',null), sub:r=>'🩸 '+esc(r.blood_type||'—') },
   async legacy(){
-    const{data}=await db.from('blood_donations')
-      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,donors(full_name)')
+    const{data:dA}=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .eq('status','pending_lab').is('blood_type',null).eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null)
       .order('created_at',{ascending:true});
-    const seen=new Set(), rows=(data||[]).filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
+    // قناني الحملات التي تجاوزت «بانتظار المختبر» دون تصنيف (مفصولة قبل التصنيف، أو مصابة): الوحدات مستقلة، فتبقى تظهر هنا لتُصنَّف
+    let dB=[]; try{ const rB=await db.from('blood_donations')
+      .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
+      .is('donor_id',null).not('campaign_name','is',null).in('status',['pending_release','in_stock','separated','rejected_positive']).is('blood_type',null)
+      .eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
+      if(!rB.error) dB=rB.data||[]; }catch(e){}
+    const data=[...(dA||[]),...dB];
+    const seen=new Set(), rows=data.filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
       <input type="checkbox" class="cm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateCmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
       <div class="fc-av">${BAG}</div>
-      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}</div></div>
+      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}${r.status==='rejected_positive'?' | 🦠 مصابة — سجّل فصيلتها فقط':(r.status&&r.status!=='pending_lab'?' | '+esc(AUDIT_STATUS_LABELS[r.status]||r.status):'')}</div></div>
       <div class="fc-act"><button class="btn btn-p" onclick="openClassificationModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button></div></div>`;
     const camp=rows.filter(r=>!r.donor_id), old=rows.filter(r=>r.donor_id);
     return '<div id="cmBulkBar-l" style="display:none"></div>'
