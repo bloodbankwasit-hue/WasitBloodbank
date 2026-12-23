@@ -428,7 +428,7 @@ const FV = (function(){
     const base='fvca-'+(opts.kind||'x')+'-';
     const rowFn=name=>r=>{
       const pen = (opts.kind && typeof uwChoose==='function' && !(opts.noPen&&opts.noPen(r))) ? `<button class="ibtn fv-pen" onclick="event.stopPropagation();uwChoose('${opts.kind}','${r.id}','${typeof sq==='function'?sq(name):''}','${r.bottle_number||''}','')" title="تعديل العمل" style="color:#B45309"><i class="ti ti-pencil"></i></button>` : '';
-      return `<div class="flow-card"><div class="fc-av" onclick="FV.info('${r.id}')" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1;min-width:0"><div class="fc-name fc-bn" onclick="FV.info('${r.id}')" style="cursor:pointer">${esc2(r.bottle_number||'—')}</div><div class="fc-sub">${esc2(r.bottle_type||'')} | ${opts.sub(r)}</div></div><div class="fc-act">${pen}</div></div>`;
+      return `<div class="flow-card"><div class="fc-av" onclick="FV.info('${r.id}')" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1;min-width:0"><div class="fc-name fc-bn" onclick="FV.info('${r.id}')" style="cursor:pointer">${esc2(r.bottle_number||'—')}</div><div class="fc-sub"><bdi>${esc2(r.bottle_type||'')}</bdi> &nbsp;|&nbsp; <bdi>${opts.sub(r)}</bdi></div></div><div class="fc-act">${pen}</div></div>`;
     };
     return '<div style="margin:14px 0 6px;font-weight:700;color:#6B7280">🚐 الحملات (كل الأيام)</div>'+ks.map((k,i)=>{
       const key=base+i; _ca[key]={rows:by[k],row:rowFn(k)};

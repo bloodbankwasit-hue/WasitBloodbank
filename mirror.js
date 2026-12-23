@@ -83,33 +83,35 @@
   //   ناقص محلياً → نسحبه؛ زائد محلياً → نعيد قراءته (قد يكون محذوفاً ناعماً) أو نحذفه محلياً إن اختفى من السيرفر.
   //   السحب الكامل لا يبقى إلا لفرق كبير (أكثر من 300 صف)، وبحد أقصى مرة كل 6 ساعات.
   async function reconcile(kind){
-    { const bo=await metaGet('recbo_'+kind); if(bo && Date.now()-bo<2*3600e3) return {skipped:'backoff'}; await metaSet('recbo_'+kind,Date.now()); }   // مهما كانت النتيجة: لا تُعاد المطابقة أكثر من مرة كل ساعتين (يمنع تكرار التنزيل إن بقي اختلاف دائم)
-    const live=(await all(kind)).filter(r=>!r.is_deleted), localIds=new Set(live.map(r=>String(r.id)));
+    { const bo=await metaGet('recbo_'+kind); if(bo && Date.now()-bo<2*3600e3) return {skipped:'backoff'}; await metaSet('recbo_'+kind,Date.now()); }   // لا مطابقة أكثر من مرة كل ساعتين مهما كانت النتيجة
+    const lk=await localKeys(kind), localIds=new Set(lk.map(String));
     const sv=[];
     for(let p=0;;p+=PAGE){
-      const r=await _rawDb.from(TABLE[kind]).select('id').eq('is_deleted',false).order('id',{ascending:true}).range(p,p+PAGE-1);
+      const r=await _rawDb.from(TABLE[kind]).select('id').order('id',{ascending:true}).range(p,p+PAGE-1);
       if(r.error) throw r.error; sv.push(...(r.data||[])); if(!r.data||r.data.length<PAGE) break;
     }
     const svSet=new Set(sv.map(r=>String(r.id)));
-    const missing=sv.filter(r=>!localIds.has(String(r.id))).map(r=>r.id), extra=live.filter(r=>!svSet.has(String(r.id))).map(r=>r.id);
+    const missing=sv.filter(r=>!localIds.has(String(r.id))).map(r=>r.id), extra=lk.filter(k=>!svSet.has(String(k)));
     if(missing.length>300 || extra.length>300){
       const t=await metaGet('recfull_'+kind); if(t && Date.now()-t<6*3600e3) return {skipped:true};
       await metaSet('recfull_'+kind,Date.now()); await fullPull(kind); return {full:true};
     }
-    for(const ids of chunks(missing.concat(extra),100)){
+    for(const ids of chunks(missing,100)){
       const f=await _rawDb.from(TABLE[kind]).select(COLS[kind]).in('id',ids);
       if(f.error) throw f.error;
-      const got=new Set((f.data||[]).map(r=>String(r.id)));
       if(f.data&&f.data.length) await putMany(kind,f.data,false);
-      await delMany(kind,ids.filter(i=>!got.has(String(i))&&extra.some(e=>String(e)===String(i))));   // اختفى من السيرفر (حذف فعلي) → يُحذف محلياً
     }
+    await delMany(kind,extra);   // غير موجودة بالسيرفر أصلاً (لا نشطة ولا محذوفة ناعماً) = حُذفت نهائياً
     return {missing:missing.length,extra:extra.length};
   }
+  // v358: المقارنة بالعدد الكلي (المحذوف ناعماً يبقى صفاً في النسخة المحلية أيضاً) — فلا يتأثر بصفوف is_deleted الفارغة،
+  //   والعدّ المحلي عبر store.count() (لا يفكّ 27 ألف صف): كان getAll+filter كل 5 دقائق يجمّد الواجهة ثوانٍ (≈1.5 ث على جهاز قوي).
   async function serverCount(kind){
-    const{count,error}=await _rawDb.from(TABLE[kind]).select('id',{count:'exact',head:true}).eq('is_deleted',false);
+    const{count,error}=await _rawDb.from(TABLE[kind]).select('id',{count:'exact',head:true});
     if(error) throw error; return count;
   }
-  async function localCount(kind){ return (await all(kind)).filter(r=>!r.is_deleted).length; }
+  async function localCount(kind){ const d=await open(); return await P(d.transaction(kind).objectStore(kind).count()); }
+  async function localKeys(kind){ const d=await open(); return await P(d.transaction(kind).objectStore(kind).getAllKeys()); }
 
   async function syncKind(kind){
     const noU=await metaGet('noUpdatedAt');
@@ -124,7 +126,13 @@
       throw e;
     }
     // فحص السلامة: لو اختلف العدد عن السيرفر (حذف نهائي مثلاً) نعيد المزامنة كاملة
-    try{ const [s,l]=await Promise.all([serverCount(kind),localCount(kind)]); if(s!==l){ console.log('[mirror] count mismatch',kind,s,l); await reconcile(kind); } }catch(e){}
+    try{
+      let [s,l]=await Promise.all([serverCount(kind),localCount(kind)]);
+      if(s!==l){   // قد تكون صفاً أُضيف أثناء المزامنة: نعيد جلب التغيير مرة قبل المطابقة
+        n+=await incPull(kind); [s,l]=await Promise.all([serverCount(kind),localCount(kind)]);
+        if(s!==l){ console.log('[mirror] count mismatch',kind,s,l); const rr=await reconcile(kind); if(rr&&(rr.full||rr.missing||rr.extra)) n+=1; }
+      }
+    }catch(e){}
     return n;
   }
 
@@ -141,7 +149,7 @@
   }
   // v345: المرفوضون (والمصابون: يُسجَّلون فيه أيضاً) — سحب كامل مرة واحدة، ثم كل ساعة نسحب «ما تغيّر فقط» (updated_at)،
   //   سحب كامل احتياطي كل 3 أيام أو عند اختلاف العدد أو وجود صفوف محلية مؤقتة. إن لم يوجد عمود updated_at بعد يعمل كالسابق (سحب كامل مرة بالساعة).
-  const ST_HOURLY=new Set(['opening_dispatch','dispatch_book_records','opening_stock','store_moves','store_lots','store_items','destruction_reports','lab_reagent_log','campaigns']);
+  const ST_HOURLY=new Set(['campaign_slots','opening_dispatch','dispatch_book_records','opening_stock','store_moves','store_lots','store_items','destruction_reports','lab_reagent_log','campaigns']);
   const RJ_FULL_EVERY=3*864e5; let _rjP=null;
   const rjMax=rows=>{ let m=null; for(const r of rows||[]){ if(r&&r.updated_at&&(!m||r.updated_at>m)) m=r.updated_at; } return m; };
   async function rjHasLocal(){ const t=await loadTB('rejected_donors'); return !!(t&&t.some(r=>r&&String(r.id).startsWith('local-'))); }
@@ -206,7 +214,8 @@
       try{ await syncBN(); }catch(e){ console.log('[mirror] bn state',e); }
       try{ await metaSet('bn_local',{used:[],next:{}}); }catch(e){}   // كل ما استُعمل محلياً أُرسل (لا يوجد طابور معلّق هنا) فصار ضمن بيانات السيرفر
       await metaSet('lastSync',Date.now());
-      D=null; LAST=null; DALL=null; BALL=null; out.ok=true;
+      if(out.donors>0){ D=null; DALL=null; } if(out.donations>0){ LAST=null; BALL=null; }   // v358: لا نُسقط الذاكرة المحلية إن لم يتغيّر شيء (إعادة بنائها = getAll لآلاف الصفوف)
+      out.ok=true;
     }catch(e){ out.error=e&&e.message; console.log('[mirror] sync failed',e); }
     running=false; render(); return out;
   }

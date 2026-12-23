@@ -61,18 +61,20 @@ const CLS_FV = {
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
   // v357: المصابة (rejected_positive) تظهر في أرشيف الحملة بعلامتها ولو لم تُصنَّف — لا يُطلب عمل عليها وتُحتسب الحملة مُنجَزة
   campArch:{ kind:'classification', filter:q=>q.or('blood_type.not.is.null,status.eq.rejected_positive'), noPen:r=>r.status==='rejected_positive'&&!r.blood_type,
-    sub:r=>(r.blood_type?'🩸 '+esc(r.blood_type):'')+(r.status==='rejected_positive'?(r.blood_type?' — ':'')+'🦠 مصابة'+(r.blood_type?'':' — لا يُطلب تصنيفها'):'') },
+    sub:r=>(r.blood_type?'🩸 <bdi dir="ltr">'+esc(r.blood_type)+'</bdi>':'')+(r.status==='rejected_positive'?(r.blood_type?' — ':'')+'🦠 مصابة'+(r.blood_type?'':' — لا يُطلب تصنيفها'):'') },
   async legacy(){
-    const{data:dA}=await db.from('blood_donations')
+    // v358: الاستعلامان يُرسلان معاً (كانا متتابعين فيتضاعف زمن فتح القسم)
+    const _pA=db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .eq('status','pending_lab').is('blood_type',null).eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null)
       .order('created_at',{ascending:true});
     // قناني الحملات التي تجاوزت «بانتظار المختبر» دون تصنيف (مفصولة قبل التصنيف، أو مصابة): الوحدات مستقلة، فتبقى تظهر هنا لتُصنَّف
-    let dB=[]; try{ const rB=await db.from('blood_donations')
+    const _pB=db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .is('donor_id',null).not('campaign_name','is',null).in('status',['pending_release','in_stock','separated','rejected_positive']).is('blood_type',null)
       .eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
-      if(!rB.error) dB=rB.data||[]; }catch(e){}
+    const[{data:dA},rB]=await Promise.all([_pA,_pB.then(x=>x,()=>({error:true}))]);
+    const dB=(rB&&!rB.error&&rB.data)||[];
     const data=[...(dA||[]),...dB];
     const seen=new Set(), rows=data.filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';

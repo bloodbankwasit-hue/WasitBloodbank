@@ -105,14 +105,16 @@ const SEP_FV = {
   },
   campArch:{ kind:'sep', cols:'not_separated', filter:q=>q.or('status.eq.separated,not_separated.eq.true,status.eq.rejected_positive'), noPen:r=>r.status==='rejected_positive', sub:r=>r.status==='rejected_positive'?'🦠 مصابة — لا تُفصل':(r.status==='separated'?'✓ فُصلت':'🩸 لم تُفصل — دم طبيعي') },
   async legacy(){
-    const{data}=await db.from('blood_donations')
+    // v358: الاستعلامان يُرسلان معاً (كانا متتابعين فيتضاعف زمن فتح القسم)
+    const _pM=db.from('blood_donations')
       .select('id,bottle_number,bottle_type,blood_type,status,serology_result,campaign_name,donors(full_name)')
       .in('bottle_type',Object.keys(COMPONENT_RULES)).eq('component_type','دم كامل').eq('is_deleted',false).is('collection_form_id',null)
       .in('status',['pending_lab','pending_release','in_stock']).order('created_at',{ascending:true});
     // قناني الحملات المصابة (فحص موجب): تظهر باسم الحملة مع «إصابة» وبلا أزرار — لا تُفصل
-    let inf=[]; try{ const ri=await db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,status,serology_result,serology_type,campaign_name')
+    const _pI=db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,status,serology_result,serology_type,campaign_name')
       .is('donor_id',null).not('campaign_name','is',null).eq('status','rejected_positive').eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
-      if(!ri.error) inf=ri.data||[]; }catch(e){}
+    const[{data},ri]=await Promise.all([_pM,_pI.then(x=>x,()=>({error:true}))]);
+    const inf=(ri&&!ri.error&&ri.data)||[];
     const rows=[...(data||[]),...inf]; if(!rows.length) return '';
     const row=r=> r.status==='rejected_positive' ? `<div class="flow-card" style="opacity:.9;border-color:#FCA5A5">
       <div class="fc-av">${BAG}</div>

@@ -3982,7 +3982,7 @@ async function bbAutoSync(){
 }
 setInterval(bbAutoSync,30000);
 // تحديث لقطة أرقام الاستمارات دورياً (حتى يكون التخمين بدون نت مبنياً على آخر رقم حقيقي)
-setInterval(()=>{ try{ if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },180000);
+setInterval(()=>{ try{ if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },600000);   // v358: كل 10 دقائق بدل 3 (+ يُحدَّث فوراً بعد أي عمل عبر bbofSnapSoon)
 setTimeout(()=>{ try{ if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },9000);
 setTimeout(bbAutoSync,6000);
 

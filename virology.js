@@ -59,16 +59,18 @@ const VIR_FV = {
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
   campArch:{ kind:'virology', filter:q=>q.not('serology_result','is',null), sub:r=>r.serology_result==='Positive'?'🦠 موجب'+(r.serology_type?' ('+esc(r.serology_type)+')':''):'✅ سالب' },
   async legacy(){
-    const{data:dA}=await db.from('blood_donations')
+    // v358: الاستعلامان يُرسلان معاً (كانا متتابعين فيتضاعف زمن فتح القسم)
+    const _pA=db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .eq('status','pending_lab').is('serology_result',null).eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null)
       .order('created_at',{ascending:true});
     // قناني الحملات التي تجاوزت «بانتظار المختبر» دون فحص (مثلاً فُصلت قبل الفحص): الوحدات مستقلة، فتبقى تظهر هنا لتُفحص
-    let dB=[]; try{ const rB=await db.from('blood_donations')
+    const _pB=db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
       .is('donor_id',null).not('campaign_name','is',null).in('status',['pending_release','in_stock','separated']).is('serology_result',null)
       .eq('is_deleted',false).is('collection_form_id',null).is('parent_donation_id',null).order('bottle_number',{ascending:true});
-      if(!rB.error) dB=rB.data||[]; }catch(e){}
+    const[{data:dA},rB]=await Promise.all([_pA,_pB.then(x=>x,()=>({error:true}))]);
+    const dB=(rB&&!rB.error&&rB.data)||[];
     const data=[...(dA||[]),...dB];
     const seen=new Set(), rows=data.filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';

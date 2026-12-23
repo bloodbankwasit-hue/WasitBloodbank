@@ -218,10 +218,13 @@ async function _tempRejList(NEW){
   const cols=NEW+',id,is_deleted,updated_at';
   const liveRows=()=>[..._tmpRej.map.values()].filter(x=>x && !x.is_deleted && x.rejection_type==='مؤقت' && !x.lifted_at);
   const mx=(a,b)=>(!a||(b&&b>a))?b:a;
-  if(_tmpRej && _tmpRej.wm && Date.now()-_tmpRej.full<3600e3){
+  // v358: القائمة الكاملة تُحفظ محلياً (تبقى عبر إعادة فتح الصفحة) وتُجدَّد كاملة كل 6 ساعات؛ بين ذلك نسأل عن «التغييرات منذ آخر مرة» فقط
+  if(!_tmpRej){ try{ const sv=JSON.parse(localStorage.getItem('bb_tmprej')||'null'); if(sv && sv.wm && Array.isArray(sv.rows) && Date.now()-sv.full<6*3600e3) _tmpRej={map:new Map(sv.rows.map(x=>[String(x.id),x])),wm:sv.wm,full:sv.full}; }catch(e){} }
+  const _save=()=>{ try{ localStorage.setItem('bb_tmprej',JSON.stringify({wm:_tmpRej.wm,full:_tmpRej.full,rows:[..._tmpRej.map.values()].filter(x=>x&&!x.is_deleted&&x.rejection_type==='مؤقت'&&!x.lifted_at)})); }catch(e){} };
+  if(_tmpRej && _tmpRej.wm && Date.now()-_tmpRej.full<6*3600e3){
     const since=new Date(Date.parse(_tmpRej.wm)-2*60e3).toISOString();
     const d=await db.from('rejected_donors').select(cols).eq('rejection_type','مؤقت').gt('updated_at',since).limit(2000);
-    if(!d.error && d.data){ d.data.forEach(x=>{ _tmpRej.map.set(String(x.id),x); _tmpRej.wm=mx(_tmpRej.wm,x.updated_at); }); return liveRows(); }
+    if(!d.error && d.data){ d.data.forEach(x=>{ _tmpRej.map.set(String(x.id),x); _tmpRej.wm=mx(_tmpRej.wm,x.updated_at); }); if(d.data.length) _save(); return liveRows(); }
     _tmpRej=null;
   }
   let t=await db.from('rejected_donors').select(cols).eq('is_deleted',false).eq('rejection_type','مؤقت').is('lifted_at',null).limit(2000);
@@ -230,7 +233,7 @@ async function _tempRejList(NEW){
     return (!o.error && o.data)?o.data:null;
   }
   const map=new Map(); let wm=null; (t.data||[]).forEach(x=>{ map.set(String(x.id),x); wm=mx(wm,x.updated_at); });
-  _tmpRej={map,wm,full:Date.now()};
+  _tmpRej={map,wm,full:Date.now()}; _save();
   return liveRows();
 }
 async function _queryRejectedMatch(nm, nid, mob, donorId){
