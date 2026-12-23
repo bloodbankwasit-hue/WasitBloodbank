@@ -55,9 +55,10 @@ async function loadDash(){
     if(_bg) _bg.style.display=hideStock?'none':'';
     if(!hideStock){
     let stockRows=[]; if(sg&&sg.groups){ sg.groups.forEach(g=>{ for(let i=0;i<(+g.n||0);i++) stockRows.push({component_type:g.c}); }); } else try{ stockRows=await bbFetchAll(()=>db.from('blood_donations').select('id,component_type').eq('status','in_stock').eq('is_deleted',false)); }catch(e){ toast('تعذر تحميل الرصيد: '+e.message,'error'); }
-    const compCnt={'دم كامل':0,'دم مضغوط':0,'دم مفلتر':0,'بلازما':0,'صفائح دموية':0,'بروتين بارد':0};
-    (stockRows||[]).forEach(r=>{ const ct=r.component_type||'دم كامل'; compCnt[ct]=(compCnt[ct]||0)+1; });
-    const compIcons={'دم كامل':BAG,'دم مضغوط':BAG,'دم مفلتر':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
+    // v359: الدم (كامل/مضغوط/مفلتر) بطاقة واحدة «دم» كما في التجهيز؛ التفصيل يظهر عند فتحها
+    const compCnt={'دم':0,'بلازما':0,'صفائح دموية':0,'بروتين بارد':0};
+    (stockRows||[]).forEach(r=>{ let ct=r.component_type||'دم كامل'; if(DASH_BLOOD3.includes(ct)) ct='دم'; compCnt[ct]=(compCnt[ct]||0)+1; });
+    const compIcons={'دم':BAG,'بلازما':'💛','صفائح دموية':'🟡','بروتين بارد':'🧊'};
     G('btGrid').innerHTML=Object.entries(compCnt).map(([name,n])=>`
       <div class="comp-stock-card ${n===0?'empty-bt':''}" style="cursor:pointer" onclick="openStockByComponent('${name}')">
         <div class="comp-stock-icon">${compIcons[name]}</div>
@@ -146,16 +147,19 @@ function openDashAllTimeChoice(){
 }
 
 // ── Stock drill-down, level 2 — blood types WITHIN one component type ──
+const DASH_BLOOD3=['دم كامل','دم مضغوط','دم مفلتر'];
+const dashComps=ct=>ct==='دم'?DASH_BLOOD3:[ct];
+const dashRep=ct=>ct==='دم'?'دم كامل':ct;
 async function openStockByComponent(componentType){
   G('ddTitle').textContent=componentType+' — اختر الفصيلة';
   G('ddStats').innerHTML='';
   G('ddList').innerHTML='<div class="empty"><i class="ti ti-loader"></i><p>جاري التحميل...</p></div>';
   G('dashDrillModal').classList.add('on');
 
-  let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,blood_type').eq('component_type',componentType).eq('status','in_stock').eq('is_deleted',false)); }catch(e){ toast('تعذر التحميل: '+e.message,'error'); }
+  let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,blood_type').in('component_type',dashComps(componentType)).eq('status','in_stock').eq('is_deleted',false)); }catch(e){ toast('تعذر التحميل: '+e.message,'error'); }
   const cnt={};
-  (data||[]).forEach(r=>{ const k=bbBt(r.blood_type,componentType); if(k) cnt[k]=(cnt[k]||0)+1; });
-  const bts=bbNoSign(componentType) ? PLASMA_ABO : ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
+  (data||[]).forEach(r=>{ const k=bbBt(r.blood_type,dashRep(componentType)); if(k) cnt[k]=(cnt[k]||0)+1; });
+  const bts=bbNoSign(dashRep(componentType)) ? PLASMA_ABO : ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
   const rare=['O-','AB-','A-','B-'];
   G('ddList').innerHTML=`<div class="btg">${bts.map(bt=>`<div class="btc ${rare.includes(bt)?'warn':''} ${!cnt[bt]?'empty-bt':''}" style="cursor:pointer" onclick="openStockDrill('${componentType}','${bt}')">
     <div class="btc-t">${bt}</div>
@@ -171,8 +175,8 @@ async function openStockDrill(componentType, bt){
   G('dashDrillModal').classList.add('on');
 
   let list=[]; try{ list=await bbFetchAll(()=>db.from('blood_donations')
-    .select('id,bottle_number,bottle_type,expiry_date,donors(full_name)')
-    .in('blood_type',bbNoSign(componentType)?[bt,bt+'+',bt+'-']:[bt]).eq('component_type',componentType).eq('status','in_stock').eq('is_deleted',false));
+    .select('id,bottle_number,bottle_type,component_type,expiry_date,donors(full_name)')
+    .in('blood_type',bbNoSign(dashRep(componentType))?[bt,bt+'+',bt+'-']:[bt]).in('component_type',dashComps(componentType)).eq('status','in_stock').eq('is_deleted',false));
     list.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||''))); }catch(e){ toast('تعذر التحميل: '+e.message,'error'); }
 
   if(!list.length){
@@ -184,10 +188,10 @@ async function openStockDrill(componentType, bt){
   G('ddStats').innerHTML=`<div style="font-weight:700;color:#BE123C;margin-bottom:6px">الإجمالي: ${fnum(list.length)} قنينة</div>`;
 
   G('ddList').innerHTML=`<div class="tw"><table><thead><tr>
-      <th>رقم القنينة</th><th>نوع القنينة</th><th>اسم المتبرع</th><th>تاريخ النفاد</th>
+      <th>رقم القنينة</th><th>نوع القنينة</th>${componentType==='دم'?'<th>المكوّن</th>':''}<th>اسم المتبرع</th><th>تاريخ النفاد</th>
     </tr></thead><tbody>${list.map(r=>`<tr>
       <td style="font-weight:700;color:#BE123C">${r.bottle_number}</td>
-      <td>${r.bottle_type}</td>
+      <td>${r.bottle_type}</td>${componentType==='دم'?'<td>'+esc(r.component_type||'')+'</td>':''}
       <td>${esc(N(r.donors?.full_name))}</td>
       <td>${fd(r.expiry_date)}</td>
     </tr>`).join('')}</tbody></table></div>`;
