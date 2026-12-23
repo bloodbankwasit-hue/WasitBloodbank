@@ -59,7 +59,9 @@ const CLS_FV = {
     return '';
   },
   // سجلات بلا استمارة: قديمة (بأسماء) + قناني الحملات (مجلدات باسم الحملة)
-  campArch:{ kind:'classification', filter:q=>q.not('blood_type','is',null), sub:r=>'🩸 '+esc(r.blood_type||'—') },
+  // v357: المصابة (rejected_positive) تظهر في أرشيف الحملة بعلامتها ولو لم تُصنَّف — لا يُطلب عمل عليها وتُحتسب الحملة مُنجَزة
+  campArch:{ kind:'classification', filter:q=>q.or('blood_type.not.is.null,status.eq.rejected_positive'), noPen:r=>r.status==='rejected_positive'&&!r.blood_type,
+    sub:r=>(r.blood_type?'🩸 '+esc(r.blood_type):'')+(r.status==='rejected_positive'?(r.blood_type?' — ':'')+'🦠 مصابة'+(r.blood_type?'':' — لا يُطلب تصنيفها'):'') },
   async legacy(){
     const{data:dA}=await db.from('blood_donations')
       .select('id,bottle_number,bottle_type,donor_id,draw_date,campaign_name,status,donors(full_name)')
@@ -75,13 +77,13 @@ const CLS_FV = {
     const seen=new Set(), rows=data.filter(r=>{ const k=(r.donor_id||r.campaign_name)+'|'+r.bottle_number; if(seen.has(k)) return false; seen.add(k); return true; });
     if(!rows.length) return '';
     const row=r=>`<div class="flow-card">
-      <input type="checkbox" class="cm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateCmBulkBar()" style="width:18px;height:18px;flex-shrink:0">
+      ${r.status==='rejected_positive'?'':`<input type="checkbox" class="cm-chk" value="${r.id}" data-bn="${r.bottle_number||''}" onclick="updateCmBulkBar()" style="width:18px;height:18px;flex-shrink:0">`}
       <div class="fc-av">${BAG}</div>
-      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}${r.status==='rejected_positive'?' | 🦠 مصابة — سجّل فصيلتها فقط':(r.status&&r.status!=='pending_lab'?' | '+esc(AUDIT_STATUS_LABELS[r.status]||r.status):'')}</div></div>
-      <div class="fc-act"><button class="btn btn-p" onclick="openClassificationModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button></div></div>`;
+      <div style="flex:1"><div class="fc-name fc-bn">${r.bottle_number||'—'}</div><div class="fc-sub fc-dn">${esc(r.donors?.full_name||'—')} | ${r.bottle_type}${r.status==='rejected_positive'?' | 🦠 مصابة — لا يُطلب عمل عليها':(r.status&&r.status!=='pending_lab'?' | '+esc(AUDIT_STATUS_LABELS[r.status]||r.status):'')}</div></div>
+      ${r.status==='rejected_positive'?'':`<div class="fc-act"><button class="btn btn-p" onclick="openClassificationModal('${r.id}','${sq(r.donors?.full_name)}','${r.bottle_number||''}','${r.draw_date||''}')"><i class="ti ti-droplet"></i> تصنيف</button></div>`}</div>`;
     const camp=rows.filter(r=>!r.donor_id), old=rows.filter(r=>r.donor_id);
     return '<div id="cmBulkBar-l" style="display:none"></div>'
-      + FV.folders(camp,{chk:'cm-chk',onSel:'updateCmBulkBar',bulkFn:'openBulkClassificationModal()',bulkLabel:'تصنيف جماعي للمحدد',row})
+      + FV.folders(camp,{isInf:r=>r.status==='rejected_positive',chk:'cm-chk',onSel:'updateCmBulkBar',bulkFn:'openBulkClassificationModal()',bulkLabel:'تصنيف جماعي للمحدد',row})
       + (old.length?'<div style="margin:14px 0 6px;font-weight:700;color:#6B7280">بدون استمارة (سجلات قديمة)</div>'+old.map(row).join(''):'');
   }
 };

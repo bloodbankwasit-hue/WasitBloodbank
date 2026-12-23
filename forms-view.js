@@ -386,12 +386,16 @@ const FV = (function(){
   // مجلدات الحملات: قناني الحملة تبقى خارج الاستمارات وتظهر كمجلد باسم الحملة يُفتح لقنانيه
   // opts: {chk,onSel,bulkLabel,bulkFn,row(r)->html}
   function folders(rows,opts){
+    // v357: القنينة المصابة (opts.isInf) تظهر داخل مجلد الحملة بعلامة «مصابة» ولا يُطلب عمل عليها: لا تُحسب ضمن المطلوب،
+    //   والحملة التي لم يبقَ فيها إلا مصابات تُعدّ مُنجَزة فلا تظهر هنا (تنتقل للأرشيف) — المصابة لا تعطّل إنجاز الحملة.
+    const isI=opts.isInf||(()=>false);
     const by={}; (rows||[]).forEach(r=>{ const k=r.campaign_name||'حملة'; (by[k]=by[k]||[]).push(r); });
+    Object.keys(by).forEach(k=>{ if(!by[k].some(r=>!isI(r))) delete by[k]; });
     const ks=Object.keys(by); if(!ks.length) return '';
     return '<div style="margin:14px 0 6px;font-weight:700;color:#6B7280">🚐 الحملات</div>'+ks.map((k,i)=>{
       const id='fvf-'+Math.random().toString(36).slice(2,8)+i;
       return `<details class="fv-folder" style="border:1px solid #E5E7EB;border-radius:12px;background:#fff;margin-bottom:8px;padding:6px 10px">
-        <summary style="cursor:pointer;font-weight:800;font-size:16px;padding:6px 0">📁 ${esc2(k)} <span class="fv-b g" style="margin-right:6px">${by[k].length} قنينة</span></summary>
+        <summary style="cursor:pointer;font-weight:800;font-size:16px;padding:6px 0">📁 ${esc2(k)} <span class="fv-b g" style="margin-right:6px">${by[k].filter(r=>!isI(r)).length} قنينة</span>${by[k].some(isI)?`<span class="fv-b" style="margin-right:4px;background:#FEE2E2;color:#991B1B">🦠 ${by[k].filter(isI).length} مصابة</span>`:''}</summary>
         <div id="${id}" style="padding-top:6px">
           ${opts.chk?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
             <button class="btn" onclick="(function(b){var bx=b.closest('details').querySelectorAll('.${opts.chk}');var all=[].every.call(bx,function(c){return c.checked});bx.forEach(function(c){c.checked=!all});${opts.onSel}()})(this)">تحديد الكل / إلغاء</button>
@@ -423,7 +427,7 @@ const FV = (function(){
     const ks=Object.keys(by).sort((a,b)=>a.localeCompare(b,'ar'));
     const base='fvca-'+(opts.kind||'x')+'-';
     const rowFn=name=>r=>{
-      const pen = (opts.kind && typeof uwChoose==='function') ? `<button class="ibtn fv-pen" onclick="event.stopPropagation();uwChoose('${opts.kind}','${r.id}','${typeof sq==='function'?sq(name):''}','${r.bottle_number||''}','')" title="تعديل العمل" style="color:#B45309"><i class="ti ti-pencil"></i></button>` : '';
+      const pen = (opts.kind && typeof uwChoose==='function' && !(opts.noPen&&opts.noPen(r))) ? `<button class="ibtn fv-pen" onclick="event.stopPropagation();uwChoose('${opts.kind}','${r.id}','${typeof sq==='function'?sq(name):''}','${r.bottle_number||''}','')" title="تعديل العمل" style="color:#B45309"><i class="ti ti-pencil"></i></button>` : '';
       return `<div class="flow-card"><div class="fc-av" onclick="FV.info('${r.id}')" style="cursor:pointer">${typeof BAG!=='undefined'?BAG:'🩸'}</div><div style="flex:1;min-width:0"><div class="fc-name fc-bn" onclick="FV.info('${r.id}')" style="cursor:pointer">${esc2(r.bottle_number||'—')}</div><div class="fc-sub">${esc2(r.bottle_type||'')} | ${opts.sub(r)}</div></div><div class="fc-act">${pen}</div></div>`;
     };
     return '<div style="margin:14px 0 6px;font-weight:700;color:#6B7280">🚐 الحملات (كل الأيام)</div>'+ks.map((k,i)=>{
