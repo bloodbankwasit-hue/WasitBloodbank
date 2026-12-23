@@ -58,7 +58,36 @@ function rcSetIdType(t){
 // ================================================================
 let _acTimer = null;
 
+// ── حماية ربط المتبرع (v356): لا يُربط تسجيل جديد بمتبرع قديم باسم/هوية مختلفة، ولا تُكتب هوية جديدة فوق هوية موجودة ──
+function rcNameKey(s){ const t=String(s||'').replace(/\s+/g,' ').trim(); try{ return normalizeAr(t); }catch(e){ return t; } }
+// نفس الاسم: تطابق تام، أو اختلاف كلمة واحدة فقط (خطأ إملائي) مع بقاء كلمتين مشتركتين على الأقل
+function rcSameName(a,b){
+  const x=rcNameKey(a).split(' ').filter(Boolean), y=rcNameKey(b).split(' ').filter(Boolean);
+  if(!x.length||!y.length) return false;
+  if(x.join(' ')===y.join(' ')) return true;
+  const sy=new Set(y), common=x.filter(t=>sy.has(t)).length, mn=Math.min(x.length,y.length);
+  return common>=Math.max(2,mn-1) && common>=Math.min(2,mn);
+}
+// هل يصح ربط التسجيل بهذا المتبرع؟  ok | name (الاسم لا يطابق) | nid (هويته المسجلة تختلف عن المكتوبة)
+function rcLinkVerdict(donor,name,nid){
+  if(!donor) return {ok:false,reason:'none'};
+  if(!rcSameName(donor.full_name,name)) return {ok:false,reason:'name'};
+  if(donor.national_id && nid && String(donor.national_id).trim()!==String(nid).trim()) return {ok:false,reason:'nid'};
+  return {ok:true};
+}
+// المستخدم عدّل الاسم/الهوية بعد التعبئة التلقائية: نفكّ الربط ولا نعدّل سجل المتبرع القديم
+function rcUnlinkIfEdited(field,val){
+  const f=G('s-reception'); if(!f||!f.dataset.existingDonorId) return;
+  let bad=false;
+  if(field==='name') bad=!rcSameName(val,f.dataset.fName||'');
+  else if(field==='nid') bad=!!(f.dataset.fNid) && String(val||'').trim()!==f.dataset.fNid;
+  if(!bad) return;
+  delete f.dataset.existingDonorId; f.dataset.hadIdType=''; const bn=G('rcFilledBanner'); if(bn) bn.classList.remove('show');
+  try{ toast('ℹ️ تغيّر الاسم/الهوية بعد التعبئة — فُكّ الربط بالمتبرع القديم وسيُعامَل كتسجيل مستقل','info',4500); }catch(e){}
+}
+
 async function donorSearch(field, val){
+  try{ rcUnlinkIfEdited(field,val); }catch(e){}
   const listId = 'ac-'+field;
   const list   = G(listId);
   if(!list) return;
@@ -89,6 +118,13 @@ async function donorSearch(field, val){
 
       // Auto-fill immediately if single match (NID or mobile)
       if(data.length===1 && (field==='nid'||field==='mob')){
+        // v356: إن كان الاسم مكتوباً أصلاً ولا يطابق صاحب هذه الهوية فلا نملأ فوقه (قد تكون الهوية مسجّلة خطأً على غيره)
+        const _typed=(G('rc-name')?.value||'').trim();
+        if(field==='nid' && _typed.length>=3 && !rcSameName(_typed,data[0].full_name)){
+          list.classList.remove('show');
+          try{ toast('⚠️ رقم الهوية مسجّل باسم «'+data[0].full_name+'» (متبرع '+(data[0].donor_number||'؟')+') ولا يطابق الاسم المكتوب — لم يُملأ تلقائياً. راجع الهوية','warning',9000); }catch(e){}
+          return;
+        }
         fillDonor(data[0]); return;
       }
 
@@ -121,7 +157,7 @@ function fillDonor(d){
 
   // Mark as returning donor
   const form=G('s-reception');
-  if(form){ form.dataset.existingDonorId=d.id; form.dataset.hadIdType=d.id_type?'1':''; }
+  if(form){ form.dataset.existingDonorId=d.id; form.dataset.hadIdType=d.id_type?'1':''; form.dataset.fName=d.full_name||''; form.dataset.fNid=(d.national_id||'').trim(); }
 
   // Show filled banner with blood type if known
   const banner=G('rcFilledBanner');
@@ -154,17 +190,18 @@ function fillDonor(d){
 async function _findExistingDonorFallback(nm, by, nid, mob){
   if(nid){
     const{data}=await db.from('donors').select('id,full_name,donor_number,blood_type').eq('is_deleted',false).eq('national_id',nid).limit(1);
-    if(data&&data.length) return data[0];
+    if(data&&data.length) return Object.assign({_via:'nid'},data[0]);
   }
   if(nm && by){
     const firstWord=nm.trim().split(/\s+/)[0];
     if(firstWord.length>2){
-      const{data}=await db.from('donors').select('id,full_name,birth_year,donor_number,blood_type')
+      const{data}=await db.from('donors').select('id,full_name,birth_year,donor_number,blood_type,national_id')
         .eq('is_deleted',false).eq('birth_year',by).ilike('full_name','*'+firstWord+'*').limit(20);
       if(data&&data.length){
         const norm=s=>normalizeAr((s||'').replace(/\s+/g,' '));
         const nmNorm=norm(nm);
-        const hit=data.find(r=>norm(r.full_name)===nmNorm);
+        // v356: نفس الاسم والسنة لكن هويته المسجّلة تختلف عن المكتوبة = شخص آخر (اسم + هوية هما المعيار)، فلا نربط ولا نكتب فوق هويته
+        const hit=data.find(r=>norm(r.full_name)===nmNorm && !(r.national_id && nid && String(r.national_id).trim()!==String(nid).trim()));
         if(hit) return hit;
       }
     }
@@ -418,6 +455,11 @@ async function _saveReceptionRun(){
     if(!IS_ONLINE || (typeof SYNC_RUNNING!=='undefined' && SYNC_RUNNING)){
       // بدون اتصال (أو أثناء المزامنة، حفاظاً على الترتيب): يُحفظ بالطابور + سجل محلي مؤقت (يراه السحب والمختبر) + تُطبع الأوراق بشكل طبيعي
       const _rnd=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      if(payload.existing_donor_id && window.bbm){   // v356: نفس تحقق الربط بدون نت (من النسخة المحلية)
+        try{ const _r=await bbm.runQuery('donors',[['select',['id,full_name,national_id']],['eq',['id',payload.existing_donor_id]],['limit',1]]); const _dd=_r&&_r.data&&_r.data[0];
+          if(_dd){ const _v=rcLinkVerdict(_dd,nm,payload.national_id); if(!_v.ok){ payload.existing_donor_id=null; { const f=G('s-reception'); if(f) delete f.dataset.existingDonorId; } toast('⚠️ فُكّ الربط بمتبرع معروف لأن '+(_v.reason==='nid'?'رقم الهوية يختلف عن المسجّل له':'الاسم لا يطابق')+' — يُسجَّل كشخص مستقل','warning',7000); } }
+        }catch(e){}
+      }
       payload.local_id='local-'+_rnd();
       payload.local_donor_id = payload.existing_donor_id ? null : 'local-d-'+_rnd();
       payload.local_bn = G('rc-bnum')?.dataset?.local==='1' && bnum>0;
@@ -463,8 +505,17 @@ async function _saveReceptionRun(){
       // Check if existing donor selected via autocomplete — or, if not, whether one can be
       // found anyway (see _findExistingDonorFallback for why this matters).
       let existingId = G('s-reception')?.dataset?.existingDonorId;
+      if(existingId){
+        // v356: تحقّق أن المتبرع المرتبط هو نفسه الشخص المكتوب (اسماً وهوية) قبل أي تعديل على سجله
+        const{data:_ld}=await db.from('donors').select('id,full_name,national_id').eq('id',existingId).limit(1);
+        const _v=rcLinkVerdict(_ld&&_ld[0],nm,payload.national_id);
+        if(!_v.ok){ existingId=null; { const f=G('s-reception'); if(f) delete f.dataset.existingDonorId; } toast('⚠️ فُكّ الربط بمتبرع معروف لأن '+(_v.reason==='nid'?'رقم الهوية يختلف عن المسجّل له':'الاسم لا يطابق المتبرع المرتبط')+' — يُسجَّل كشخص مستقل','warning',7000); }
+      }
       if(!existingId){
         const fallbackMatch = await _findExistingDonorFallback(nm, by, payload.national_id, payload.mobile);
+        if(fallbackMatch && fallbackMatch._via==='nid' && !rcSameName(fallbackMatch.full_name,nm)){
+          throw new Error('رقم الهوية '+payload.national_id+' مسجّل لمتبرع باسم «'+fallbackMatch.full_name+'» (رقم '+(fallbackMatch.donor_number||'؟')+') ولا يطابق الاسم المكتوب «'+nm+'». لم يُحفظ شيء — راجع رقم الهوية.');
+        }
         if(fallbackMatch){
           existingId = fallbackMatch.id;
           toast('ℹ️ تم التعرف على متبرع معروف تلقائياً: '+fallbackMatch.full_name,'info',4000);

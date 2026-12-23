@@ -3624,7 +3624,10 @@ async function processQueuedOp(op){
       const{data:ex}=await db.from('donors').select('id,full_name,national_id,mobile').eq('id',d.existing_donor_id).eq('is_deleted',false).limit(1);
       if(ex&&ex.length) existing=ex[0];
     }
-    if(!existing){ try{ existing=await _findExistingDonorFallback(d.full_name,d.birth_year,d.national_id,d.mobile); }catch(e){ existing=null; } }
+    // v356: لا نعدّل سجل متبرع قديم باسم/هوية مختلفة عن المسجَّل في الطابور
+    if(existing && typeof rcLinkVerdict==='function' && !rcLinkVerdict(existing,d.full_name,d.national_id).ok){ (window.BB_SYNC_CONFLICTS=window.BB_SYNC_CONFLICTS||[]).push(d.full_name+' — لم يُربط بالمتبرع «'+existing.full_name+'» (اسم/هوية مختلفة)، سُجّل كمتبرع مستقل'); existing=null; }
+    if(!existing){ try{ existing=await _findExistingDonorFallback(d.full_name,d.birth_year,d.national_id,d.mobile); }catch(e){ existing=null; }
+      if(existing && existing._via==='nid' && typeof rcSameName==='function' && !rcSameName(existing.full_name,d.full_name)){ (window.BB_SYNC_CONFLICTS=window.BB_SYNC_CONFLICTS||[]).push(d.full_name+' — رقم الهوية مسجّل باسم «'+existing.full_name+'»، سُجّل كمتبرع مستقل للمراجعة'); existing=null; } }
     if(existing){
       dn={id:existing.id};
       const uf={};
