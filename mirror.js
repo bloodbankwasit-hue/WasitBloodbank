@@ -147,6 +147,40 @@
     }
     await metaSet('tb_'+name,rows); await metaSet('tbat_'+name,Date.now()); TB[name]=rows; return rows.length;
   }
+  // v363: جدولا التجهيز (الرصيد الخارجي + التجهيز بكتاب) — بدل سحبهما كاملين نسحب «فهرساً» خفيفاً (id + updated_at) ونقارنه بالنسخة المحلية:
+  //   نجلب فقط الصفوف الجديدة/المعدَّلة ونحذف محلياً ما اختفى من السيرفر (يغطي الحذف الفعلي أيضاً). أي شك (عمود updated_at غير موجود، عمليات معلّقة، صفوف محلية، خطأ شبكة) يُرجع null فيعمل الطريق القديم كما كان.
+  const INC_TABLES=new Set(['opening_dispatch','dispatch_book_records']); const _incP={};
+  function incSync(name){ if(_incP[name]) return _incP[name]; _incP[name]=_incSync(name).finally(()=>{ delete _incP[name]; }); return _incP[name]; }
+  async function _incSync(name){
+    const cur=await loadTB(name); if(!cur) return null;
+    if(cur.some(r=>r&&String(r.id).startsWith('local-'))) return null;
+    let man=[];
+    for(let p=0;;p+=PAGE){
+      const r=await _rawDb.from(name).select('id,updated_at').order('id',{ascending:true}).range(p,p+PAGE-1);
+      if(r.error) return null; man=man.concat(r.data||[]); if(!r.data||r.data.length<PAGE) break;
+    }
+    if(man.some(m=>!m||m.updated_at==null)) return null;
+    const loc=new Map(cur.map(r=>[String(r.id),r])), keep=new Set(), need=[];
+    for(const m of man){ const k=String(m.id); keep.add(k); const l=loc.get(k); if(!l||l.updated_at!==m.updated_at) need.push(m.id); }
+    const got=new Map();
+    for(let i=0;i<need.length;i+=100){
+      const r=await _rawDb.from(name).select('*').in('id',need.slice(i,i+100)); if(r.error) return null;
+      (r.data||[]).forEach(x=>got.set(String(x.id),x));
+    }
+    if(need.some(id=>!got.has(String(id)))){ need.forEach(id=>{ if(!got.has(String(id))) keep.delete(String(id)); }); }   // حُذف بين الطلبين
+    const rows=[]; keep.forEach(k=>{ const x=got.get(k)||loc.get(k); if(x) rows.push(x); });
+    await metaSet('tb_'+name,rows); await metaSet('tbat_'+name,Date.now()); TB[name]=rows;
+    return rows;
+  }
+  // للشاشات: صفوف الجدول محدّثة أونلاين بأقل تحميل، أو null ليعمل الاستعلام المباشر القديم
+  async function incRows(name){
+    try{
+      if(!INC_TABLES.has(name)) return null;
+      if(!navigator.onLine || (typeof IS_ONLINE!=='undefined' && !IS_ONLINE)) return null;
+      if(typeof getPendingQueue==='function'){ const q=await getPendingQueue(); if(q&&q.length) return null; }
+      const r=await incSync(name); return r?r.slice():null;
+    }catch(e){ return null; }
+  }
   // v345: المرفوضون (والمصابون: يُسجَّلون فيه أيضاً) — سحب كامل مرة واحدة، ثم كل ساعة نسحب «ما تغيّر فقط» (updated_at)،
   //   سحب كامل احتياطي كل 3 أيام أو عند اختلاف العدد أو وجود صفوف محلية مؤقتة. إن لم يوجد عمود updated_at بعد يعمل كالسابق (سحب كامل مرة بالساعة).
   const ST_HOURLY=new Set(['campaign_slots','opening_dispatch','dispatch_book_records','opening_stock','store_moves','store_lots','store_items','destruction_reports','lab_reagent_log','campaigns']);
@@ -196,7 +230,7 @@
       // الآن مرة كل ساعة (أو فوراً إن كان tbl_dirty أي بعد أي كتابة محلية)، والفحص أونلاين يقرأ من السيرفر مباشرة ولا يعتمد على هذه النسخة.
       // v346: جداول الأرشيف/المخزن (opening_dispatch وdispatch_book_records…) كانت تُسحب كاملة كل ~10 دقائق على كل جهاز (≈70 MB في يوم واحد) وهي لقطة للعمل بدون نت فقط؛ الآن كل ساعة. الصغيرة والحرجة (الإعدادات، الحسابات، التسلسلات…) تبقى كل ~10 دقائق.
       const LIM=ST_HOURLY.has(t)?6*60*60e3:(ST_SLOW.has(t)?60*60e3:9*60e3);   // v361: المستخدمون والإعدادات كل ساعة (أرقام القناني ومجمّعها تبقى كل 9 دقائق لسلامة الترقيم)   // v354: جداول الأرشيف/المخزن لقطة للعمل بدون نت فقط (القراءة أونلاين من السيرفر): كل 6 ساعات بدل ساعة
-      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; out[t]=await syncTable(t); }
+      try{ const at=await metaGet('tbat_'+t); if(!dirty && at && Date.now()-at<LIM) continue; let ir=null; if(INC_TABLES.has(t)&&!dirty){ try{ ir=await incSync(t); }catch(e){ ir=null; } } out[t]=ir?ir.length:await syncTable(t); }
       catch(e){ out[t]='err'; bad++; }
     }
     if(dirty && !bad) await metaSet('tbl_dirty',0);
@@ -568,7 +602,7 @@
       return [...cnt.values()];
     }catch(e){ return null; }
   }
-  window.bbm={syncRejected,rejectedRows,start,sync,applyWrite,donorAddresses,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
+  window.bbm={incRows,syncRejected,rejectedRows,start,sync,applyWrite,donorAddresses,applyRpc,syncTables,searchDonors,exactDonor,lastDonation,render,reset,runQuery,applyLocal,refreshIds,allocBN,commitBN,resetBN,addLocal,removeLocal,syncBN,
     ready:async()=>!!(await metaGet('lastSync'))};
   window.bbmStart=start; window.bbmSync=sync;
 })();

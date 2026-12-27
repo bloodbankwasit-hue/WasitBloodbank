@@ -133,6 +133,16 @@ async function saLoad(){
 // سجلات «تجهيز بكتاب» (قيد فقط بدون قناني) — جدول dispatch_book_records. إذا لم يُنشأ بعد يُتجاهل بصمت.
 async function saLoadBookRecs(from,to,q){
   try{
+    // v363: من النسخة المحلية المحدَّثة بالفهرس؛ null = الاستعلام المباشر كما كان
+    const _loc=(window.bbm&&bbm.incRows)?await bbm.incRows('dispatch_book_records'):null;
+    if(_loc){
+      const f=from?String(from).slice(0,10):null, t2=to?String(to).slice(0,10):null;
+      let list=_loc.filter(x=>x&&x.is_deleted===false&&(!f||String(x.record_date||'').slice(0,10)>=f)&&(!t2||String(x.record_date||'').slice(0,10)<=t2));
+      list.sort((a,b)=>String(b.record_date||'').localeCompare(String(a.record_date||'')));
+      list=list.slice(0,1000); const t=(q||'').toLowerCase();
+      if(t) list=list.filter(x=>String(x.patient).toLowerCase().includes(t)||String(x.hospital).toLowerCase().includes(t));
+      return list;
+    }
     const _q=cols=>{ let r=db.from('dispatch_book_records').select(cols).eq('is_deleted',false).order('record_date',{ascending:false}).limit(1000);
       if(from) r=r.gte('record_date',from); if(to) r=r.lte('record_date',to); return r; };
     let{data,error}=await _q('id,record_date,patient,hospital,comp,blood_group');
@@ -147,6 +157,16 @@ async function saLoadBookRecs(from,to,q){
 const SA_EXT_KIND={hospital:'تجهيز مستشفى',hand:'تجهيز باي هاند',destroy:'إتلاف'};
 async function saLoadExt(from,to,q){
   try{
+    // v363: من النسخة المحلية المحدَّثة بالفهرس (أقل تحميلاً)؛ null = الاستعلام المباشر كما كان
+    const _loc=(window.bbm&&bbm.incRows)?await bbm.incRows('opening_dispatch'):null;
+    if(_loc){
+      const f=from?String(from).slice(0,10):null, t2=to?String(to).slice(0,10):null;
+      let list=_loc.filter(x=>x&&(!f||String(x.dispatch_date||'').slice(0,10)>=f)&&(!t2||String(x.dispatch_date||'').slice(0,10)<=t2));
+      list.sort((a,b)=>String(b.dispatch_date||'').localeCompare(String(a.dispatch_date||'')));
+      list=list.slice(0,2000); const t=(q||'').toLowerCase();
+      if(t) list=list.filter(x=>[x.hospital_name,x.patient,x.book_no,x.note].some(v=>String(v||'').toLowerCase().includes(t)));
+      return list;
+    }
     let r=db.from('opening_dispatch').select('id,kind,component_type,blood_type,qty,hospital_name,patient,book_no,book_date,note,dispatch_date').order('dispatch_date',{ascending:false}).limit(2000);
     if(from) r=r.gte('dispatch_date',from); if(to) r=r.lte('dispatch_date',to);
     const{data,error}=await r; if(error) return [];
