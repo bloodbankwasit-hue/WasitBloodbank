@@ -76,10 +76,10 @@ async function _rareFilteredData(forExport,offset){
   }
 
   // All donors stay in the staff-facing list — each is just tagged with whether they're
-  // currently eligible to donate again (77 days normally, 14 days if their last donation
+  // currently eligible to donate again (DON_GAP.blood days normally — default 90, set in Settings; 14 days if their last donation
   // ended in a damaged bottle), so staff can see everyone but tell the two apart at a glance.
   // (Damaged-bottle status isn't in this view, so this list defaults every past donation to
-  // the normal 77-day rule — close enough for a contact list; the exact rule is still enforced
+  // the normal blood-interval rule — close enough for a contact list; the exact rule is still enforced
   // by checkDonationInterval() at the reception desk itself, which IS status-aware.)
   const today=new Date(); today.setHours(0,0,0,0);
   return data.map(d=>{
@@ -87,9 +87,10 @@ async function _rareFilteredData(forExport,offset){
     if(d.last_donation_date){
       const last=new Date(d.last_donation_date); last.setHours(0,0,0,0);
       const diffDays=Math.floor((today-last)/86400000);
-      eligible = diffDays>=77;
+      const _gapB=(typeof DON_GAP!=='undefined'&&DON_GAP.blood)||90;
+      eligible = diffDays>=_gapB;
       if(!eligible){
-        const ed=new Date(last); ed.setDate(ed.getDate()+77);
+        const ed=new Date(last); ed.setDate(ed.getDate()+_gapB);
         eligibleDate=_bbYmd(ed);
       }
     }

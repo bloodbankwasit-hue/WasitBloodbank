@@ -6879,9 +6879,9 @@ function setAccTab(){
   G('tab-acc-btn')?.classList.add('on');
 }
 
-// ── Check donation interval (77 days minimum) ──
+// ── Check donation interval (blood default 90 days; set in Settings: DON_GAP) ──
 // Looks up an existing donor by national_id (priority) or mobile, then checks
-// the 77-day interval rule against their last (non-deleted) donation.
+// the donation-interval rule (DON_GAP) against their last (non-deleted) donation.
 // Returns {blocked:true, message} if the rule blocks a new donation, else null.
 async function checkIntervalBeforeSave(nid, mob){
   nid=(nid||'').trim(); mob=(mob||'').trim();
@@ -6908,7 +6908,7 @@ async function checkIntervalBeforeSave(nid, mob){
 
 // ── مدد السماح بين التبرعات: تُضبط من الإعدادات فقط (app_settings، المفتاح donation_gaps) وتُنسخ محلياً للعمل بدون نت ──
 //   blood: بعد تبرع دم (أي نوع) أو تريما فيها دم مضغوط · plt: بعد تريما صفائح فقط · damaged: بعد قنينة تالفة أثناء السحب
-var DON_GAP_DEFAULTS={blood:77,plt:10,damaged:14};
+var DON_GAP_DEFAULTS={blood:90,plt:10,damaged:14};
 var DON_GAP=Object.assign({},DON_GAP_DEFAULTS);
 function dgClean(c){ const o=Object.assign({},DON_GAP_DEFAULTS); Object.keys(o).forEach(k=>{ const v=c&&Number(c[k]); if(Number.isInteger(v)&&v>=1&&v<=365) o[k]=v; }); return o; }
 try{ const _g=localStorage.getItem('bb_gap_cfg'); if(_g) DON_GAP=dgClean(JSON.parse(_g)); }catch(e){}

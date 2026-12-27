@@ -226,7 +226,7 @@ async function confirmDrawSuccess(){
 
 // Outcome 2: the bottle itself was damaged during the draw. Its number was already assigned
 // at reception and stays consumed (a real, physically-labeled bottle was spoiled — it's never
-// reused). The donor is not penalized with the full 77-day wait — checkDonationInterval()
+// reused). The donor is not penalized with the full blood-donation wait — checkDonationInterval()
 // grants a 14-day window instead whenever the donor's most recent donation has status 'damaged'.
 async function confirmDamagedBottle(reason){
   const id=G('dm-id').value, draw=G('dm-draw').value;

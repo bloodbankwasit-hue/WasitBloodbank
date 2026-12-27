@@ -181,7 +181,7 @@ function fillDonor(d){
 // Finds a matching donor for when the staff typed the name by hand instead of picking a
 // suggestion from the list — without this, a manually-typed name that matches an existing
 // donor silently creates a SECOND, separate donor record (same person, new id), which then
-// breaks every check that depends on donor_id (the 77-day interval, blood-type history...).
+// breaks every check that depends on donor_id (the donation interval, blood-type history...).
 // Matching is tiered by confidence, from strongest to weakest, and stops at the first hit:
 //   1) exact national_id match
 //   2) exact mobile match
@@ -393,7 +393,7 @@ async function _saveReceptionRun(){
   if(G('rejWarn').classList.contains('show')){
     toast('المتبرع مرفوض — لا يمكن المتابعة','error'); return;
   }
-  // Block if 77-day interval not met (UI-detected case: donor picked from autocomplete)
+  // Block if the donation interval (DON_GAP) is not met (UI-detected case: donor picked from autocomplete)
   const _iw=G('intervalWarn');
   if(_iw && _iw.dataset.blocked==='1'){
     showIntervalBlockModal('⛔ لا يمكن الحفظ — لم تمر '+(_iw.dataset.req||DON_GAP.blood)+' يوماً على آخر تبرع لهذا المتبرع.');
