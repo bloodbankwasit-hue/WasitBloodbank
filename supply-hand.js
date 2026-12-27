@@ -57,8 +57,10 @@ function shPoolNums(x){
 }
 function shInfoTxt(r,opt){
   const ready=r.opts||[]; if(!ready.length) return '—';
-  return opt ? ((opt.bottle_type||'—')+' / '+(bbBt(opt.blood_type,opt.component_type)||'—'))
-             : ((ready[0].bottle_type||'—')+' / '+(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—'));
+  // عزل اتجاه النص (RLI للنوع، LRI للفصيلة) كي لا تنقلب إشارة +/− عن الفصيلة (مثل «رباعي SAG / O+»)
+  const _iso=(t,l)=>(l?'\u2066':'\u2067')+t+'\u2069';
+  return opt ? (_iso(opt.bottle_type||'—')+' / '+_iso(bbBt(opt.blood_type,opt.component_type)||'—',true))
+             : (_iso(ready[0].bottle_type||'—')+' / '+_iso(bbBt(ready[0].blood_type,ready.every(x=>bbNoSign(x.component_type))?'بلازما':'')||'—',true));
 }
 // opt = الخيار المحدد (أو الوحيد): إن كان قنينة دمج يظهر «Bolling» وتحته أرقام الدمج بخط أصغر
 function shInfoSet(id,txt,opt){

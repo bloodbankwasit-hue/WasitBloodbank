@@ -82,8 +82,38 @@ const FV = (function(){
   // بلا اتصال أو مع عمليات معلّقة: الطريقة القديمة (النسخة المحلية) كما كانت.
   const MC_FULL_EVERY=6*60*60e3, MC_DELTA_LIMIT=3000;   // v361: تحميل كامل احتياطي كل 6 ساعات (كان كل ساعة؛ التغييرات تُلتقط بالفرق updated_at)
   const MC_COLS='id,collection_form_id,donor_id,bottle_number,bottle_type,donation_type,status,is_deleted,exit_reason,draw_date,donation_date,blood_type,bottle_note,hospital_name,patient_name,created_at,component_type,parent_donation_id,serology_result,serology_type,expiry_date,campaign_name,not_separated,updated_at';
-  function mkMemberCache(){
-    const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve()};
+  // v365: حفظ ذاكرة أسماء الاستمارات على الجهاز (IndexedDB مستقلة) كي لا تُحمَّل من جديد عند فتح التطبيق: تُحمَّل من الجهاز ثم تأتي التغييرات فقط (updated_at).
+  //   تُهمَل النسخة المحفوظة إن مضى عليها أكثر من MC_FULL_EVERY أو اختلف المستخدم أو الأعمدة، فيعمل التحميل الكامل كما كان. الحقول المشتقة (تبدأ بـ _) لا تُحفظ.
+  const MC_VER=1, MC_PERSIST_MS=15000;
+  const MC_STORE={
+    _p:null,
+    open(){ return this._p||(this._p=new Promise((res,rej)=>{ const r=indexedDB.open('bb_mc',1); r.onupgradeneeded=()=>{ r.result.createObjectStore('kv'); }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); })); },
+    async get(k){ const d=await this.open(); return new Promise((res,rej)=>{ const q=d.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); },
+    async set(k,v){ const d=await this.open(); return new Promise((res,rej)=>{ const tx=d.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); },
+    async del(k){ const d=await this.open(); return new Promise((res,rej)=>{ const tx=d.transaction('kv','readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+  };
+  const mcUid=()=>{ try{ return (typeof SES!=='undefined'&&SES&&SES.user&&SES.user.id)||''; }catch(e){ return ''; } };
+  function mkMemberCache(pkey){
+    const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve(),loaded:false,dirty:false,pt:null};
+    async function loadSaved(deps){
+      S.loaded=true; if(!pkey || typeof indexedDB==='undefined') return;
+      try{
+        const v=await MC_STORE.get(pkey); const now=deps.now();
+        if(!v || v.ver!==MC_VER || v.cols!==MC_COLS || v.uid!==mcUid() || !v.wm || !Array.isArray(v.mem) || !Array.isArray(v.known) || !(v.full>0) || v.full>now+60e3 || now-v.full>=MC_FULL_EVERY) return;
+        S.mem=new Map(v.mem.map(m=>[m.id,m])); S.known=new Set(v.known); S.wm=v.wm; S.dwm=v.dwm||null; S.full=v.full;
+      }catch(e){}
+    }
+    function persist(){
+      if(!pkey || !S.wm || typeof indexedDB==='undefined') return;
+      S.dirty=true; if(S.pt) return;
+      S.pt=setTimeout(async()=>{
+        S.pt=null; if(!S.dirty || !S.wm) return; S.dirty=false;
+        try{
+          const mem=[]; S.mem.forEach(m=>{ const o={}; for(const k in m){ if(k.charAt(0)!=='_') o[k]=m[k]; } mem.push(o); });
+          await MC_STORE.set(pkey,{ver:MC_VER,cols:MC_COLS,uid:mcUid(),wm:S.wm,dwm:S.dwm,full:S.full,known:[...S.known],mem});
+        }catch(e){}
+      },MC_PERSIST_MS);
+    }
     const cmp=(a,b)=>{ const x=Date.parse(a.created_at)||0, y=Date.parse(b.created_at)||0; return x!==y ? x-y : String(a.created_at||'').localeCompare(String(b.created_at||'')); };
     async function fetchForms(list,deps){
       for(let i=0;i<list.length;i+=40){ const part=list.slice(i,i+40); const rows=await deps.members(part); (rows||[]).forEach(m=>S.mem.set(m.id,m)); part.forEach(f=>S.known.add(f)); }
@@ -91,12 +121,13 @@ const FV = (function(){
     async function run(ids,deps,wantKids){
       if(!(await deps.usable())) return null;
       const now=deps.now();
+      if(!S.wm && !S.loaded) await loadSaved(deps);
       if(!S.wm || now-S.full>MC_FULL_EVERY){
         const wm0=await deps.maxWm(); if(!wm0) return null;
         let d0=null; try{ d0=await deps.donorsMaxWm(); }catch(e){}
-        S.mem=new Map(); S.known=new Set(); await fetchForms(ids,deps); S.wm=wm0; S.dwm=d0; S.full=now;
+        S.mem=new Map(); S.known=new Set(); await fetchForms(ids,deps); S.wm=wm0; S.dwm=d0; S.full=now; persist();
       } else {
-        const fresh=ids.filter(f=>!S.known.has(f)); if(fresh.length) await fetchForms(fresh,deps);   // الاستمارات الجديدة أولاً ثم التغييرات (الأحدث تُطبَّق آخراً)
+        const fresh=ids.filter(f=>!S.known.has(f)); if(fresh.length){ await fetchForms(fresh,deps); persist(); }   // الاستمارات الجديدة أولاً ثم التغييرات (الأحدث تُطبَّق آخراً)
         const since=new Date(Date.parse(S.wm)-(deps.overlapMs!=null?deps.overlapMs:2*60e3)).toISOString();
         const rows=await deps.delta(since);   // كل سجل تغيّر (بلا تصفية) كي نرى أيضاً من خرج من الاستمارة أو صار مكوّناً فرعياً
         if(rows.length>=MC_DELTA_LIMIT){ S.wm=null; return run(ids,deps,wantKids); }   // تغييرات كثيرة: تحميل كامل
@@ -110,13 +141,14 @@ const FV = (function(){
           m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year;
           S.mem.set(m.id,m);
         }
+        if(rows.length) persist();
         S.wm=mx;
         // تعديل اسم/بيانات متبرع (جدول المتبرعين) لا يغيّر سجل القنينة: نجلب المتبرعين المتغيّرين فقط ونحدّث أسماءهم
         if(S.dwm){ try{
           const ds=await deps.donorsDelta(new Date(Date.parse(S.dwm)-2*60e3).toISOString()); let dm=S.dwm;
           if(ds.length){ const byD=new Map(); ds.forEach(d=>{ byD.set(d.id,d); if(d.updated_at && d.updated_at>dm) dm=d.updated_at; });
             S.mem.forEach(m=>{ const d=byD.get(m.donor_id); if(d){ m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year; } }); }
-          S.dwm=dm;
+          S.dwm=dm; if(ds.length) persist();
         }catch(e){ S.dwm=null; } }
         if(wantKids) kidParents.forEach(p=>{ const m=S.mem.get(p); if(m) m._dmgChk=false; });
       }
@@ -125,13 +157,13 @@ const FV = (function(){
       ids.forEach(f=>by[f].sort(cmp));
       return by;
     }
-    return { reset(){ S.wm=null; S.mem=new Map(); S.known=new Set(); },
+    return { reset(){ S.wm=null; S.mem=new Map(); S.known=new Set(); if(pkey){ try{ MC_STORE.del(pkey); }catch(e){} } },
       get(ids,deps,wantKids){
         const p=S.chain.then(()=>run(ids,deps,wantKids).catch(e=>{ S.wm=null; throw e; }));
         S.chain=p.catch(()=>{}); return p;
       } };
   }
-  const MC=mkMemberCache();
+  const MC=mkMemberCache('mc_v1');
   const MCDEPS={
     now:()=>Date.now(), _dates:true,
     async usable(){
