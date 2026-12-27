@@ -296,7 +296,7 @@ async function checkDonorSafetyOnSelect(d){
       const remaining=intervalResult.required-intervalResult.diffDays;
       G('intervalWarnTitle').textContent='⛔ لا يمكن التبرع — آخر تبرع منذ '+intervalResult.diffDays+' يوم فقط';
       G('intervalWarnReason').textContent='المدة الدنيا بين التبرعات '+intervalResult.required+' يوماً — يتبقى '+remaining+' يوم للتمكن من التبرع (آخر تبرع: '+intervalResult.lastDate+')';
-      iw.style.display='flex'; iw.dataset.blocked='1';
+      iw.style.display='flex'; iw.dataset.blocked='1'; iw.dataset.req=String(intervalResult.required);
     } else { iw.style.display='none'; iw.dataset.blocked=''; }
   }
 
@@ -396,7 +396,7 @@ async function _saveReceptionRun(){
   // Block if 77-day interval not met (UI-detected case: donor picked from autocomplete)
   const _iw=G('intervalWarn');
   if(_iw && _iw.dataset.blocked==='1'){
-    showIntervalBlockModal('⛔ لا يمكن الحفظ — لم تمر 77 يوماً على آخر تبرع لهذا المتبرع.');
+    showIntervalBlockModal('⛔ لا يمكن الحفظ — لم تمر '+(_iw.dataset.req||DON_GAP.blood)+' يوماً على آخر تبرع لهذا المتبرع.');
     return;
   }
   const nm=G('rc-name').value.trim(), by=parseInt(G('rc-by').value);

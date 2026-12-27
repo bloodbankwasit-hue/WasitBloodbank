@@ -232,7 +232,7 @@ async function confirmDamagedBottle(reason){
   const id=G('dm-id').value, draw=G('dm-draw').value;
   if(!draw){ toast('يرجى تحديد تاريخ السحب','error'); return; }
   if(reason!=='وزن قليل' && reason!=='وزن عالي'){ toast('يرجى اختيار سبب التلف','error'); return; }
-  if(!(await bbConfirm('تأكيد: القنينة تالفة ('+reason+')؟ يُسمح لهذا المتبرع بالتبرع مجدداً بعد أسبوعين بدل 77 يوماً.'))) return;
+  if(!(await bbConfirm('تأكيد: القنينة تالفة ('+reason+')؟ يُسمح لهذا المتبرع بالتبرع مجدداً بعد '+DON_GAP.damaged+' يوماً بدل '+DON_GAP.blood+' يوماً.'))) return;
   load(true);
   try{
     const upd={draw_date:draw, status:'damaged'};
