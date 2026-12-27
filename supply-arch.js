@@ -56,6 +56,7 @@ function saEnsure(){
     #supplyArchModal .sa2-b.n{background:#FCE7F3;color:#9D174D} #supplyArchModal .sa2-b.g{background:#DCFCE7;color:#166534} #supplyArchModal .sa2-b.p{background:#EDE9FE;color:#5B21B6} #supplyArchModal .sa2-b.o{background:#FEF3C7;color:#92400E} #supplyArchModal .sa2-b.b{background:#DBEAFE;color:#1E40AF}
     #supplyArchModal .sa2-act{display:flex;gap:6px;align-items:center}
     #supplyArchModal .sa2-act .btn{padding:6px 10px;font-size:13px}
+    body.view-only #supplyArchModal .sa2-act .btn{display:none!important}   /* حساب المعاينة: لا تعديل ولا حذف */
     #supplyArchModal .sa2-chev{color:#9CA3AF;font-size:18px;transition:transform .15s} #supplyArchModal .sa2-card.open .sa2-chev{transform:rotate(180deg)}
     #supplyArchModal .sa2-body{border-top:1px solid #F3F4F6;padding:12px 14px;background:#FAFAFB}
     #supplyArchModal .sa2-grp{margin-bottom:10px} #supplyArchModal .sa2-grp+.sa2-grp{border-top:2px solid #E5E7EB;padding-top:12px;margin-top:12px} #supplyArchModal .sa2-gh{font-size:13.5px;margin-bottom:5px;display:flex;gap:8px;align-items:center}

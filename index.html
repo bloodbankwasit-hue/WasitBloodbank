@@ -1883,11 +1883,15 @@ tbody tr:hover td{background:#fafafa}
           #s-supply .sup-b.n{background:#fff;color:#374151;border-color:#D1D5DB}
           #s-supply .sup-b.d{background:#fff;color:#7F1D1D;border-color:#7F1D1D}
           #s-supply .sup-lbl{font-size:12.5px;font-weight:800;color:#6B7280;margin:2px 2px 6px}
+          /* حساب المعاينة فقط: أرشيف + إحصائيات التجهيز ثم الرصيد (بدون أزرار العمل) */
+          body.view-only #s-supply .sup-main, body.view-only #s-supply #supLblMain{display:none!important}
+          body.view-only #s-supply .sup-tools .sup-b:not(.vo-keep){display:none!important}
+          body.view-only #s-supply .sup-tools{grid-template-columns:repeat(2,minmax(0,1fr))!important}
           @media(max-width:1100px){#s-supply .sup-tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
           @media(max-width:700px){#s-supply .sup-main,#s-supply .sup-tools{grid-template-columns:repeat(2,minmax(0,1fr))} #s-supply .sup-main .sup-b{font-size:15px}}
         </style>
         <div class="sh"><div class="sh-t"><i class="ti ti-package"></i> خزين القناني</div></div>
-        <div class="sup-lbl">التجهيز</div>
+        <div class="sup-lbl" id="supLblMain">التجهيز</div>
         <div class="sup-grp sup-main">
           <button class="btn sup-b g" onclick="openSupplyHand()"><i class="ti ti-hand-grab"></i><span>تجهيز by hand</span></button>
           <button class="btn sup-b g" onclick="openSupplyHosp()"><i class="ti ti-building-hospital"></i><span>تجهيز مستشفيات</span></button>
@@ -1896,8 +1900,8 @@ tbody tr:hover td{background:#fafafa}
         </div>
         <div class="sup-lbl">السجلات والأدوات</div>
         <div class="sup-grp sup-tools" style="margin-bottom:14px">
-          <button class="btn sup-b b" onclick="openSupplyArch('hospital')"><i class="ti ti-archive"></i><span>الأرشيف</span></button>
-          <button class="btn sup-b b" onclick="openSupplyArch('stats')"><i class="ti ti-chart-bar"></i><span>إحصائيات التجهيز</span></button>
+          <button class="btn sup-b b vo-keep" onclick="openSupplyArch('hospital')"><i class="ti ti-archive"></i><span>الأرشيف</span></button>
+          <button class="btn sup-b b vo-keep" onclick="openSupplyArch('stats')"><i class="ti ti-chart-bar"></i><span>إحصائيات التجهيز</span></button>
           <button id="openingBtn" class="btn sup-b y" onclick="openOpeningStock()"><i class="ti ti-packages"></i><span>الرصيد الخارجي</span></button>
           <button class="btn sup-b n" onclick="openSupplyExport()"><i class="ti ti-file-export"></i><span>تصدير متقدم</span></button>
           <button id="viewDamagedBtn" class="btn sup-b d" onclick="bbGoSection('damaged_store')">🗑️ القناني التالفة (0)</button>
@@ -4491,7 +4495,7 @@ let _scrollMemory = {};
 async function nav(name, el){
   window.__curSec=name||'';   // v346: لعدّاد التنزيل (أي قسم يسحب أكثر)
   // معاينة فقط: القسم يُعرض كإحصائيات + أرشيف (بدون شاشة العمل)
-  if(bbViewOnly() && SEC_STATS_MAP[name]){ try{ await loadOneScript('view-only.js'); voOpen(SEC_STATS_MAP[name]); }catch(e){ toast('تعذر فتح المعاينة','error'); } return; }
+  if(bbViewOnly() && SEC_STATS_MAP[name] && name!=='supply'){ try{ await loadOneScript('view-only.js'); voOpen(SEC_STATS_MAP[name]); }catch(e){ toast('تعذر فتح المعاينة','error'); } return; }
   if(name==='collection'){ await openCollectionFromNav(); return; }
   if(name==='backup'){ await openBackupAutoFromNav(); return; }
   // Permission gate — defense in depth. Without this, nav() would happily load ANY section's
@@ -5920,7 +5924,7 @@ async function loadSupply(){
   const dmgBtn=G('viewDamagedBtn');
   if(dmgBtn) dmgBtn.style.display = (UPROF?.role==='admin'||hasPermission('damaged_store')) ? '' : 'none';
   let g; try{ g=await supplyGroups(); }catch(e){ toast('تعذر تحميل أعداد الرصيد: '+e.message,'error'); g={groups:[],damaged:0,expired:0}; }
-  if(g.expired>0){ await autoMarkExpiredDamaged(); _supplyGroupsCache=null; try{ g=await supplyGroups(true); }catch(e){} }
+  if(g.expired>0 && !bbViewOnly()){ await autoMarkExpiredDamaged(); _supplyGroupsCache=null; try{ g=await supplyGroups(true); }catch(e){} }
   if(dmgBtn) dmgBtn.textContent='🗑️ القناني التالفة ('+(g.damaged||0)+')';
   await loadSupplyComponentGrid();
 }
@@ -6055,6 +6059,7 @@ function bloodBagCard(r, onclickJs, noChk, showComp){
 
 async function loadSupplyList(bt){
   _supplySelectedBT = bt;
+  const vo=bbViewOnly();
   const ct=_supplySelectedComponent||SUP_BLOOD, ctR=supRep(ct);
   let data=[]; try{ data=await bbFetchAll(()=>db.from('blood_donations').select('id,bottle_number,bottle_type,blood_type,component_type,draw_date,expiry_date,pool_numbers,donors(full_name)').eq('status','in_stock').in('blood_type',bbNoSign(ctR)?[bt,bt+'+',bt+'-']:[bt]).in('component_type',supComps(ct)).eq('is_deleted',false)); data.sort((a,b)=>String(a.expiry_date||'').localeCompare(String(b.expiry_date||''))); }catch(e){ toast('تعذر تحميل القائمة: '+e.message,'error'); }
   const titleBar=`<div style="font-size:18px;font-weight:700;color:#BE123C;margin-bottom:10px">${ct} — فصيلة ${bt} — ${(data||[]).length} قنينة</div>`;
@@ -6067,7 +6072,7 @@ async function loadSupplyList(bt){
         <button class="btn" style="background:#374151;color:#fff;border:none" onclick="clearSupplyBulkSelection()">إلغاء التحديد</button>
       </div>
     </div>`;
-    G('supplyList').innerHTML=titleBar+`${bar}${selAllRow('sup-chk','updateSupplyBulkBar')}<div class="bb-grid">${data.map(r=>bloodBagCard(r,`openBottleDetail('${r.id}')`,false,ct===SUP_BLOOD)).join('')}</div>`;
+    G('supplyList').innerHTML=titleBar+`${vo?'':bar}${vo?'':selAllRow('sup-chk','updateSupplyBulkBar')}<div class="bb-grid">${data.map(r=>vo?bloodBagCard(r,'',true,ct===SUP_BLOOD):bloodBagCard(r,`openBottleDetail('${r.id}')`,false,ct===SUP_BLOOD)).join('')}</div>`;
   } else {
     G('supplyList').innerHTML=titleBar+'<div class="empty"><i class="ti ti-package"></i><p>لا توجد قناني من فصيلة '+bt+'</p></div>';
   }
