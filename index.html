@@ -4752,7 +4752,7 @@ async function expCfgSave(){
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
   finally{ load(false); }
 }
-setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); dgLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); fgLoad(); } }catch(e){} },600000);
+setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); if(((window._dgTick=(window._dgTick||0)+1)%6)===0) dgLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); fgLoad(); } }catch(e){} },600000);
 
 // ================================================================
 // قائمة المستشفيات — تُدار من الإعدادات (بطاقة «المستشفيات») وتُحفظ بجدول app_settings (مفتاح hospitals).

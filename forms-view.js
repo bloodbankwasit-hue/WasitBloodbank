@@ -80,7 +80,7 @@ const FV = (function(){
   // الآن: تحميل كامل مرة واحدة لكل استمارة (وكل ساعة كإجراء احتياطي)، ثم في كل عرض نسأل السيرفر فقط عن القنينات التي تغيّرت
   // منذ آخر مرة (updated_at) وندمجها. الاستمارات التي سبق فتحها (الأرشيف) تبقى في الذاكرة ما دام الجهاز مفتوحاً.
   // بلا اتصال أو مع عمليات معلّقة: الطريقة القديمة (النسخة المحلية) كما كانت.
-  const MC_FULL_EVERY=60*60e3, MC_DELTA_LIMIT=3000;   // تحميل كامل احتياطي كل ساعة (كان مقترحاً 15 دقيقة)
+  const MC_FULL_EVERY=6*60*60e3, MC_DELTA_LIMIT=3000;   // v361: تحميل كامل احتياطي كل 6 ساعات (كان كل ساعة؛ التغييرات تُلتقط بالفرق updated_at)
   const MC_COLS='id,collection_form_id,donor_id,bottle_number,bottle_type,donation_type,status,is_deleted,exit_reason,draw_date,donation_date,blood_type,bottle_note,hospital_name,patient_name,created_at,component_type,parent_donation_id,serology_result,serology_type,expiry_date,campaign_name,not_separated,updated_at';
   function mkMemberCache(){
     const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve()};
