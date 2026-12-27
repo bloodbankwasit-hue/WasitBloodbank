@@ -131,7 +131,7 @@ const FV = (function(){
         const since=new Date(Date.parse(S.wm)-(deps.overlapMs!=null?deps.overlapMs:2*60e3)).toISOString();
         const rows=await deps.delta(since);   // كل سجل تغيّر (بلا تصفية) كي نرى أيضاً من خرج من الاستمارة أو صار مكوّناً فرعياً
         if(rows.length>=MC_DELTA_LIMIT){ S.wm=null; return run(ids,deps,wantKids); }   // تغييرات كثيرة: تحميل كامل
-        let mx=S.wm; const kidParents=new Set();
+        const prevWm=S.wm; let mx=S.wm; const kidParents=new Set();
         for(const r of rows){
           if(r.updated_at && r.updated_at>mx) mx=r.updated_at;
           if(r.parent_donation_id){ S.mem.delete(r.id); kidParents.add(r.parent_donation_id); continue; }   // مكوّن فرعي: ليس عضواً بالاستمارة، لكن يغيّر حالة أصله
@@ -141,14 +141,13 @@ const FV = (function(){
           m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year;
           S.mem.set(m.id,m);
         }
-        if(rows.length) persist();
-        S.wm=mx;
+        S.wm=mx; if(mx!==prevWm) persist();   // الصفوف المتداخلة (هامش دقيقتين) لا تغيّر شيئاً: لا نكتب على الجهاز إلا إذا تقدّمت العلامة
         // تعديل اسم/بيانات متبرع (جدول المتبرعين) لا يغيّر سجل القنينة: نجلب المتبرعين المتغيّرين فقط ونحدّث أسماءهم
         if(S.dwm){ try{
           const ds=await deps.donorsDelta(new Date(Date.parse(S.dwm)-2*60e3).toISOString()); let dm=S.dwm;
           if(ds.length){ const byD=new Map(); ds.forEach(d=>{ byD.set(d.id,d); if(d.updated_at && d.updated_at>dm) dm=d.updated_at; });
             S.mem.forEach(m=>{ const d=byD.get(m.donor_id); if(d){ m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year; } }); }
-          S.dwm=dm; if(ds.length) persist();
+          if(dm!==S.dwm) persist(); S.dwm=dm;
         }catch(e){ S.dwm=null; } }
         if(wantKids) kidParents.forEach(p=>{ const m=S.mem.get(p); if(m) m._dmgChk=false; });
       }
