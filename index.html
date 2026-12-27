@@ -1509,6 +1509,11 @@ tbody tr:hover td{background:#fafafa}
             <div class="setc-t">المستشفيات</div>
             <div class="setc-d">إضافة مستشفى جديد أو تعديل اسم مستشفى أو حذفه من القوائم — التعديل يسري على كل الشاشات والأرشيف (للمدير فقط)</div>
           </div>
+          <div class="setc" onclick="openOffSecCfg()">
+            <div class="setc-ico"><i class="ti ti-wifi-off"></i></div>
+            <div class="setc-t">العمل بدون إنترنت لبقية الأقسام</div>
+            <div class="setc-d">تفعيل أو إيقاف العمل بدون نت لكل الأقسام عدا الاستقبال (للمدير فقط). عند الإيقاف: لا تُنسخ البيانات على الأجهزة، ويظهر إشعار عند انقطاع الاتصال</div>
+          </div>
           <div class="setc" onclick="openDonGapCfg()">
             <div class="setc-ico"><i class="ti ti-calendar-time"></i></div>
             <div class="setc-t">مدة السماح بين التبرعات</div>
@@ -2177,6 +2182,7 @@ async function bbrcRun(kind,name,ops,rpcArgs){
   if(!thrown && res && !res.error){ if(cacheable) bbrcPut(key,res); return res; }
   if(bbrcIsNetErr(res,thrown)){
     try{ if(typeof IS_ONLINE!=='undefined' && IS_ONLINE && window.bbNoteNetFail) bbNoteNetFail(); }catch(e){}
+    if(!bbOfflineCapable()) return bbOffBlock(false);   // v366: العمل بدون نت موقوف لهذا الحساب
     // 0) استمارات العمل: تُبنى محلياً (الحالة الحالية للقنينة + الاستمارات المحلية الجديدة)
     if(kind==='rpc' && BBF_RPC.has(name) && window.bbm){
       let base=null; if(cacheable){ try{ const c=await bbrcGet(key); if(c) base=c.data; }catch(e){} }
@@ -2333,6 +2339,7 @@ async function bbqWrite(kind,name,ops,rpcArgs,build){
   else { try{ res=await build(); }catch(e){ thrown=true; } }
   if(!thrown && !(res && res.error && bbrcIsNetErr(res,false))) return res;
   try{ if(typeof IS_ONLINE!=='undefined' && IS_ONLINE && window.bbNoteNetFail) bbNoteNetFail(); }catch(e){}
+  if(!bbOfflineCapable() && !(typeof SYNC_RUNNING!=='undefined' && SYNC_RUNNING)) return bbOffBlock(true);   // v366: لا حفظ محلي ولا طابور
   // ── بدون اتصال: أثر محلي أولاً (قد يرفض، مثل نقص الرصيد)، ثم الطابور ──
   const w=ops[0]&&ops[0][0], hasSel=ops.some(o=>o[0]==='select'), single=ops.some(o=>o[0]==='single'||o[0]==='maybeSingle');
   let local=null, qops=ops;
@@ -4430,6 +4437,7 @@ async function showApp(){
   try{ document.body.classList.toggle('view-only',bbViewOnly()); let vb=G('voBar'); if(bbViewOnly()){ if(!vb){ vb=document.createElement('div'); vb.id='voBar'; vb.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:9990;background:#1E293B;color:#fff;text-align:center;padding:6px;font-size:14px;font-weight:700;opacity:.95;pointer-events:none'; vb.textContent='👁️ وضع المعاينة فقط — لا إضافة ولا تعديل'; document.body.appendChild(vb); } } else if(vb) vb.remove(); }catch(e){}
   try{ expLoad(); }catch(e){}
   try{ dgLoad(); }catch(e){}
+  try{ offLoad(); }catch(e){}
   try{ bbCbtLoad(); }catch(e){}
   try{ seqrLoad(); }catch(e){}
   try{ fgLoad(); }catch(e){}
@@ -4752,7 +4760,7 @@ async function expCfgSave(){
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
   finally{ load(false); }
 }
-setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); if(((window._dgTick=(window._dgTick||0)+1)%6)===0) dgLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); fgLoad(); } }catch(e){} },600000);
+setInterval(()=>{ try{ if(typeof db!=='undefined' && SES){ expLoad(); if(((window._dgTick=(window._dgTick||0)+1)%6)===0) dgLoad(); offLoad(); hospLoad(); bbCbtLoad(); seqrLoad(); fgLoad(); } }catch(e){} },600000);
 
 // ================================================================
 // قائمة المستشفيات — تُدار من الإعدادات (بطاقة «المستشفيات») وتُحفظ بجدول app_settings (مفتاح hospitals).
@@ -6570,6 +6578,7 @@ function bbofSnapSoon(ms){ clearTimeout(_bbofSnapT); _bbofSnapT=setTimeout(()=>{
 async function bbofSnapRefresh(){
   if(!IS_ONLINE || bbofHasPending()) return;
   if(UPROF?.role!=='admin' && !hasPermission('reception')) return;
+  if(!bbOfflineCapable()) return;   // v366: العمل بدون نت موقوف لهذا الحساب (مثل المدير)
   try{ const q=await getPendingQueue(); if(q.length) return; }catch(e){ return; }
   const snap={};
   for(const g of bbFormGroupIds()){
@@ -6952,6 +6961,60 @@ async function dgCfgSave(){
     G('dgCfgModal').remove();
     toast('✅ حُفظت مدد السماح بين التبرعات','success',5000);
   }catch(e){ toast('⛔ '+(e.message||e)+(/app_settings|relation|does not exist/i.test(e.message||'')?' — شغّل SQL جدول الإعدادات في Supabase':''),'error',9000); }
+  finally{ load(false); }
+}
+
+// ── v366: «العمل بدون إنترنت لبقية الأقسام» — يتحكم به المدير (app_settings: offline_sections). الاستقبال (حساب غير مدير له صلاحية reception) يعمل بدون نت دائماً.
+//   عند الإيقاف لبقية الحسابات: لا مزامنة محلية، وعند انقطاع الاتصال يظهر «لا يمكن العمل بسبب انقطاع الاتصال» ولا يُحفظ شيء بالطابور. الافتراضي: مفعّل.
+var OFFSEC=true; try{ const _o=localStorage.getItem('bb_offsec'); if(_o==='0') OFFSEC=false; }catch(e){}
+function bbOfflineCapable(){
+  try{
+    if(OFFSEC!==false) return true;
+    if(!UPROF) return true;
+    if(UPROF.role!=='admin' && Array.isArray(UPROF.permissions) && UPROF.permissions.includes('reception')) return true;
+    return false;
+  }catch(e){ return true; }
+}
+let _bbOffT=0;
+function bbOffBlock(isWrite){
+  if(isWrite && Date.now()-_bbOffT>2500){ _bbOffT=Date.now(); try{ toast('📴 لا يمكن العمل بسبب انقطاع الاتصال — لم يُحفظ شيء','error',5000); }catch(e){} }
+  return {data:null,count:null,error:{message:'لا يمكن العمل بسبب انقطاع الاتصال',code:'OFFLINE_BLOCKED'},status:503,statusText:'offline_blocked'};
+}
+async function offLoad(){
+  try{
+    const r=await db.from('app_settings').select('value').eq('key','offline_sections').maybeSingle();
+    if(r.error||r._cached) return;
+    if(r.data&&r.data.value&&typeof r.data.value.enabled==='boolean'){ OFFSEC=r.data.value.enabled; try{ localStorage.setItem('bb_offsec',OFFSEC?'1':'0'); }catch(e){} }
+  }catch(e){}
+}
+function openOffSecCfg(){
+  if(!(UPROF?.role==='admin' || hasPermission('settings'))){ toast('⛔ هذا الإعداد للمدير أو من لديه صلاحية الإعدادات','error'); return; }
+  let ov=G('offSecModal'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.className='overlay on'; ov.id='offSecModal'; ov.style.zIndex=9000;
+  ov.innerHTML=`<div class="modal" style="width:min(560px,96vw);max-height:92vh"><div class="modal-title"><i class="ti ti-wifi-off"></i> العمل بدون إنترنت لبقية الأقسام</div>
+    <div class="modal-body">
+      <label style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;cursor:pointer"><input type="checkbox" id="offSecChk" ${OFFSEC!==false?'checked':''} style="width:20px;height:20px"> تفعيل العمل بدون إنترنت</label>
+      <div style="font-size:14px;color:#6B7280;margin-top:10px;line-height:1.8">
+        • <b>مفعّل:</b> كل الأقسام تعمل بدون نت كما هو الآن (تُنسخ البيانات على كل جهاز وتتحدث تلقائياً).<br>
+        • <b>موقوف:</b> الأقسام عدا الاستقبال لا تنسخ البيانات على الجهاز، وعند انقطاع الاتصال يظهر «لا يمكن العمل بسبب انقطاع الاتصال» ولا يُحفظ شيء. يقلّل استهلاك الإنترنت من Supabase.<br>
+        • الاستقبال (حسابات الاستقبال) يعمل بدون نت دائماً في الحالتين. وحساب المدير يتبع هذا الإعداد.<br>
+        • يصل التغيير للأجهزة خلال دقائق من فتحها وهي متصلة.
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="G('offSecModal').remove()">إلغاء</button><button class="btn btn-p" onclick="offSecSave()"><i class="ti ti-check"></i> حفظ</button></div></div>`;
+  document.body.appendChild(ov);
+}
+async function offSecSave(){
+  const val=!!G('offSecChk').checked, old=OFFSEC!==false;
+  load(true);
+  try{
+    const{error}=await db.from('app_settings').upsert({key:'offline_sections',value:{enabled:val},updated_by:SES?.user?.id,updated_at:new Date().toISOString()},{onConflict:'key'});
+    if(error) throw error;
+    OFFSEC=val; try{ localStorage.setItem('bb_offsec',val?'1':'0'); }catch(e){}
+    try{ await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'app_settings',record_id:null,old_values:{offline_sections:{enabled:old}},new_values:{offline_sections:{enabled:val}}}); }catch(e){}
+    G('offSecModal').remove();
+    toast(val?'✅ فُعّل العمل بدون إنترنت لكل الأقسام':'✅ أُوقف العمل بدون إنترنت لبقية الأقسام (الاستقبال يبقى كما هو)','success',6000);
+  }catch(e){ toast('⛔ '+(e.message||e),'error',9000); }
   finally{ load(false); }
 }
 

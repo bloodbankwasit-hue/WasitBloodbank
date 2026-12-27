@@ -239,6 +239,7 @@
 
   async function sync(){
     if(running||!navigator.onLine) return {skipped:true};
+    if(typeof bbOfflineCapable==='function' && !bbOfflineCapable()) return {skipped:'off'};   // v366: العمل بدون نت موقوف لهذا الحساب: لا نسخ محلي
     try{ if(typeof getPendingQueue==='function'){ const q=await getPendingQueue(); if(q&&q.length) return {skipped:'pending'}; } }catch(e){}   // لا نكتب فوق التعديلات المحلية قبل إرسالها
     running=true; const out={};
     try{
