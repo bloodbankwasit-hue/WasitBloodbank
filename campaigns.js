@@ -1001,6 +1001,7 @@ function sepStatsOpen(){
     <div id="sstResult"></div>`;
   const today=_ymd(new Date());
   G('sstAnchor').value=today; G('sstFrom').value=_ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1)); G('sstTo').value=today;
+  window._sstCache=null;   // v367: دخول جديد للشاشة = تحميل جديد؛ بعدها تغيير الفلاتر لا يطلب من السيرفر
   _sepShowLevel(3);
   sepStatsKind('month');
 }
@@ -1036,19 +1037,24 @@ async function sepStatsRun(){
   try{
     const fromIso=new Date(from.getFullYear(),from.getMonth(),from.getDate(),0,0,0,0).toISOString();
     const toIso=new Date(to.getFullYear(),to.getMonth(),to.getDate(),23,59,59,999).toISOString();
-    let rows=[];
-    for(let p=0;;p+=1000){
-      let q=db.from('blood_donations').select('id,parent_donation_id,component_type,bottle_type,blood_type,created_at')
-        .not('parent_donation_id','is',null).gte('created_at',fromIso).lte('created_at',toIso)
-        .order('created_at').order('id');
-      if(bt) q=q.eq('bottle_type',bt);
-      if(comp) q=q.eq('component_type',comp);
-      if(bl) q=q.eq('blood_type',bl);
-      const{data,error}=await q.range(p,p+999);
-      if(error) throw error;
-      rows=rows.concat(data||[]);
-      if((data||[]).length<1000) break;
+    // v367: نحمّل المدى مرة واحدة بلا فلاتر (يُحتفظ به 5 دقائق ما دمنا بالشاشة) ثم نطبّق الفلاتر على الجهاز — النتيجة نفسها بلا طلب جديد عند كل فلتر
+    const _key=fromIso+'|'+toIso;
+    let base=null;
+    if(window._sstCache && _sstCache.key===_key && Date.now()-_sstCache.at<5*60e3) base=_sstCache.rows;
+    else{
+      base=[];
+      for(let p=0;;p+=1000){
+        const q=db.from('blood_donations').select('id,parent_donation_id,component_type,bottle_type,blood_type,created_at')
+          .not('parent_donation_id','is',null).gte('created_at',fromIso).lte('created_at',toIso)
+          .order('created_at').order('id');
+        const{data,error}=await q.range(p,p+999);
+        if(error) throw error;
+        base=base.concat(data||[]);
+        if((data||[]).length<1000) break;
+      }
+      if(my===_sstToken) window._sstCache={key:_key,at:Date.now(),rows:base};
     }
+    const rows=base.filter(r=>(!bt||r.bottle_type===bt)&&(!comp||r.component_type===comp)&&(!bl||r.blood_type===bl));
     if(my!==_sstToken) return;            // a newer selection superseded this one
     const agg=sepAggregate(rows,from,to,kind);
     window._SST_LAST={agg,kind,from:_ymd(from),to:_ymd(to),filters:[bt&&('نوع القنينة: '+bt),comp&&('المكوّن: '+comp),bl&&('الفصيلة: '+bl)].filter(Boolean)};

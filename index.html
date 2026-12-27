@@ -3994,7 +3994,10 @@ async function bbAutoSync(){
 }
 setInterval(bbAutoSync,30000);
 // تحديث لقطة أرقام الاستمارات دورياً (حتى يكون التخمين بدون نت مبنياً على آخر رقم حقيقي)
-setInterval(()=>{ try{ if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },600000);   // v358: كل 10 دقائق بدل 3 (+ يُحدَّث فوراً بعد أي عمل عبر bbofSnapSoon)
+// v367: عند خمول الجهاز (لا لمس 10 دقائق) تُحدَّث اللقطة كل ساعة بدل 10 دقائق؛ بأول لمسة بعد الخمول تُحدَّث فوراً إن كانت أقدم من 10 دقائق
+var _bbAct=Date.now(), _bbSnapAt=0;
+['pointerdown','keydown','touchstart','wheel'].forEach(ev=>{ try{ document.addEventListener(ev,()=>{ const now=Date.now(), was=now-_bbAct; _bbAct=now; if(was>600000 && now-_bbSnapAt>600000){ try{ if(typeof bbofSnapSoon==='function') bbofSnapSoon(3000); }catch(e){} } },{passive:true,capture:true}); }catch(e){} });
+setInterval(()=>{ try{ if(Date.now()-_bbAct>600000 && Date.now()-_bbSnapAt<3600000) return; if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },600000);   // v358: كل 10 دقائق بدل 3 (+ يُحدَّث فوراً بعد أي عمل عبر bbofSnapSoon)
 setTimeout(()=>{ try{ if(typeof bbofSnapRefresh==='function') bbofSnapRefresh().catch(()=>{}); }catch(e){} },9000);
 setTimeout(bbAutoSync,6000);
 
@@ -6580,6 +6583,7 @@ async function bbofSnapRefresh(){
   if(UPROF?.role!=='admin' && !hasPermission('reception')) return;
   if(!bbOfflineCapable()) return;   // v366: العمل بدون نت موقوف لهذا الحساب (مثل المدير)
   try{ const q=await getPendingQueue(); if(q.length) return; }catch(e){ return; }
+  _bbSnapAt=Date.now();   // v367: وقت آخر لقطة (لإبطائها عند الخمول)
   const snap={};
   for(const g of bbFormGroupIds()){
     const r=await db.rpc('forms_recent',{p_groups:[g],p_limit:30}); if(r.error) return;
