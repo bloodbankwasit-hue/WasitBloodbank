@@ -80,7 +80,7 @@ const FV = (function(){
   // الآن: تحميل كامل مرة واحدة لكل استمارة (وكل ساعة كإجراء احتياطي)، ثم في كل عرض نسأل السيرفر فقط عن القنينات التي تغيّرت
   // منذ آخر مرة (updated_at) وندمجها. الاستمارات التي سبق فتحها (الأرشيف) تبقى في الذاكرة ما دام الجهاز مفتوحاً.
   // بلا اتصال أو مع عمليات معلّقة: الطريقة القديمة (النسخة المحلية) كما كانت.
-  const MC_FULL_EVERY=6*60*60e3, MC_DELTA_LIMIT=3000;   // v361: تحميل كامل احتياطي كل 6 ساعات (كان كل ساعة؛ التغييرات تُلتقط بالفرق updated_at)
+  const MC_FULL_EVERY=6*60*60e3, MC_FULL_SAFE=60*60e3, MC_DELTA_LIMIT=3000;   // v370: الست ساعات فقط إن كان «كاشف الخروج» (bb_exits_since) يعمل؛ وإلا ساعة كما كان (الصفوف المحذوفة لا يراها استعلام الفرق)   // v361: تحميل كامل احتياطي كل 6 ساعات (كان كل ساعة؛ التغييرات تُلتقط بالفرق updated_at)
   const MC_COLS='id,collection_form_id,donor_id,bottle_number,bottle_type,donation_type,status,is_deleted,exit_reason,draw_date,donation_date,blood_type,bottle_note,hospital_name,patient_name,created_at,component_type,parent_donation_id,serology_result,serology_type,expiry_date,campaign_name,not_separated,updated_at';
   // v365: حفظ ذاكرة أسماء الاستمارات على الجهاز (IndexedDB مستقلة) كي لا تُحمَّل من جديد عند فتح التطبيق: تُحمَّل من الجهاز ثم تأتي التغييرات فقط (updated_at).
   //   تُهمَل النسخة المحفوظة إن مضى عليها أكثر من MC_FULL_EVERY أو اختلف المستخدم أو الأعمدة، فيعمل التحميل الكامل كما كان. الحقول المشتقة (تبدأ بـ _) لا تُحفظ.
@@ -94,13 +94,15 @@ const FV = (function(){
   };
   const mcUid=()=>{ try{ return (typeof SES!=='undefined'&&SES&&SES.user&&SES.user.id)||''; }catch(e){ return ''; } };
   function mkMemberCache(pkey){
-    const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve(),loaded:false,dirty:false,pt:null};
+    const S={mem:new Map(),known:new Set(),wm:null,dwm:null,full:0,chain:Promise.resolve(),loaded:false,dirty:false,pt:null,ex:null};
+    const fullEvery=()=>S.ex===true?MC_FULL_EVERY:MC_FULL_SAFE;
     async function loadSaved(deps){
       S.loaded=true; if(!pkey || typeof indexedDB==='undefined') return;
       try{
         const v=await MC_STORE.get(pkey); const now=deps.now();
-        if(!v || v.ver!==MC_VER || v.cols!==MC_COLS || v.uid!==mcUid() || !v.wm || !Array.isArray(v.mem) || !Array.isArray(v.known) || !(v.full>0) || v.full>now+60e3 || now-v.full>=MC_FULL_EVERY) return;
-        S.mem=new Map(v.mem.map(m=>[m.id,m])); S.known=new Set(v.known); S.wm=v.wm; S.dwm=v.dwm||null; S.full=v.full;
+        let fl=0; try{ fl=+localStorage.getItem('bb_mc_flush')||0; }catch(e){}   // زر ↻ يمسح النسخة المحفوظة: ما حُفظ قبل آخر ضغطة لا يُستعمل
+        if(!v || v.ver!==MC_VER || v.cols!==MC_COLS || v.uid!==mcUid() || !v.wm || !Array.isArray(v.mem) || !Array.isArray(v.known) || !(v.full>0) || v.full>now+60e3 || now-v.full>=(v.ex===1?MC_FULL_EVERY:MC_FULL_SAFE) || (fl && v.full<=fl)) return;
+        S.mem=new Map(v.mem.map(m=>[m.id,m])); S.known=new Set(v.known); S.wm=v.wm; S.dwm=v.dwm||null; S.full=v.full; S.ex=v.ex===1?true:null;
       }catch(e){}
     }
     function persist(){
@@ -110,7 +112,7 @@ const FV = (function(){
         S.pt=null; if(!S.dirty || !S.wm) return; S.dirty=false;
         try{
           const mem=[]; S.mem.forEach(m=>{ const o={}; for(const k in m){ if(k.charAt(0)!=='_') o[k]=m[k]; } mem.push(o); });
-          await MC_STORE.set(pkey,{ver:MC_VER,cols:MC_COLS,uid:mcUid(),wm:S.wm,dwm:S.dwm,full:S.full,known:[...S.known],mem});
+          await MC_STORE.set(pkey,{ver:MC_VER,cols:MC_COLS,uid:mcUid(),wm:S.wm,dwm:S.dwm,full:S.full,ex:S.ex===true?1:0,known:[...S.known],mem});
         }catch(e){}
       },MC_PERSIST_MS);
     }
@@ -122,10 +124,12 @@ const FV = (function(){
       if(!(await deps.usable())) return null;
       const now=deps.now();
       if(!S.wm && !S.loaded) await loadSaved(deps);
-      if(!S.wm || now-S.full>MC_FULL_EVERY){
+      if(!S.wm || now-S.full>fullEvery()){
         const wm0=await deps.maxWm(); if(!wm0) return null;
         let d0=null; try{ d0=await deps.donorsMaxWm(); }catch(e){}
-        S.mem=new Map(); S.known=new Set(); await fetchForms(ids,deps); S.wm=wm0; S.dwm=d0; S.full=now; persist();
+        S.mem=new Map(); S.known=new Set(); await fetchForms(ids,deps); S.wm=wm0; S.dwm=d0; S.full=now;
+        S.ex=null; if(deps.exits){ try{ await deps.exits(new Date(now).toISOString()); S.ex=true; }catch(e){ if(e&&e.missing) S.ex=false; } }   // فحص واحد خفيف عند كل تحميل كامل: هل «كاشف الخروج» منشأ؟ (يحدّد الفاصل بين التحميلات الكاملة)
+        persist();
       } else {
         const fresh=ids.filter(f=>!S.known.has(f)); if(fresh.length){ await fetchForms(fresh,deps); persist(); }   // الاستمارات الجديدة أولاً ثم التغييرات (الأحدث تُطبَّق آخراً)
         const since=new Date(Date.parse(S.wm)-(deps.overlapMs!=null?deps.overlapMs:2*60e3)).toISOString();
@@ -140,6 +144,11 @@ const FV = (function(){
           m.form_id=m.collection_form_id; delete m.collection_form_id;
           m.full_name=d.full_name==null?null:d.full_name; m.gender=d.gender==null?null:d.gender; m.birth_year=d.birth_year==null?null:d.birth_year;
           S.mem.set(m.id,m);
+        }
+        // v370: من خرج من الاستمارة (سُحب/حُذف/نُقل) صفّه محذوف ناعماً فلا يراه استعلام الفرق أبداً (سياسة القراءة تخفيه): نسأل دالة خفيفة عن المحذوفين منذ العلامة
+        if(deps.exits){
+          try{ const gone=await deps.exits(since); (gone||[]).forEach(id=>S.mem.delete(id)); if(S.ex!==true){ S.ex=true; persist(); } }
+          catch(e){ if(e&&e.missing){ if(S.ex!==false){ S.ex=false; } } else throw e; }   // الدالة غير منشأة بعد: نعمل كالسابق (تحميل كامل كل ساعة)؛ أي خطأ آخر: يُعاد التحميل الكامل
         }
         S.wm=mx; if(mx!==prevWm) persist();   // الصفوف المتداخلة (هامش دقيقتين) لا تغيّر شيئاً: لا نكتب على الجهاز إلا إذا تقدّمت العلامة
         // تعديل اسم/بيانات متبرع (جدول المتبرعين) لا يغيّر سجل القنينة: نجلب المتبرعين المتغيّرين فقط ونحدّث أسماءهم
@@ -181,6 +190,7 @@ const FV = (function(){
       if(r.error && this._dates){ this._dates=false; r=await build(MC_COLS); }   // عمودا التاريخ غير موجودين بقاعدتك: تبقى فارغة كما تفعل الدالة
       if(r.error) throw r.error; return r.data||[];
     },
+    async exits(since){ const r=await db.rpc('bb_exits_since',{p_since:since}); if(r.error){ const e=new Error(r.error.message||'bb_exits_since'); e.missing=(r.error.code==='PGRST202'||/could not find|bb_exits_since/i.test(r.error.message||'')); throw e; } return (r.data||[]).map(x=>(x&&typeof x==='object')?(x.id||x.bb_exits_since):x); },
     async donorsMaxWm(){ const r=await db.from('donors').select('updated_at').order('updated_at',{ascending:false}).limit(1); if(r.error) throw r.error; return (r.data&&r.data[0]&&r.data[0].updated_at)||null; },
     async donorsDelta(since){ const r=await db.from('donors').select('id,full_name,gender,birth_year,updated_at').gt('updated_at',since).limit(MC_DELTA_LIMIT); if(r.error) throw r.error; return r.data||[]; },
   };

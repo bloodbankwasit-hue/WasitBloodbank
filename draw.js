@@ -83,8 +83,8 @@ async function confirmBulkDraw(){
       if(!row){ bad.push(id); return; }
       const days=WHOLE_BLOOD_DAYS[row.bottle_type] ?? 45;
       const e=new Date(draw); e.setDate(e.getDate()+days);
-      const{error:ue}=await db.from('blood_donations').update({draw_date:draw,expiry_date:e.toISOString().split('T')[0],status:'pending_lab'}).eq('id',id).eq('status','pending_draw');
-      if(ue) bad.push(row.bottle_number||id); else okN++;
+      const ur=await db.from('blood_donations').update({draw_date:draw,expiry_date:e.toISOString().split('T')[0],status:'pending_lab'}).eq('id',id).eq('status','pending_draw').select('id');
+      if(ur.error || (!ur._queued && (!ur.data || ur.data.length!==1))) bad.push(row.bottle_number||id); else okN++;   // v370: لا نعدّه ناجحاً إن لم يُحدَّث أي صف (الاسم سُحب/حُذف من جهاز آخر)
     };
     for(let k=0;k<ids.length;k+=6) await Promise.all(ids.slice(k,k+6).map(one));
     await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:ids[0],new_values:{status:'pending_lab',bulk_count:okN}});
@@ -213,8 +213,12 @@ async function confirmDrawSuccess(){
     }
     const upd={draw_date:draw, expiry_date:exp, status:'pending_lab'};
     if(window._dmWasDamaged){ upd.damage_reason=null; upd.damaged_date=null; upd.bottle_note=null; window._dmWasDamaged=false; }   // تعديل: من «تالفة» إلى «تم السحب»
-    const{error}=await db.from('blood_donations').update(upd).eq('id',id);
-    if(error) throw error;
+    const ur=await db.from('blood_donations').update(upd).eq('id',id).select('id');
+    if(ur.error) throw ur.error;
+    if(!ur._queued && (!ur.data || ur.data.length!==1)){   // v370: لم يُحدَّث أي صف: الاسم لم يعد موجوداً (سُحب أو حُذف من جهاز آخر) — لا نُظهر نجاحاً كاذباً ولا نسجّل في التدقيق
+      G('drawModal').classList.remove('on'); toast('⛔ هذا الاسم لم يعد في الاستمارة (سُجّل «لم يتم السحب» أو حُذف) — لم يُسجَّل أي سحب. حدّث الشاشة','error',9000);
+      try{ await reloadDrawView(); }catch(e){} return;
+    }
     await db.from('audit_log').insert({user_id:SES?.user?.id,user_name:UPROF?.full_name,action:'UPDATE',table_name:'blood_donations',record_id:id,new_values:{status:'pending_lab'}});
     toast('✅ تم تسجيل السحب — أُرسل للمختبر','success',4000);
     G('drawModal').classList.remove('on');

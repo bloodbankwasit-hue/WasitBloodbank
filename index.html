@@ -2089,7 +2089,7 @@ if(typeof supabase === 'undefined'){
 const { createClient } = supabase;
 // حارس المعاينة فقط على مستوى الشبكة: أي طلب كتابة للخادم (غير GET/HEAD) يُرفض لحساب «معاينة فقط» مهما كان المسار الذي صدر منه
 const _bbOrigFetch = (...a)=>fetch(...a);
-const BB_VO_NET_RPC = new Set(['bb_egress_report','form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
+const BB_VO_NET_RPC = new Set(['bb_exits_since','bb_egress_report','form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
 function bbGuardFetch(input,init){
   try{
     const m=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
@@ -2159,7 +2159,7 @@ function bbrcIsNetErr(res,thrown){
   return /failed to fetch|networkerror|network request|load failed|fetch failed|timeout|err_internet|econn|aborted/i.test(String(res.error.message||''));
 }
 // ── حساب «معاينة فقط»: صلاحية view_only تمنع أي إضافة/تعديل/حذف (جداول + دوال خادم) من التطبيق. القراءة والبحث والطباعة والتصدير تعمل كالمعتاد.
-const BB_VO_READ_RPC = new Set(['form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
+const BB_VO_READ_RPC = new Set(['bb_exits_since','form_members','dispatch_archive','supply_open','stats_report','release_open','my_waiting_forms','integrity_report','forms_recent','donation_exit_counts','dispatch_stats','dash_counts','forms_overview','search_form_members','donation_exits_list','dispatch_bottles','bb_db_usage','bb_num_conflict']);
 function bbViewOnly(){ try{ return !!(UPROF && UPROF.role!=='admin' && Array.isArray(UPROF.permissions) && UPROF.permissions.includes('view_only')); }catch(e){ return false; } }
 let _bbVoT=0;
 function bbVoBlock(){
@@ -7447,6 +7447,7 @@ async function bbHardRefresh(){
     }
   }catch(e){}
   bbSaveRestore();
+  try{ localStorage.setItem('bb_mc_flush',String(Date.now())); }catch(e){}   // v370: ↻ يجلب الاستمارات من جديد (النسخة المحفوظة على الجهاز لا تُستعمل)
   location.reload();
 }
 
