@@ -2674,7 +2674,7 @@ async function openSecStats(key){
 }
 const SEC_STATS_MAP={reception:'reception',add:'reception',collection:'reception',draw:'draw',trima:'trima',virology:'virology',classification:'classification',separation:'separation',supply:'supply',damaged_store:'damaged_store'};
 function bbSecStatsBtn(name){
-  const k=SEC_STATS_MAP[name], b=G('secStatsBtn'); if(!b) return;
+  const k=SEC_STATS_MAP[name]||(name==='campaigns'?'campaigns':undefined), b=G('secStatsBtn'); if(!b) return;   // v371: زر إحصائيات الحملات (بدون إضافتها لخريطة المعاينة فقط)
   const ok=!!k && (UPROF?.role==='admin' || hasPermission(k));
   window._secStatsKey=k; b.style.display=ok?'':'none';
 }

@@ -3,7 +3,7 @@
 // (الحساب بأكثر من قسم يشوفها كلها، والأدمن يشوف كل شي). الفترة: يومي/أسبوعي/شهري/نصف سنوي/سنوي.
 // كل وحدة تُحسب على تاريخ عملها الفعلي: الفحص (serology_date) والتصنيف (blood_type_date).
 // ================================================================
-window.HS_VER='296';
+window.HS_VER='297';
 let _hsKind='day', _hsAnchor=null, _hsToken=0, _hsAuto=false, _hsAutoDay=null;   // _hsAuto: المرساة هي «الفترة الحالية» التلقائية (لم يتنقّل المستخدم) فتتجدد مع تغيّر اليوم
 const _HS_KINDS=[['day','يومي'],['week','أسبوعي'],['month','شهري'],['half','نصف سنوي'],['year','سنوي']];
 
@@ -154,6 +154,14 @@ const HS_BLOCKS=[
    return {tiles:[['وصلت تالفة',got.length,'bad',got],['أُتلفت',reps.reduce((s,x)=>s+(x.bottle_count||0),0)],...(dx?[['أُتلف من الرصيد الخارجي',dx,'bad']]:[]),['بانتظار الإتلاف الآن',wait,'warn',_hsLazy(()=>_hsBD().select('id').eq('status','damaged').eq('is_deleted',false).is('destruction_report_id',null))]],
      groups:[['سبب التلف',hsCount(got,x=>x.damage_reason)]], src:got};
  }}
+ ,{perm:'campaigns', icon:'🚐', title:'الحملات', custom:true, load: async (r)=>{
+   // الحملات التي تاريخها ضمن الفترة (حملات الفروع ملغاة). القناني من campaign_slots: drawn = مسحوبة، damaged = تالفة.
+   const all=await _hsFetchAll(()=>db.from('campaigns').select('*').gte('campaign_date',r.from).lte('campaign_date',r.to));
+   const camps=all.filter(c=>c.campaign_kind!=='branch').sort((a,b)=>String(a.campaign_date).localeCompare(String(b.campaign_date)));
+   const ids=camps.map(c=>c.id), slots=[];
+   for(let i=0;i<ids.length;i+=40){ const part=ids.slice(i,i+40); slots.push(...await _hsFetchAll(()=>db.from('campaign_slots').select('id,campaign_id,bottle_type,bottle_number,status').in('campaign_id',part))); }
+   return _hsCampRes(camps,slots);
+ }}
 ];
 
 // السحب والاستقبال: نفس الإحصائيات الموحّدة لكلا القسمين (من عنده أحدهما أو كلاهما يرى نفسها)
@@ -172,10 +180,73 @@ function hsVisibleBlocks(){
   return l.some(b=>b.perm==='draw') ? l.filter(b=>b.perm!=='reception') : l;   // نفس الإحصائيات: لا تُكرَّر
 }
 
+
+// ====== إحصائيات الحملات (v371) ======
+const _HS_CAMP_TYPES=[['مفلتر','فلتر'],['ريفيوس','ريفيوس'],['أحادي','أحادي']];
+const _HS_SLOT_ST={drawn:'مسحوبة',damaged:'تالفة',reserved:'بانتظار',returned:'مرجّعة'};
+function _hsCampRes(camps,slots){
+  window._hsCampNames=window._hsCampNames||{}; camps.forEach(c=>{ window._hsCampNames[c.id]=c.name; });
+  const by=new Map(camps.map(c=>[c.id,[]])); slots.forEach(s=>{ const a=by.get(s.campaign_id); if(a) a.push(s); });
+  const cname=new Map(camps.map(c=>[c.id,c.name]));
+  const sl=(arr)=>{ const o=arr.map(s=>({id:s.id,num:s.bottle_number,type:s.bottle_type,st:s.status,camp:cname.get(s.campaign_id)||''})); o.slots=true; return o; };
+  const cl=(arr)=>{ const o=arr.map(c=>({id:c.id,name:c.name,date:c.campaign_date,loc:c.location,d:(by.get(c.id)||[]).filter(s=>s.status==='drawn').length,x:(by.get(c.id)||[]).filter(s=>s.status==='damaged').length})); o.camps=true; return o; };
+  const per=camps.map(c=>{ const a=by.get(c.id)||[], d=a.filter(s=>s.status==='drawn'), x=a.filter(s=>s.status==='damaged');
+    const nums=a.map(s=>Number(s.bottle_number)).filter(n=>isFinite(n));
+    return {c,a,d,x,from:nums.length?Math.min(...nums):null,to:nums.length?Math.max(...nums):null}; });
+  const D=per.flatMap(p=>p.d), X=per.flatMap(p=>p.x);
+  const known=new Set(_HS_CAMP_TYPES.map(t=>t[0])), hasOth=D.some(s=>!known.has(s.bottle_type));
+  const byT=(arr,t)=>arr.filter(s=>t===null?!known.has(s.bottle_type):s.bottle_type===t);
+  const fmtC=p=>(p.c.name||'—')+' — '+fd(p.c.campaign_date);
+  const s1={title:'ملخص الحملات',headers:['عدد الحملات','عدد القناني المسحوبة','عدد القناني التالفة'],rows:[[camps.length,D.length,X.length]],lists:[[cl(camps),sl(D),sl(X)]]};
+  const s2={title:'تفاصيل الحملات',headers:['#','الحملة','عدد القناني المسحوبة','التسلسل من','التسلسل إلى'],
+    rows:per.map((p,i)=>[i+1,fmtC(p),p.d.length,p.from==null?'—':p.from,p.to==null?'—':p.to]).concat(per.length?[['','المجموع',D.length,'','']]:[]),
+    lists:per.map(p=>[undefined,cl([p.c]),sl(p.d),undefined,undefined]).concat(per.length?[[undefined,undefined,sl(D),undefined,undefined]]:[]), campIds:per.map(p=>p.c.id)};
+  const tcols=_HS_CAMP_TYPES.map(t=>t[1]).concat(hasOth?['أخرى']:[]), tkeys=_HS_CAMP_TYPES.map(t=>t[0]).concat(hasOth?[null]:[]);
+  const s3={title:'المسحوبة حسب نوع القنينة',headers:['الحملة'].concat(tcols),
+    rows:per.map(p=>[fmtC(p)].concat(tkeys.map(k=>byT(p.d,k).length))).concat(per.length?[['المجموع'].concat(tkeys.map(k=>byT(D,k).length))]:[]),
+    lists:per.map(p=>[cl([p.c])].concat(tkeys.map(k=>sl(byT(p.d,k))))).concat(per.length?[[undefined].concat(tkeys.map(k=>sl(byT(D,k))))]:[]), campIds:per.map(p=>p.c.id)};
+  return {custom:true, customSections:[s1,s2,s3], tiles:[], groups:[]};
+}
+function _hsCustomHtml(b,res,lk){
+  const [s1,s2,s3]=res.customSections, E=esc;
+  const tile=(label,v,list,tone)=>{ const q=lk(list,b.title+' — '+label); return `<div class="hs-tile"${q}><div class="hs-v" style="color:${_hsTone(tone)}">${fnum(v)}</div><div class="hs-l">${label}${q?' ›':''}</div></div>`; };
+  const L=s1.lists[0], R=s1.rows[0];
+  const th=h=>`<th style="padding:7px 3px;font-size:13px;background:#BE123C;color:#fff;white-space:normal;line-height:1.3">${E(h)}</th>`;
+  const cell=(c,list,title,extra)=>{ const q=lk(list,title).replace(' style="cursor:pointer"',''); return `<td${q} style="padding:6px 3px;text-align:center;font-size:15px;${q?'cursor:pointer;color:#BE123C;font-weight:800;':''}${extra||''}">${E(typeof c==='number'?fnum(c):(c==null?'':String(c)))}${q?' ›':''}</td>`; };
+  const nm=txt=>{ const p=String(txt).split(' — '); return E(p[0])+(p[1]?'<br><span style="font-size:12px;color:#6B7280;font-weight:600">'+E(p[1])+'</span>':''); };
+  const nameCell=(txt,id,tot)=> tot?`<td style="padding:6px 3px;text-align:center;font-weight:800">${E(txt)}</td>`:`<td onclick="hsCampGo('${id}')" style="white-space:normal;padding:6px 3px;text-align:center;cursor:pointer;color:#BE123C;font-weight:800;font-size:14px" title="اضغط لفتح تفاصيل الحملة">${nm(txt)} ›</td>`;
+  const tw='style="width:100%;min-width:0;border-collapse:collapse;background:#fff;border:1.5px solid #BE123C;border-radius:10px;overflow:hidden"';
+  const t2=`<div style="overflow-x:auto"><table ${tw}><thead><tr>${s2.headers.map(th).join('')}</tr></thead><tbody>${s2.rows.map((rw,ri)=>{ const tot=ri>=s2.campIds.length; return `<tr style="border-top:1px solid #FECDD3;${tot?'background:#FFF1F2;':''}">`+rw.map((c,ci)=>ci===1?nameCell(c,s2.campIds[ri],tot):cell(c,s2.lists[ri][ci],b.title+' — '+(tot?'المجموع':rw[1])+': '+s2.headers[ci])).join('')+'</tr>'; }).join('')}</tbody></table></div>`;
+  const t3=`<div style="overflow-x:auto"><table ${tw}><thead><tr>${s3.headers.map(th).join('')}</tr></thead><tbody>${s3.rows.map((rw,ri)=>{ const tot=ri>=s3.campIds.length; return `<tr style="border-top:1px solid #FECDD3;${tot?'background:#FFF1F2;':''}">`+rw.map((c,ci)=>ci===0?nameCell(c,s3.campIds[ri],tot):cell(c,s3.lists[ri][ci],b.title+' — '+(tot?'المجموع':rw[0])+': '+s3.headers[ci])).join('')+'</tr>'; }).join('')}</tbody></table></div>`;
+  const det=s2.campIds.length?`<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:800;font-size:16px;color:#9D174D;padding:8px 0">التفاصيل ›</summary><div class="hs-sec" style="border-top:none;margin-top:4px">الحملات والتسلسل</div>${t2}<div class="hs-sec">المسحوبة حسب نوع القنينة</div>${t3}</details>`:'';
+  return `<div class="hs-sec">الأرقام الإجمالية</div><div class="hs-tiles" style="grid-template-columns:1fr">${tile('عدد الحملات',R[0],L[0])}</div><div class="hs-tiles" style="grid-template-columns:1fr 1fr">${tile('عدد القناني المسحوبة',R[1],L[1])}${tile('عدد القناني التالفة',R[2],L[2],'bad')}</div>`+det;
+}
+function _hsListSlots(list){
+  if(!list.length) return '<div class="empty"><p>لا توجد سجلات</p></div>';
+  const rows=list.slice().sort((a,b)=>(Number(a.num)||0)-(Number(b.num)||0));
+  return '<div style="color:#6B7280;margin-bottom:8px">العدد: <b>'+fnum(rows.length)+'</b></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="background:#F3F4F6"><th style="padding:6px">رقم القنينة</th><th>النوع</th><th>الحالة</th><th>الحملة</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr style="border-top:1px solid #F1F5F9"><td style="padding:6px;font-weight:800;color:#BE123C;text-align:center">'+esc(r.num==null?'—':r.num)+'</td><td style="text-align:center">'+esc(r.type||'')+'</td><td style="text-align:center;color:'+(r.st==='damaged'?'#B91C1C':'#166534')+'">'+esc(_HS_SLOT_ST[r.st]||r.st||'')+'</td><td style="text-align:center">'+esc(r.camp||'')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function _hsListCamps(list){
+  if(!list.length) return '<div class="empty"><p>لا توجد حملات</p></div>';
+  return '<div style="color:#6B7280;margin-bottom:8px">عدد الحملات: <b>'+fnum(list.length)+'</b> — اضغط على أي حملة لفتح تفاصيلها</div>'
+    +list.map(c=>`<div onclick="hsCampGo('${c.id}')" style="cursor:pointer;border:1px solid #EEF2F6;border-radius:12px;padding:10px;margin-bottom:8px"><div style="font-weight:800;font-size:16px;color:#BE123C">${esc(c.name||'—')} ›</div><div style="font-size:14px;color:#6B7280">${esc(typeof fd==='function'?fd(c.date):c.date)}${c.loc?' | '+esc(c.loc):''} | مسحوبة: <b>${fnum(c.d)}</b> — تالفة: <b>${fnum(c.x)}</b></div></div>`).join('');
+}
+async function hsCampGo(id){
+  try{
+    const o=G('hsListOv'); if(o) o.remove();
+    const m=G('secStatsModal'); if(m) m.classList.remove('on');
+    const v=G('voModal'); if(v) v.classList.remove('on');
+    await nav('campaigns');
+    await openCampaignTracking(id,(window._hsCampNames||{})[id]||'');
+  }catch(e){ toast('تعذر فتح الحملة: '+(e.message||e),'error'); }
+}
+
 function _hsTone(t){ return t==='bad'?'#B91C1C':t==='warn'?'#B45309':t==='rare'?'#7C3AED':'#BE123C'; }
 function _hsBlockHtml(b,res,err,full){
   if(err) return `<div style="color:#B91C1C;font-size:14px">تعذّر التحميل: ${esc(err)}</div>`;
   const lk=(list,title)=>{ const has=typeof list==='function'||(Array.isArray(list)&&list.length); if(!has) return ''; (window._hsLists=window._hsLists||[]).push({list,title}); return ` onclick="hsOpenList(${window._hsLists.length-1})" style="cursor:pointer" title="اضغط لعرض القائمة"`; };
+  if(res.custom) return _hsCustomHtml(b,res,lk);
   const tl=a=>a.map(([l,v,t,list])=>{ const q=lk(list,b.title+' — '+l); return `<div class="hs-tile"${q}><div class="hs-v" style="color:${_hsTone(t)}">${fnum(v)}</div><div class="hs-l">${l}${q?' ›':''}</div></div>`; }).join('');
   const tblHtml=res.table?`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;background:#fff;border-radius:12px;overflow:hidden;border:1.5px solid #BE123C"><thead><tr style="background:#BE123C;color:#fff">${res.table.head.map(h=>`<th style="padding:8px 6px;font-size:14px">${esc(h)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(rw=>'<tr>'+rw.map((c,i)=>`<td style="padding:12px 6px;text-align:center;font-size:24px;font-weight:800;color:#BE123C;${i?'border-right:1px solid #FECDD3':''}">${fnum(c)}</td>`).join('')+'</tr>').join('')}</tbody></table>`:'';
   const _topT=(res.top||[]).map(row=>`<div class="hs-tiles" style="margin-bottom:8px">${tl(row)}</div>`).join('');
@@ -199,6 +270,7 @@ function _hsBlockHtml(b,res,err,full){
 
 // أقسام جداول جاهزة للتقرير (شاشة/PDF/Excel) من نتيجة أي كتلة
 function hsSections(res){
+  if(res.customSections) return res.customSections;
   const out=[];
   if(res.table) out.push({title:'الملخص',headers:res.table.head,rows:res.table.rows.map(r=>r.map(x=>x))});
   const allT=(res.top||[]).flat().concat(res.tiles||[]);
@@ -350,6 +422,8 @@ async function hsListFill(list,B){
   if(!B) return;
   try{
     if(list.rej){ B.innerHTML=_hsListRej(list); return; }
+    if(list.slots){ B.innerHTML=_hsListSlots(list); return; }
+    if(list.camps){ B.innerHTML=_hsListCamps(list); return; }
     if(!list.length){ B.innerHTML='<div class="empty"><p>لا توجد سجلات</p></div>'; return; }
     const ids=[...new Set(list.map(r=>r.id))], out=[];
     for(let k=0;k<ids.length;k+=150){
