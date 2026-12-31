@@ -2104,7 +2104,10 @@ function bbGuardFetch(input,init){
       }
     }
   }catch(e){}
-  return _bbOrigFetch(input,init);
+  // v371: أي ردّ من السيرفر يثبت أن الاتصال شغّال، فلا حاجة لفحص الاتصال بعده (يقلّل سجلات Supabase). السلوك والنتيجة لا يتغيّران.
+  const p=_bbOrigFetch(input,init);
+  try{ const u=String((input&&input.url)||input); if(u.indexOf(SURL)===0) return p.then(r=>{ window.__bbLastNet=Date.now(); return r; }); }catch(e){}
+  return p;
 }
 const _rawDb = createClient(SURL, SKEY, {global:{fetch:bbGuardFetch}});
 // ════════════════════════════════════════════════════════════════
@@ -3956,18 +3959,22 @@ window.addEventListener('online',  onOnline);
 window.addEventListener('offline', onOffline);
 
 // ── مراقبة الاتصال الفعلي: الراوتر قد يكون متصلاً بلا إنترنت (navigator.onLine يبقى true) فنعتبر التطبيق «بدون نت» عند تعذّر الوصول للسيرفر ──
-let _bbFail=0, _bbOk=0, _bbProbeBusy=false;
+let _bbFail=0, _bbOk=0, _bbProbeBusy=false, _bbLastProbe=0;
 async function bbProbe(){
   const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),6000);
-  try{ await fetch(SURL+'/auth/v1/health',{headers:{apikey:SKEY},cache:'no-store',signal:ctl.signal}); clearTimeout(t); return true; }
+  // v371: no-cors بلا ترويسات مخصصة = بلا طلب OPTIONS مسبق (سطر سجل واحد بدل اثنين). يكفي نجاح الوصول للسيرفر (لا نقرأ الردّ).
+  try{ await fetch(SURL+'/auth/v1/health',{mode:'no-cors',cache:'no-store',signal:ctl.signal}); clearTimeout(t); window.__bbLastNet=Date.now(); return true; }
   catch(e){ clearTimeout(t); return false; }
 }
 async function bbNetTick(force){
-  if(_bbProbeBusy) return; _bbProbeBusy=true;
+  if(_bbProbeBusy) return;
+  // v371: متصل ومرّ أقل من دقيقة على ردّ ناجح من السيرفر أو فحص سابق → لا فحص جديد. أثناء الانقطاع يبقى الفحص كل 15 ثانية.
+  if(!force && IS_ONLINE && navigator.onLine!==false && Date.now()-Math.max(window.__bbLastNet||0,_bbLastProbe)<60000){ _bbFail=0; return; }
+  _bbProbeBusy=true; _bbLastProbe=Date.now();
   try{
     const reach = navigator.onLine===false ? false : await bbProbe();
     if(reach){ _bbFail=0; _bbOk++; if(!IS_ONLINE && (_bbOk>=2 || force)){ _bbOk=0; await onOnline(); } }
-    else { _bbOk=0; _bbFail++; if(IS_ONLINE && (_bbFail>=2 || force)){ _bbFail=0; await onOffline(); } }
+    else { _bbOk=0; _bbFail++; _bbLastProbe=0; window.__bbLastNet=0; if(IS_ONLINE && (_bbFail>=2 || force)){ _bbFail=0; await onOffline(); } }
   }catch(e){ console.log('[net]',e); }
   finally{ _bbProbeBusy=false; }
 }
