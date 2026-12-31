@@ -10,7 +10,7 @@
   const ST=['rejected_donors','campaign_slots','bottle_sequences','user_profiles','bottle_number_pool','lab_reagents','destruction_reports','campaigns','opening_stock','store_items','opening_dispatch','lab_reagent_log','dispatch_book_records','app_settings','store_moves','store_lots'];
   const EMB={lab_reagent_log:{lab_reagents:'reagent_id'},store_moves:{store_items:'item_id'},campaign_slots:{campaigns:'campaign_id'}};
   const TB={};
-  let DALL=null, BALL=null; let idb=null, D=null /*donors array*/, LAST=null /*donor_id -> last donation*/, running=false, timer=null;
+  let DALL=null, BALL=null; let idb=null, D=null /*donors array*/, LAST=null /*donor_id -> last donation*/, running=false, runAt=0, runId=0, timer=null;
 
   function open(){
     if(idb) return Promise.resolve(idb);
@@ -238,10 +238,13 @@
   }
 
   async function sync(){
-    if(running||!navigator.onLine) return {skipped:true};
+    if(!navigator.onLine) return {skipped:true};
+    // v371: مزامنة عالقة (طلب لم يرجع أبداً، مثلاً التطبيق عُلِّق بالخلفية أثناءها) كانت تمنع كل المزامنات اللاحقة حتى إعادة فتح التطبيق → القوائم تتقادم يومين. الآن بعد 3 دقائق تُعتبر عالقة ونبدأ من جديد.
+    if(running){ if(Date.now()-runAt<3*60e3) return {skipped:true}; try{ await metaSet('lastWhy','hung'); }catch(e){} running=false; }
     if(typeof bbOfflineCapable==='function' && !bbOfflineCapable()) return {skipped:'off'};   // v366: العمل بدون نت موقوف لهذا الحساب: لا نسخ محلي
-    try{ if(typeof getPendingQueue==='function'){ const q=await getPendingQueue(); if(q&&q.length) return {skipped:'pending'}; } }catch(e){}   // لا نكتب فوق التعديلات المحلية قبل إرسالها
-    running=true; const out={};
+    try{ if(typeof getPendingQueue==='function'){ const q=await getPendingQueue(); if(q&&q.length){ try{ await metaSet('lastTry',Date.now()); await metaSet('lastWhy','pending:'+q.length); }catch(e){} render(); return {skipped:'pending'}; } } }catch(e){}   // لا نكتب فوق التعديلات المحلية قبل إرسالها
+    running=true; runAt=Date.now(); const myRun=++runId; const out={};
+    try{ await metaSet('lastTry',Date.now()); }catch(e){}
     try{
       for(const k of ['donors','donations']){ out[k]=await syncKind(k); }
       try{ out.tables=await syncTables(); }catch(e){ console.log('[mirror] tables',e); }
@@ -249,11 +252,11 @@
       try{ if(typeof cacheRejectedDonors==='function' && !(window._rejCacheAt && Date.now()-window._rejCacheAt<30*60e3)) await cacheRejectedDonors(true); }catch(e){}   // v345: تُبنى من النسخة المحلية بلا تحميل
       try{ await syncBN(); }catch(e){ console.log('[mirror] bn state',e); }
       try{ await metaSet('bn_local',{used:[],next:{}}); }catch(e){}   // كل ما استُعمل محلياً أُرسل (لا يوجد طابور معلّق هنا) فصار ضمن بيانات السيرفر
-      await metaSet('lastSync',Date.now());
+      await metaSet('lastSync',Date.now()); try{ await metaSet('lastWhy',''); }catch(e){}
       if(out.donors>0){ D=null; DALL=null; } if(out.donations>0){ LAST=null; BALL=null; }   // v358: لا نُسقط الذاكرة المحلية إن لم يتغيّر شيء (إعادة بنائها = getAll لآلاف الصفوف)
       out.ok=true;
-    }catch(e){ out.error=e&&e.message; console.log('[mirror] sync failed',e); }
-    running=false; render(); return out;
+    }catch(e){ out.error=e&&e.message; console.log('[mirror] sync failed',e); try{ await metaSet('lastWhy','err:'+String(e&&e.message||e).slice(0,80)); }catch(x){} }
+    if(myRun===runId) running=false; render(); return out;
   }
 
   async function ensureLoaded(){
@@ -584,6 +587,7 @@
       const when=pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'/'+dt.getFullYear()+' '+pad(dt.getHours())+':'+pad(dt.getMinutes());
       el.style.background=ageH>48?'#FEE2E2':(ageH>6?'#FEF3C7':'#ECFDF5'); el.style.color=ageH>48?'#991B1B':(ageH>6?'#92400E':'#065F46');
       el.textContent=(ageH>6?'⚠️ ':'✅ ')+'آخر تحديث لقوائم المتبرعين والمرفوضين: '+when+' — '+nd+' متبرع'+(ageH>6?' (قديمة: قد تنقص حالات جديدة)':'');
+      if(ageH>6){ try{ const w=await metaGet('lastWhy'), lt=await metaGet('lastTry'); const wt=!w?'':(w==='hung'?'مزامنة سابقة علقت':(w.startsWith('pending:')?('عمليات معلّقة غير مرسلة: '+w.slice(8)):('خطأ: '+w.slice(4)))); if(lt||wt){ const d2=new Date(lt||0); el.textContent+=' — آخر محاولة '+(lt?(pad(d2.getHours())+':'+pad(d2.getMinutes())):'—')+(wt?(' — '+wt):''); } }catch(e){} }
     }catch(e){}
   }
 
@@ -592,6 +596,8 @@
     sync(); if(timer) clearInterval(timer);
     timer=setInterval(()=>{ if(navigator.onLine) sync(); else render(); }, SYNC_EVERY);
     setInterval(render,30000); render();
+    // v371: عند العودة من الخلفية (آيفون يجمّد المؤقتات) ننعش القوائم إن كانت أقدم من 10 دقائق، ولا أكثر من مرة كل دقيقتين
+    document.addEventListener('visibilitychange',async()=>{ try{ if(document.hidden||!navigator.onLine) return; const t=await metaGet('lastSync'), lt=await metaGet('lastTry'); if((!t||Date.now()-t>10*60e3) && (!lt||Date.now()-lt>2*60e3)) sync(); }catch(e){} });
   }
   async function reset(){ for(const k in TB) delete TB[k]; const d=await open(); for(const s of ['donors','donations','meta']){ const tx=d.transaction(s,'readwrite'); tx.objectStore(s).clear(); } D=null; LAST=null; return sync(); }
   // عناوين المتبرعين من النسخة المحلية (فورية وتعمل بدون نت): [{a:العنوان, n:عدد مرات الاستعمال}]
