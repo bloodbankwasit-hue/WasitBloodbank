@@ -92,11 +92,11 @@ function ssExport(fmt){
     .hd .o{font-size:13px;color:#555}.hd h1{margin:0;color:#BE123C;font-size:22px}.hd .m{font-size:12px;color:#555;text-align:left}
     h3{margin:14px 0 6px;font-size:14px;color:#BE123C;border-right:4px solid #BE123C;padding-right:8px;page-break-after:avoid}
     table{width:100%;border-collapse:collapse;margin-bottom:6px} tr{page-break-inside:avoid}
-    th,td{unicode-bidi:plaintext;border:1px solid #cfcfcf;padding:5px 6px;text-align:center} th{background:#BE123C;color:#fff} tbody tr:nth-child(even){background:#f8f8f8}
+    th,td{unicode-bidi:plaintext;overflow-wrap:anywhere;border:1px solid #cfcfcf;padding:5px 6px;text-align:center} th{background:#BE123C;color:#fff} tbody tr:nth-child(even){background:#f8f8f8}
     .ft{margin-top:14px;border-top:1px solid #ccc;padding-top:6px;color:#777;font-size:11px;display:flex;justify-content:space-between}
   </style></head><body>
     <div class="hd"><div><div class="o">مصرف الدم الرئيسي — واسط</div><h1>${E(title)}</h1></div><div class="m">الفترة: ${E(period)}<br>تاريخ الطباعة: ${now}</div></div>
-    ${sections.map(tbl).join('')}
+    ${sections.flatMap(x=>bbPrintSplit(x)).map(tbl).join('')}
     <div class="ft"><span>تطبيق كرار</span><span>${E(UPROF?.full_name||'')}</span></div>
     <script>setTimeout(function(){window.print()},500)<\/script></body></html>`);
 }

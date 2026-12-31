@@ -280,7 +280,7 @@ h2{color:#BE123C;text-align:center;margin:0 0 6px;font-size:20px}
 table{width:100%;border-collapse:collapse;font-size:11.5px}
 thead{display:table-header-group}
 tr{page-break-inside:avoid}
-th,td{border:1px solid #bbb;padding:4px 6px;text-align:center;unicode-bidi:plaintext}
+th,td{border:1px solid #bbb;padding:4px 6px;text-align:center;unicode-bidi:plaintext;overflow-wrap:anywhere}
 th{background:#BE123C;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 tbody tr:nth-child(even) td{background:#F5F5F5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 td.n{color:#6B7280;width:34px}

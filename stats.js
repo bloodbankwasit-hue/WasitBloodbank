@@ -224,7 +224,7 @@ function stPrint(){
   if(!_rpNeed()) return;
   const r=_rpRng, period=fd(r.from)+(r.from===r.to?'':' ← '+fd(r.to)), now=bbDmyTime(new Date()), E=x=>esc(x==null?'':String(x));
   const tbl=s=>`<h3>${E(s.title)}</h3><table><thead><tr>${s.headers.map(h=>`<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(rw=>'<tr>'+rw.map(c=>`<td>${E(typeof c==='number'?fnum(c):c)}</td>`).join('')+'</tr>').join('')}</tbody></table>`;
-  const body=_rpData.map(({b,res,err})=>`<section><h2>${b.icon} ${E(b.title)}</h2>${err?'<p>تعذّر التحميل</p>':hsSections(res).map(tbl).join('')}</section>`).join('');
+  const body=_rpData.map(({b,res,err})=>`<section><h2>${b.icon} ${E(b.title)}</h2>${err?'<p>تعذّر التحميل</p>':hsSections(res).flatMap(x=>bbPrintSplit(x)).map(tbl).join('')}</section>`).join('');
   printHtmlDocument(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>تقرير إحصائي</title><style>
     @page{size:A4 portrait;margin:12mm} *{box-sizing:border-box} body{font-family:Arial,Tahoma,sans-serif;color:#111;margin:0;font-size:12px}
     .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #BE123C;padding-bottom:8px;margin-bottom:12px}
@@ -232,7 +232,7 @@ function stPrint(){
     section{page-break-inside:auto;margin-bottom:16px} h2{margin:12px 0 6px;font-size:17px;background:#BE123C;color:#fff;padding:5px 10px;border-radius:6px;page-break-after:avoid}
     h3{margin:10px 0 4px;font-size:13px;color:#BE123C;border-right:4px solid #BE123C;padding-right:8px;page-break-after:avoid}
     table{width:100%;border-collapse:collapse;margin-bottom:6px} tr{page-break-inside:avoid}
-    th,td{unicode-bidi:plaintext;border:1px solid #cfcfcf;padding:5px 6px;text-align:center} th{background:#F3F4F6;color:#111} tbody tr:nth-child(even){background:#f8f8f8}
+    th,td{unicode-bidi:plaintext;overflow-wrap:anywhere;border:1px solid #cfcfcf;padding:5px 6px;text-align:center} th{background:#F3F4F6;color:#111} tbody tr:nth-child(even){background:#f8f8f8}
     .ft{margin-top:14px;border-top:1px solid #ccc;padding-top:6px;color:#777;font-size:11px;display:flex;justify-content:space-between}
   </style></head><body>
     <div class="hd"><div><div class="o">شعبة مصرف الدم الرئيسي — واسط / دائرة صحة واسط / وزارة الصحة</div><h1>التقرير الإحصائي</h1></div><div class="m">الفترة: ${E(period)}<br>تاريخ الطباعة: ${now}</div></div>

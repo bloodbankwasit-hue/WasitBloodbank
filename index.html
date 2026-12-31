@@ -3059,6 +3059,14 @@ async function shareOrDownloadFile(blob, filename, mimeType){
 // the app is launched from the home-screen icon). A single hidden, reused iframe is written to
 // and printed instead; this leaves the desktop experience completely unchanged (same layout,
 // same native print dialog) while making mobile printing unconditionally reliable.
+// v371: جدول ملخّص عريض (أكثر من 8 أعمدة وبضعة صفوف) يتجاوز عرض A4 فيصغّر المتصفح الصفحة كلها عند الطباعة. نقسمه إلى جداول بأعمدة أقل.
+function bbPrintSplit(s,max){
+  max=max||6; const H=(s&&s.headers)||[], R=(s&&s.rows)||[];
+  if(H.length<=8 || R.length>4) return [s];
+  const n=Math.ceil(H.length/max), per=Math.ceil(H.length/n), out=[];
+  for(let i=0;i<H.length;i+=per) out.push(Object.assign({},s,{title:i?'':s.title,headers:H.slice(i,i+per),rows:R.map(r=>r.slice(i,i+per))}));
+  return out;
+}
 function printHtmlDocument(htmlString,opts){
   // Inside the desktop app (exe) the receipt/label print silently to their own printer — no dialog.
   if(opts && opts.kind && window.nativePrint){ nativePrintHtml(htmlString,opts); return; }
