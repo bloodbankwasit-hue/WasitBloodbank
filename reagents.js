@@ -34,7 +34,8 @@ async function rgRender(){
      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
        <button class="btn btn-p" onclick="rgAsk('add','${r.id}')"><i class="ti ti-plus"></i> إضافة كمية</button>
        <button class="btn" onclick="rgAsk('set','${r.id}')"><i class="ti ti-edit"></i> تصحيح الرصيد</button>
-       <button class="btn" onclick="rgAsk('thr','${r.id}')"><i class="ti ti-bell"></i> حد التنبيه</button></div></div>`; }).join('');
+       <button class="btn" onclick="rgAsk('thr','${r.id}')"><i class="ti ti-bell"></i> حد التنبيه</button>
+       ${UPROF?.role==='admin'?`<button class="btn" style="color:#B91C1C;border-color:#FECACA" onclick="rgAsk('del','${r.id}')"><i class="ti ti-trash"></i> حذف المادة</button>`:''}</div></div>`; }).join('');
 }
 function rgForm(title,inner,okFn){
   let f=G('rgFormOv'); if(f) f.remove();
@@ -49,6 +50,11 @@ function rgAsk(kind,id){
   const note=`<div class="fgrp"><label>ملاحظة (اختياري)</label><input type="text" id="rg-note" placeholder="مثلاً: وصلت شحنة جديدة"></div>`;
   if(kind==='add') rgForm(esc(r.name)+' — إضافة كمية', `<div style="margin-bottom:8px;color:#6B7280">الرصيد الحالي: <b>${fnum(r.qty)}</b></div>`+_rgIn('rg-n','الكمية المضافة (عدد الفحوصات)')+note, `rgSave('add','${id}')`);
   else if(kind==='set') rgForm(esc(r.name)+' — تصحيح الرصيد', `<div style="margin-bottom:8px;color:#6B7280">الرصيد الحالي: <b>${fnum(r.qty)}</b> — اكتب الرصيد الصحيح الجديد (بعد الجرد)</div>`+_rgIn('rg-n','الرصيد الصحيح')+`<div class="fgrp"><label>سبب التصحيح *</label><input type="text" id="rg-note" placeholder="مثلاً: جرد فعلي"></div>`, `rgSave('set','${id}')`);
+  else if(kind==='del'){
+    if(UPROF?.role!=='admin'){ toast('⛔ الحذف للمدير فقط','error'); return; }
+    rgForm('⚠️ حذف «'+esc(r.name)+'»',`<div style="color:#991B1B;font-weight:700;line-height:1.9">هل تريد حذف هذه المادة من المخزن؟<br>الرصيد الحالي: ${fnum(r.qty)}<br><span style="color:#374151;font-weight:600">سجل حركاتها (الأرشيف) يبقى محفوظاً.</span></div>`,`rgDelete('${id}')`);
+    const ok=document.querySelector('#rgFormOv .btn-p'); if(ok){ ok.className='btn'; ok.style.cssText='background:#B91C1C;color:#fff'; ok.innerHTML='<i class="ti ti-trash"></i> تأكيد الحذف'; }
+  }
   else rgForm(esc(r.name)+' — حد التنبيه', `<div style="margin-bottom:8px;color:#6B7280">الحد الحالي: <b>${fnum(r.low_threshold)}</b> — يظهر الإشعار عند وصول الرصيد له أو أقل</div>`+_rgIn('rg-n','الحد الجديد'), `rgSave('thr','${id}')`);
 }
 async function rgSave(kind,id){
@@ -68,6 +74,21 @@ async function rgSave(kind,id){
   }catch(e){ toast('خطأ: '+(e.message||e)+(/lab_reagent|function/i.test(e.message||'')?' — شغّل SQL مواد الفحص':''),'error',8000); }
   finally{ load(false); }
 }
+async function rgDelete(id){
+  if(UPROF?.role!=='admin'){ toast('⛔ الحذف للمدير فقط','error'); return; }
+  const r=_rgRows.find(x=>x.id===id); if(!r) return;
+  if(typeof navigator!=='undefined' && navigator.onLine===false){ toast('⛔ حذف المادة يحتاج اتصالاً بالإنترنت','error',6000); return; }
+  load(true);
+  try{
+    const x=await db.rpc('lab_reagent_delete',{p_id:id});
+    if(x.error) throw x.error;
+    if(x._queued) throw new Error('لا يوجد اتصال — لم يُحذف');
+    try{ if(window.bbm&&bbm.applyWrite){ await bbm.applyWrite('lab_reagents',[['update',[{is_active:false,per_test:false}]],['eq',['id',id]]]); } }catch(e){}
+    G('rgFormOv')?.remove(); toast('🗑️ حُذفت المادة من المخزن (الأرشيف محفوظ)','success',3500);
+    await rgRender(); if(typeof refreshExpiryNotifications==='function') refreshExpiryNotifications();
+  }catch(e){ toast('خطأ: '+(e.message||e)+(/lab_reagent_delete|function/i.test(e.message||'')?' — شغّل SQL حذف المادة':''),'error',8000); }
+  finally{ load(false); }
+}
 function rgNew(){
   rgForm('مادة جديدة',`<div class="fgrp"><label>اسم المادة *</label><input type="text" id="rg-name"></div>`+_rgIn('rg-n','الكمية الحالية (فحوصات)','0')+_rgIn('rg-t','حد التنبيه','50')
     +`<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="rg-auto" checked style="width:18px;height:18px"> تُخصم تلقائياً مع كل قنينة تُفحص</label>`,'rgCreate()');
@@ -78,7 +99,12 @@ async function rgCreate(){
   if(!name){ toast('اكتب اسم المادة','error'); return; }
   load(true);
   try{
-    const{data,error}=await db.from('lab_reagents').insert({name,qty:Number.isInteger(n)?n:0,low_threshold:Number.isInteger(t)?t:50,per_test:!!G('rg-auto').checked}).select().single();
+    const row={name,qty:Number.isInteger(n)?n:0,low_threshold:Number.isInteger(t)?t:50,per_test:!!G('rg-auto').checked};
+    let{data,error}=await db.from('lab_reagents').insert(row).select().single();
+    if(error && /duplicate|unique/i.test(error.message||'')){   // اسم مادة محذوفة سابقاً → نعيد تفعيلها (أرشيفها القديم يرجع معها)
+      const old=await db.from('lab_reagents').select('id').eq('name',name).eq('is_active',false).limit(1);
+      if(!old.error && old.data && old.data[0]){ const u=await db.from('lab_reagents').update({...row,is_active:true,updated_at:new Date().toISOString()}).eq('id',old.data[0].id).select().single(); data=u.data; error=u.error; }
+    }
     if(error) throw error;
     await db.from('lab_reagent_log').insert({reagent_id:data.id,delta:data.qty,qty_after:data.qty,kind:'init',note:'إضافة المادة',created_by:SES?.user?.id});
     G('rgFormOv')?.remove(); toast('✅ أُضيفت المادة','success',3000);
